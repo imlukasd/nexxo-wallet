@@ -1,0 +1,10 @@
+# nexxo-fp: 16ae9c33
+node_modules/
+dist/
+test-results/
+playwright-report/
+.vite/
+*.tsbuildinfo
+.env
+.env.*
+*.local
