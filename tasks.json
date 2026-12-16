@@ -35,15 +35,16 @@
       "phase": 0,
       "title": "Freeze interfaces and prepare isolated worktrees",
       "owner": "integrator",
-      "status": "in_review",
+      "status": "done",
       "dependsOn": ["SETUP-002"],
       "scope": ["api/openapi.yaml", "go.mod", "internal/edge/", "cmd/"],
       "acceptanceTests": [],
       "acceptance": "Freeze shared interfaces and the wire contract. Pin dependencies, record the base SHA and isolate worktrees, databases, volumes, ports and cookie jars.",
       "learningDepth": "working",
       "learningObjectives": ["Explain which resources worktrees still share."],
-      "humanReview": "not_required",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261216-101903-verify-setup-003.md",
+      "evidence": [{"revision": "a27880aeee1043c49d3a55ebd709a5ba494b57cf", "ref": "agent-log/20261216-101903-verify-setup-003.md", "passed": []}]
     },
     {
       "id": "EVAL-001",
