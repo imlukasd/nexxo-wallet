@@ -19,6 +19,10 @@ const (
 func newPasswordHash(normalized string) ([passwordSaltBytes]byte, [passwordHashBytes]byte) {
 	var salt [passwordSaltBytes]byte
 	rand.Read(salt[:])
+	return salt, derivePasswordHash(normalized, salt)
+}
+
+func derivePasswordHash(normalized string, salt [passwordSaltBytes]byte) [passwordHashBytes]byte {
 	key := argon2.IDKey([]byte(normalized), salt[:], argonIterations, argonMemoryKiB, argonParallelism, passwordHashBytes)
-	return salt, [passwordHashBytes]byte(key)
+	return [passwordHashBytes]byte(key)
 }
