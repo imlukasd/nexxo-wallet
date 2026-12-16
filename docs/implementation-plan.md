@@ -114,3 +114,4 @@ Record decisions as they occur. Use one row per real change, including the evide
 
 | UTC and task | Observation or uncertainty | Decision and downside | Diff or log | Verification and next risk |
 |---|---|---|---|---|
+| 2026-12-16 10:13 UTC SETUP-003 | The candidate predicted the correct recipient and amount and flagged uncertainty about equal amounts. | Keep the existing actor, key and decision ID contract. Use Go JSON v2 and bounded single-process throttling. A restart resets counters. | [Foundation checks](../agent-log/20261216-101330-setup-003.md) | The stale-actor control failed as expected. EVAL-001 must still reject substituted receipt IDs. |

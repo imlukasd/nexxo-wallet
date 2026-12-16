@@ -35,7 +35,7 @@
       "phase": 0,
       "title": "Freeze interfaces and prepare isolated worktrees",
       "owner": "integrator",
-      "status": "pending",
+      "status": "in_review",
       "dependsOn": ["SETUP-002"],
       "scope": ["api/openapi.yaml", "go.mod", "internal/edge/", "cmd/"],
       "acceptanceTests": [],
