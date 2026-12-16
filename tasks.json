@@ -111,14 +111,15 @@
       "phase": 2,
       "title": "Implement authentication and session lifecycle",
       "owner": "auth",
-      "status": "pending",
+      "status": "in_review",
       "dependsOn": ["SETUP-003"],
       "scope": ["internal/auth/", "db/003_auth.sql", "test/auth/"],
       "acceptanceTests": [],
       "acceptance": "Implement bounded password hashing, opaque sessions, identity resolution, login and logout. Check normalized passwords, rotation and expiry in isolation. Hold shared migration runs for 002.",
       "learningDepth": "deep",
       "learningObjectives": ["Contrast password hashing with session token digests."],
-      "humanReview": "pending",
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261216-150316-merge-auth-001.md",
       "evidence": []
     },
     {
