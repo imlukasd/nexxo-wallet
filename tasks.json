@@ -20,7 +20,7 @@
       "phase": 0,
       "title": "Prepare the empty submission repository",
       "owner": "integrator",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["SETUP-001"],
       "scope": ["tools/bootstrap.py", "AGENTS.md", "CLAUDE.md", "tasks.json"],
       "acceptanceTests": [],
@@ -28,7 +28,7 @@
       "learningDepth": "working",
       "learningObjectives": ["Explain what a path fingerprint can and cannot prove."],
       "humanReview": "not_required",
-      "evidence": []
+      "evidence": [{"revision": "1701c7dd95a93614037ba13ac36f408374a703d9", "ref": "agent-log/20261216-083901-verify-setup-002.md", "passed": []}]
     },
     {
       "id": "SETUP-003",
