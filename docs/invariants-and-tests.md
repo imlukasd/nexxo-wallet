@@ -1,0 +1,126 @@
+<!-- nexxo-fp: 2ce60c8d -->
+# Invariants and independent evaluations
+
+**Planned experiments.** Nothing here is a passing result. Freeze expectations before reviewing the implementation. Record command, environment, UTC, exact SHA, exit code, counts and a redacted artifact. Use disposable databases, synthetic data and independent cookie jars. No load tests or fault injection on the live URL.
+
+
+## Verification record
+
+The 19 distinct case IDs in this catalogue define the expected set. The [task board](../tasks.json) assigns each case to its primary verification task. Supporting lanes supply evidence as needed. Each ID includes its named subcases and edge cases. The evaluator maps runner output to those cases and compares the expected set with the actual results on the same revision. Count distinct IDs separately from subcases. A repeated pass cannot cover a missing case.
+
+| Status | Evidence required |
+|---|---|
+| PASS | All required observations for the case were exercised and matched. Required negative controls failed at the intended assertion. |
+| FAIL | An observation contradicted the expected state. Preserve the smallest reproducer and the failing revision. |
+| BLOCKED | A prerequisite failed or the experiment could not establish its preconditions. Record the reason, such as a missing blocker observation. |
+| NOT RUN | No completed execution evidence, including skipped, filtered or undiscovered checks. Record what remains. |
+
+For each case link the existing log or CI artifact with the revision, command, environment, UTC, fixture or random seed, expected and actual observations, exit status and redacted evidence. Identify the failing layer, such as environment, fixture, specification, evaluator or application. Re-run affected cases after a fix and retain the earlier result. A case with any required branch blocked or unrun cannot pass.
+
+### What would fool the check?
+
+| Claim | Weak evidence | Independent observation |
+|---|---|---|
+| A retry moved money once | Two HTTP responses contain the same ID. | Compare the submitted actor and key with the raw decision count, the exact two legs, both complete histories and final balances. |
+| Two withdrawals competed | One response succeeded and another failed. | Observe the second database connection blocked by the first, then check the different outcomes after commit and rollback. A rate limit cannot demonstrate serialization. |
+| A timeout recovered safely | A client hid a successful HTTP response. | Verify the HTTP path and both commit-boundary branches separately. After settlement inspect the primary before a retry and again after recovery. |
+| Access was denied | An invalid write returned any error. | Prove that the tested action is valid in a disposable control, then isolate the privilege check under the runtime role. |
+| The UI shows the correct user | The latest response includes the expected actor. | Delay an older request across an identity change and a same-user refresh. Verify the visible screen, pending intent and durable state. |
+| The evaluator detects a regression | The negative run exited with an error. | First pass a known-good fixture. Require the intended assertion to fail on a single fault. Restore the original and rerun the same command. |
+
+**Worked review example.** With two equal payments under different keys, fabricate a receipt with the second key and the first decision ID. The UI may know only the submitted fields. The independent evaluator must reject the wrong ID using the stored mapping. A comparison based solely on echoed request fields must fail this control.
+
+## Guarantees to falsify
+
+| Rule | Prevention | Detection and independent evidence |
+|---|---|---|
+| Exactly one opening credit per successful signup | Unique wallet and seed, atomic provisioning | SIGN-01 and missing-seed reconciliation |
+| Each posted send matches its confirmed intent | Actor from session, recipient resolved once, paired entry | INTENT-01 against inputs saved outside the application |
+| No overdraft | Ordered wallet locks and fresh funds read | RACE-01, RACE-02 and prefix sums |
+| Same actor and key yield one decision | Unique decision, no expiry, compare typed fields | ID-01 through ID-04 and UX-01 |
+| No other money writes | Restricted writer, no direct runtime mutation | DB-01, DB-02 and permission inspection |
+| History and session isolation | Recheck session, expected actor, owner-scoped SQL | AUTH-01 through AUTH-03, UX-02 |
+
+## INTENT-01 · Correct totals can still hide a misdirected transfer
+
+Use canonical handles such as alice, binh, chi and dung for A through D and UUIDv4 keys for K1 and K2. Independent inputs are A → B and C → D for 120000 each, distinct keys, four opening balances of 1000000. Before the implementation runs, store the expected sender, key, receiver and integer amount outside the application. Join the observed result by actor and key, then use that receipt ID to compare both history sides and the exact debit and credit accounts. Expect each transfer to appear only for its actual participants. Check the original receipt again after replay.
+
+Feed a synthetic result with recipients swapped to the same comparator. All four balances still match. Require a failure specifically on recipient binding. Also try changing one amount and adding an extra pair. The correct fixture must pass. Keep this test independent of the mapping used by the writer. A public HTTP test can check history. A separate DB test with an authorized read connection checks postings. Do not add admin endpoints.
+
+**Exact comparison** — Capture immutable instructions before execution. Compare expected and observed multisets in both directions, including multiplicity of (actor, key, receiver, VND, amount, outcome). Count one decision per distinct admitted intent, zero new decisions for replay, mismatch and admission errors. Check persisted and returned actorId and key. Bind each first decision ID to one actor/key and require stable IDs across HTTP retries, SQL, receipt reads and all history pages. For each posted send expect exactly one corresponding item per participant and two matching legs. A denial has a receipt and zero legs or history. Include missing, duplicate, extra denial, extra round trip, swapped sender, swapped target and swapped amounts as negative controls.
+
+**Identical instructions** — A pays B twice for 120000 under distinct K1 and K2. Expect balances 760000 and 1240000, two sends and two distinct IDs. Substitute K1's receipt for K2, then repeat with a falsely echoed K2. The UI must catch the first case. The independent database and ID comparison must catch both. Do not infer the true key from the request alone. For unconstrained concurrent schedules accept all valid serial outcomes, or force the order with a barrier.
+
+## Two demonstrations worth showing first
+
+### RACE-01 · Can two different intents spend the same funds?
+
+Fresh actors alice, binh and chi, each with 1,000,000. Use three independent PostgreSQL connections, not goroutines sharing one transaction. Use the real runtime role for writers.
+
+| Step | Connection 1 | Connection 2 | Observer |
+|---|---|---|---|
+| 1 | BEGIN, send alice → binh 600000 with K1, keep posted result uncommitted | Record backend PID, wait for signal | Verify initial state |
+| 2 | Hold transaction | BEGIN, asynchronously send alice → chi 600000 with K2 | Poll pg_blocking_pids(pid2) with a short deadline until it contains pid1 |
+| 3 | COMMIT after observation | Must resume with insufficient_funds and commit denied decision | Read a fresh snapshot after both transactions finish |
+| 4 | Repeat on a fresh fixture, ROLLBACK at step 3 | Must succeed this time | Verify no trace of the rolled-back K1 |
+
+First schedule expected balances 400000 / 1600000 / 1000000, one posted send, one denial, two legs for the send. Second schedule 400000 / 1000000 / 1600000. Use explicit signals, bounded polling and cancellation cleanup. A missing blocking observation is inconclusive or failing. Never interpret a timeout or two HTTP 429s as evidence. Pool size must accommodate all three connections. Keep test lock deadlines above the bounded observation window.
+
+### ID-01 · Did the network failure lose the transfer?
+
+Intercept the first response on a local test client after upstream commit. Verify it is a 201 in the harness, then withhold it from the UI. Reload the same open tab. Check that receipt lookup retrieves that decision. Separately resend identical key and fields through HTTP, including a fresh login. Expect 201 with the same id and fields, exactly one send in each history and balances 880000 / 1120000. Count DB rows independently where permitted. A matching status alone proves little.
+
+**Separate commit uncertainty check** — In a disposable environment disconnect the app from PostgreSQL around COMMIT. Exercise two controlled branches. Withhold the acknowledgement after the server commits, then in a separate run prevent COMMIT from reaching the server and ensure rollback. Confirm each branch through an independent primary connection after settlement. Require no false definitive failure or duplicate, and identical-key recovery to one posting. If the boundary cannot be controlled mark this test unrun. Test cancellation while blocked and verify locks release and pool capacity recovers. Dropping HTTP alone covers only ID-01’s browser path.
+
+## Acceptance catalogue
+
+| ID | Procedure | Must observe |
+|---|---|---|
+| SIGN-01 | Race two signups for the same canonical handle. Separately force transaction rollback after the trigger | One 201 and one 409, one user, one account, one seed, one fresh session. Rolled-back fixture has none |
+| DB-01 | With runtime credentials try direct inserts, updates, deletes, truncate and view writes on ledger objects. Inspect grants including PUBLIC. With owner in rolled-back fixtures try malformed shapes | Runtime write privileges denied. Zero, negative, missing required fields, cash as sender of send, same wallet and second seed rejected |
+| DB-02 | Run each check listed under Independent checks below on a clean fixture and on disposable bad fixtures, including a missing seed. Compare to the external oracle | No violations on clean data. Named invariant catches each deliberately inconsistent fixture. Do not alter shared data |
+| RACE-02 | Concurrent K1 and K1, same actor and identical body on two connections, repeat with edited second amount. Then A→B and B→A with distinct keys | One decision for K1, identical ids or one mismatch. Both opposite sends settle without lost money. Bound retries and capture SQLSTATE |
+| ID-02 | Replay K with amount or recipient edited. Then use K on a different actor. Send identical original body with a genuinely new key | 409 without write. Different actor's scope independent. New key creates another valid transfer if funded |
+| ID-03 | Restart app against same data. In a separate disposable fixture insert a decision dated 25 h earlier during owner setup. Restart, then replay that fixture key | Same outcome and id, no extra entry. Also verify migrations and scheduled jobs contain no key expiry |
+| ID-04 | Deny 600000 after spending 600000. Receive 300000. Replay denied K. Try a new K. Repeat missing-recipient scenario after registration | Old denial persists, new intent can succeed, missing-recipient denial remains stable |
+| API-01 | Try numeric JSON, 0, 01, 1.2, -1, whitespace, exponent, max+1, huge strings, duplicate fields or headers, trailing bytes, unknown sender, missing K, oversized request | No decision or balance change. Verify 400/413/415 as applicable. Test valid 1 and 1000000 with fresh fixtures |
+| API-02 | Generate 22 movements locally below limiter or via runtime DB. Paginate. Add another movement between page reads | No duplicate or omitted original ids, no denial history, exclusive cursor. A fresh first page includes the new entry |
+| AUTH-01 | Wrong password, missing user, repeated passwords for different users, expired token, fixed-cookie login, logout then replay original cookie | Generic login errors, distinct salted digests, fresh session, expired and revoked tokens fail. Inspect live cookie flags |
+| AUTH-02 | Missing or foreign Origin on each POST, missing custom header, wrong content type, burst bad logins, review captured logs | Deny as specified. Bounded 429 with Retry-After. No secret or body in logs |
+| AUTH-03 | A pays B. Use unrelated C with A's key and C's own header. Try forged sender. Switch cookie to B while confirming A's draft | C sees unresolved and only own history. Reject unknown sender with 400 and stale actor with 403. No extra send |
+| UX-01 | Double click, lose response, reload, 404 while first transaction in flight, then check again. Disable storage in separate run | Single original K, no automatic resubmit, visible uncertainty, safe same-key retry. Storage failure blocks send |
+| UX-02 | While pending, expire session then login as C. Return as A. Delay a previous fetch. Test small viewport and keyboard | No cross-actor data or resend. A can recover. Stale response ignored. Labels, focus, errors and direction accessible |
+| SHIP-01 | Fresh clone, one-command startup and restart. Live test with two new profiles. Check the deployed revision and public license | Same flow works locally and over HTTPS, balances persist, public repo visible signed out |
+| LOG-01 | Run history check on full clone. Compare tasks, prompts, parallel timestamps, agent logs, actual diff and README | No stale paths, missing logs or trailers. Disclose gaps in provenance and any manual fixes |
+
+**Independent oracle** — Evals should derive expectations from [product specification](product-spec.md) and [OpenAPI contract](../api/openapi.yaml) before opening implementation files. The development workspace includes optional examples in `tests/fixtures/transfer-scenarios.json`. Build owned fixtures in test/evals. Extend with fresh cases and a fixed random seed. A tiny dictionary of integer balances and immutable (actor,key) decisions suffices. After every step compare HTTP output and histories to the oracle. Include the seed and minimal failing sequence in reports. HTTP evals cannot prove DB privileges or lock waits.
+
+**Writer negative control** — Locally remove only the writer's amount comparison on a replay. ID-02 must now fail the specific expected 409 assertion. A build failure or a mutation in the UI proves nothing here. Restore the writer, rerun and record both outcomes. Separately test the grader on synthetic incorrect receipts. Preserve the grader revision and initial expectations independently.
+
+## Edge cases for the named checks
+
+| ID | Extra evidence |
+|---|---|
+| DB-01 | For otherwise valid writes to tables or updatable views, use fresh fixtures and require SQLSTATE 42501. A UNION ALL view may reject a write because it is structurally read-only. In that case verify effective privileges separately and require no change to underlying rows. Inspect PUBLIC, inherited roles, object owners, CREATE, TRUNCATE, sequences, function execution, table and view grants. A constraint rejection is insufficient. Use owner fixtures separately to challenge each null branch. |
+| DB-02 | Opening-only 1000000, after sending 120000 expect 880000, after sending 880000 expect 0. Missing wallet or missing seed must stop writes. Verify two-way differences against raw decisions. |
+| ID-04 | Hold an overlapping signup during missing-recipient observation. Allow signup to commit afterwards. The same key must keep its denial and a new key can succeed. Preserve the event timeline since current users cannot prove that prior absence. |
+| API-01 | Wrong origin plus expired session gives 403. Expired plus bad JSON gives 401. Missing actor gives 400, valid foreign actor 403. Existing K plus "01" gives 400, plus valid changed amount 409. Throttled replay returns 429 and cannot create or resolve a decision. Compare rows before and after. |
+| API-01 | Exercise exact key case, escaped duplicate names, invalid UTF-8 and lone surrogate escapes, nulls, second objects, repeated cookies and headers. Valid JSON padded with spaces to 8192 bytes can pass. At 8193 expect 413 even when streamed. Test at service and through ingress. Record upstream rejections separately. |
+| API-02 | Exercise 0 synthetic, then 1, 19, 20, 21, 40 and 41 posted items including opening. Check full original ID list, order and final null. Reject foreign, denied, malformed, unknown and repeated cursors with 400. Check cache size and order across two DB sessions. |
+| UX-01 | Also drop a 422, remount twice, simulate read, write and clear failures, retry after a provisional 404 and receive a mismatched key. Verify no fresh key on recovery. |
+| UX-02 | Force A → C → A, two out-of-order wallet reads for A, a late 404 after a 201 and logout from a stale tab. Test cookie replacement, focus restoration and logout failure. |
+| LOG-01 | Check each shipped ref and reconcile one real log per completed task. Record the selected revision, schema digest, fixture version and retest results. |
+
+Keep all mandatory cases visible. Prioritize the grader control, INTENT-01, DB privileges, RACE-01, recovery, auth boundaries and end-to-end signup first. Track unrun cases explicitly. A partial run cannot pass the full gate.
+
+**Release blockers** — Any known double movement, negative balance, unauthorized access, leaked secret, misleading success, broken signup, missing provenance, absent live URL or failing clean start blocks submission. Test gaps require honest reporting. The JD does not prescribe these test names or exact thresholds.
+
+## Independent checks
+
+Run offline with an authorized read-only connection, one consistent snapshot and no public API. A failure blocks release. Investigate the first offending ID without dumping credentials.
+
+- Exactly one cash row. FULL OUTER JOIN users and noncash accounts by ID, fail for any missing side. For each wallet require exactly one posted seed with amount 1000000.
+- Per posted id, require exactly two view rows, one debit and one credit, matching raw account IDs and amount. No denied id may appear. Check both directions for missing or extra rows, including zero-row results.
+- Join posted sends to their recipients by handle. Verify debit matches the expected actor in external test inputs. Group sends by debit and k, require count = 1. Verify all denials by the external oracle, including replays.
+- Recompute per-wallet signed movements directly from decisions, excluding denials. Use ordered window SUM by seq per wallet with ROWS UNBOUNDED PRECEDING. Require every prefix ≥ 0. This order is meaningful per wallet because seq is allocated on insert after locks, accounts only become visible with their seed, and each send has its own transaction. Never interpret seq as global commit order.
+- Require total wallet liabilities = cash debits = user count × 1000000 in this sandbox. Compare the external reference example as well. Summing two rows produced by one view is a weak standalone test.

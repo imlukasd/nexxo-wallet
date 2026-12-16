@@ -1,0 +1,53 @@
+<!-- nexxo-fp: 8b6a8b70 -->
+# Wallet product specification
+
+## Scope
+
+Build a public signup-to-transfer demo in English for the Nexxo Wallet assignment. Display “Demo VND · no cash value” on all money screens. A user creates a handle and password, receives exactly 1,000,000 simulated VND once, sends to another handle, checks both histories and signs back in. No bank, blockchain, email, real funds, repeat top-ups, cash withdrawals, fees, FX, reversal dashboard, calendar quotas, memo or user directory. Recipient refresh is explicit.
+
+## Behavior to accept
+
+1. A and B sign up in isolated profiles. Each sees one opening credit. Duplicate signup or login creates no additional credit.
+2. A reviews the canonical handle and amount before confirming. Show exactly what will be sent. Per transfer allow 1 to 1,000,000 VND inclusive. Accept only canonical digits. Reject formatted paste, fractions, whitespace and ambiguous separators. Show formatted VND separately. Never use a floating-point conversion on money.
+3. A sends B 120,000. Show the receipt with copyable ID. A sees 880,000 and B sees 1,120,000 after refresh. Each sees the same transfer ID, correct counterparty, amount and opposite direction. An unrelated C gets no private data.
+4. History shows posted entries only, newest first. Display seed, in and out explicitly. Fetch 20 at a time, request 21 to determine whether there is another page. Return the last visible posted UUID as next only when a lookahead row exists. Resolve before to a sequence under the same ownership filter. Use strictly smaller sequences. Reject duplicate, malformed, absent-from-history or unrelated cursors with the same 400. An omitted parameter starts page one. New movements appear on refresh.
+5. A denial moves no money. Persist the original denial for a new command passing all admission checks. A different intent can use a fresh key. An uncertain response requires recovery, never a success banner. Logout revokes the current session.
+
+## Wire contract
+
+Use the [OpenAPI contract](../api/openapi.yaml) for field names, headers, schemas and status codes. Read only the relevant paths and referenced components. All seven routes share the same origin. GET never moves funds. For each attempt issue a new X-Request-ID outside the receipt. Never reuse a per-attempt ID as an intent key.
+
+| Event | Required interpretation |
+|---|---|
+| POST 201 or 422 | Final posted or denied decision respectively. Repeat the same actor, key and canonical fields to get the original status and receipt |
+| POST 409 key_reused | Same actor and key, valid changed recipient or amount after admission. Keep the original decision intact |
+| GET receipt 200 | Inspect outcome to distinguish posted from denied. Verify stored actorId, key, to, amount, currency and any previously known decision ID |
+| GET receipt 404 | No visible decision yet. The first transaction may still be in flight |
+| Changed cookie | Use session identity, enforce X-Actor-ID. A stale actor must never spend as the new user |
+
+## Admission and recovery
+
+The transfer operation in the [OpenAPI contract](../api/openapi.yaml) defines stage order. Test the first failing stage at the application boundary. Bound actual bytes, including streamed input. Check one exact configured Origin and one X-Wallet-Request equal to 1. Require a single application/json media type, allowing an optional UTF-8 charset. Reject compressed request bodies as unsupported. An invalid or ambiguous session yields 401. A failed session store yields 503. Read actor from session, compare the required actor header to that identity. The throttle counts admitted actor attempts, including retries. Validate one canonical UUIDv4 key and strict JSON before finding an existing decision. No admission error consumes a new key or resolves an earlier uncertain attempt.
+
+For GET wallet and receipt, verify session, then actor syntax and equality before cursor or key validation. The server always scopes receipt lookups by sender. For every sender receipt, fetch actorId and key from the stored decision, never echo input. Only the sender can see these fields. Histories expose no intent key. Reply only after commit. A GET 200 can represent a denial.
+
+## Browser state machine
+
+
+| Current state | User action or result | Next state |
+|---|---|---|
+| Edit | Validate digits, preview formatted VND and recipient | Review |
+| Review | Confirm once, synchronously lock submit, mint K once and persist {version,actor,key,to,amount} under actor-specific sessionStorage key before POST | Sending |
+| Sending | Valid 201 or persisted 422 matching the pending intent | Show posted or declined, clear pending, refetch wallet |
+| Sending | Timeout, corrupt response, navigation, 5xx or ambiguous retry | Unknown, keep snapshot |
+| Unknown | Reload or sign back in as same actor | GET receipt only, never auto-POST |
+| Unknown | Receipt found with matching fields | Show original result, refresh activity |
+| Unknown | 404 or further uncertainty | Offer “Check again” and “Retry same transfer”. Warn that retry may execute it for the first time |
+| Any pending | Session expired or actor changed | Hide private detail, reauthenticate, resolve only for original actor |
+| Any pending | 409 key_reused or mismatched receipt | Block resubmission, inspect history and original intent. Never silently generate a replacement |
+
+On definite pre-write errors in a first attempt, report and allow correction where safe. A later 401, 403, 400 or 429 does not resolve a prior ambiguous attempt. Block a second draft for this actor in the same tab while unresolved. Refuse to start if storage fails. Validate restored data as untrusted. Clear sensitive displayed state on logout. Retain minimal pending fields only for same-tab recovery and disclose shared-device risk. Closing the tab, clearing storage or independent tabs can lose continuity. Warn users to inspect history before a new intent. Different keys can legitimately pay twice. For stronger guarantees add durable server-side drafts tied to the account.
+
+Keyboard-accessible labels, visible focus, human-readable amounts, a distinct pending state and an aria-live status matter. If refresh fails after a posted receipt, display “Transfer recorded. Balance refresh failed.” For a denial, keep the rejection visible and separately report a refresh failure. A stale GET response must not overwrite another actor's screen. Bind each response to a session generation, a request number per resource and an immutable intent when relevant. Invalidate old generations on login, logout or identity transition and old requests on refresh. Terminal results win over late 404s for the same intent. On focus or restoration, hide private UI and revalidate /me before rendering. Attach the original draft actor on send. A different cookie at the server is authoritative.
+
+Logout affects the session represented by the cookie sent, including one replaced from another tab. Warn that tabs share sign-in. Hide state immediately, recheck identity after errors and never claim revocation without confirmation. A failed storage read or initial save blocks sending. If removal fails after settlement, show the known receipt, warn and perform lookup only on recovery. Never auto-repost on remount. An unresolved user may leave to inspect history without starting a replacement transfer.

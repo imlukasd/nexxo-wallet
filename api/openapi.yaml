@@ -1,0 +1,804 @@
+# nexxo-fp: 5ee3e139
+openapi: 3.1.0
+info:
+  title: Wallet sandbox
+  version: 2.0.0
+  description: Same-origin contract for demo VND. Reject duplicate JSON fields, duplicate security
+    headers, trailing JSON values and bodies over 8192 bytes before accepting a request. Strict parsing,
+    authorization and retry semantics require implementation tests. The session scheme names the live
+    cookie. Use wallet_dev only for local HTTP.
+security:
+- Session: []
+paths:
+  /v1/signup:
+    post:
+      operationId: signUp
+      description: Create one account, one opening credit of 1000000 demo VND and a session in one transaction.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '201':
+          description: Signed up after commit.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Session'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Identity'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/ErrorHandleTaken'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/login:
+    post:
+      operationId: logIn
+      description: Authenticate with handle and password. Return the same failure for an unknown handle
+        and an incorrect password.
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '200':
+          description: New session.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Session'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Identity'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/logout:
+    post:
+      operationId: logOut
+      description: Revoke the current session if present and clear its cookie. Accept an empty JSON object.
+      security:
+      - {}
+      - Session: []
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Empty'
+      responses:
+        '204':
+          description: Logged out even if the session was already absent.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Session'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/me:
+    get:
+      operationId: getMe
+      description: Read the current session identity. Ambiguous duplicate session cookies give 401.
+      responses:
+        '200':
+          description: Authenticated user.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Identity'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/wallet:
+    get:
+      operationId: getWallet
+      description: Show the current balance and at most 20 posted movements, newest first. A denied send
+        has no history item.
+      parameters:
+      - $ref: '#/components/parameters/Actor'
+      - $ref: '#/components/parameters/Before'
+      responses:
+        '200':
+          description: Current wallet and page of visible journal entries.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/transfers:
+    post:
+      operationId: sendTransfer
+      description: >-
+        First failing stage wins. Enforce 8192 bytes (413), Origin and X-Wallet-Request (403),
+        JSON media (415), session (401 or outage 503), actor syntax (400) then match (403),
+        actor throttle (429 including retries), key and strict body (400), then locked decision lookup.
+        A valid mismatch returns 409. Replay returns the stored 201 or 422 decision.
+        A new key is a new intent. Read actorId and key from the persisted decision.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      - $ref: '#/components/parameters/Actor'
+      - $ref: '#/components/parameters/Intent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Transfer'
+      responses:
+        '201':
+          description: Committed transfer, including a replay.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Posted'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/ErrorKeyReused'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          description: Stored business denial, including a replay. No funds moved.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Denied'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/receipt:
+    get:
+      operationId: getReceipt
+      description: Read a decision by authenticated actor and key. Does not submit or retry. Compare the
+        stored actorId, key, amount, currency and recipient to the pending intent. Verify any known id.
+      parameters:
+      - $ref: '#/components/parameters/Actor'
+      - $ref: '#/components/parameters/Intent'
+      responses:
+        '200':
+          description: Previously committed success or denial.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+components:
+  securitySchemes:
+    Session:
+      type: apiKey
+      in: cookie
+      name: __Host-wallet
+  parameters:
+    Origin:
+      in: header
+      name: Origin
+      required: true
+      description: Exact configured application origin. Reject missing or null origins. The browser supplies
+        this header.
+      schema:
+        type: string
+        minLength: 1
+    Write:
+      in: header
+      name: X-Wallet-Request
+      required: true
+      description: Required for every POST.
+      schema:
+        type: string
+        enum:
+        - '1'
+    Actor:
+      in: header
+      name: X-Actor-ID
+      required: true
+      description: Missing, malformed or repeated gives 400. A valid ID different from the session gives 403.
+      schema:
+        $ref: '#/components/schemas/UUID'
+    Intent:
+      in: header
+      name: Idempotency-Key
+      required: true
+      description: One UUIDv4 per user intent. Preserve across attempts and receipt lookup. Scope to the
+        authenticated actor.
+      schema:
+        $ref: '#/components/schemas/IntentKey'
+    Before:
+      in: query
+      name: before
+      required: false
+      description: Last visible posted entry ID. Only a participant may page from it. Invalid cursors give 400.
+      schema:
+        $ref: '#/components/schemas/UUID'
+  headers:
+    NoStore:
+      required: true
+      schema:
+        type: string
+        enum:
+        - no-store
+    RequestID:
+      required: true
+      description: Server-generated identifier for this HTTP attempt.
+      schema:
+        type: string
+        minLength: 1
+    Session:
+      required: true
+      description: Set a fresh session on signup or login. Clear it on logout. The live cookie is __Host-wallet
+        with Secure, HttpOnly, Path=/, SameSite=Lax and no Domain. Local HTTP uses wallet_dev.
+      schema:
+        type: string
+    RetryAfter:
+      required: true
+      description: Delay before retrying a rate-limited request.
+      schema:
+        type: string
+  schemas:
+    UUID:
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+      minLength: 36
+      maxLength: 36
+    IntentKey:
+      type: string
+      format: uuid
+      pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+      minLength: 36
+      maxLength: 36
+    Handle:
+      type: string
+      pattern: ^[a-z0-9_]{3,20}$
+      minLength: 3
+      maxLength: 20
+      not:
+        pattern: '[^a-z0-9_]'
+    Amount:
+      type: string
+      pattern: ^([1-9][0-9]{0,5}|1000000)$
+      maxLength: 7
+      description: Integer VND, 1 through 1000000 inclusive. Reject whitespace and separators.
+      examples:
+      - '120000'
+      not:
+        pattern: '[^0-9]'
+    Balance:
+      type: string
+      pattern: ^(0|[1-9][0-9]*)$
+      description: Nonnegative VND. No per-transfer cap on the balance.
+      examples:
+      - '0'
+      - '1120000'
+      not:
+        pattern: '[^0-9]'
+    Credentials:
+      type: object
+      additionalProperties: false
+      required:
+      - handle
+      - password
+      properties:
+        handle:
+          $ref: '#/components/schemas/Handle'
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          description: Apply NFC first. New passwords must contain 15 to 128 Unicode code points after
+            normalization. Check these limits in application code.
+    Identity:
+      type: object
+      additionalProperties: false
+      required:
+      - user
+      properties:
+        user:
+          type: object
+          additionalProperties: false
+          required:
+          - id
+          - handle
+          properties:
+            id:
+              $ref: '#/components/schemas/UUID'
+            handle:
+              $ref: '#/components/schemas/Handle'
+    Empty:
+      type: object
+      additionalProperties: false
+      properties: {}
+    Transfer:
+      type: object
+      additionalProperties: false
+      required:
+      - to
+      - amount
+      properties:
+        to:
+          $ref: '#/components/schemas/Handle'
+        amount:
+          $ref: '#/components/schemas/Amount'
+      examples:
+      - to: binh
+        amount: '120000'
+    Posted:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - actorId
+      - key
+      - outcome
+      - to
+      - amount
+      - currency
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        actorId:
+          $ref: '#/components/schemas/UUID'
+        key:
+          $ref: '#/components/schemas/IntentKey'
+        outcome:
+          type: string
+          enum:
+          - posted
+        to:
+          $ref: '#/components/schemas/Handle'
+        amount:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          type: string
+          enum:
+          - VND
+      examples:
+      - id: 30000000-0000-4000-8000-000000000001
+        actorId: 10000000-0000-4000-8000-000000000001
+        key: 20000000-0000-4000-8000-000000000001
+        outcome: posted
+        to: binh
+        amount: '120000'
+        currency: VND
+    Denied:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - actorId
+      - key
+      - outcome
+      - to
+      - amount
+      - currency
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        actorId:
+          $ref: '#/components/schemas/UUID'
+        key:
+          $ref: '#/components/schemas/IntentKey'
+        outcome:
+          type: string
+          enum:
+          - insufficient_funds
+          - self_transfer
+          - recipient_not_found
+        to:
+          $ref: '#/components/schemas/Handle'
+        amount:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          type: string
+          enum:
+          - VND
+    Receipt:
+      oneOf:
+      - $ref: '#/components/schemas/Posted'
+      - $ref: '#/components/schemas/Denied'
+    HistoryItem:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required:
+        - id
+        - direction
+        - counterparty
+        - amount
+        - recordedAt
+        properties:
+          id:
+            $ref: '#/components/schemas/UUID'
+          direction:
+            type: string
+            enum:
+            - seed
+          counterparty:
+            type: 'null'
+          amount:
+            type: string
+            enum:
+            - '1000000'
+          recordedAt:
+            type: string
+            format: date-time
+            description: UTC RFC 3339
+      - type: object
+        additionalProperties: false
+        required:
+        - id
+        - direction
+        - counterparty
+        - amount
+        - recordedAt
+        properties:
+          id:
+            $ref: '#/components/schemas/UUID'
+          direction:
+            type: string
+            enum:
+            - out
+            - in
+          counterparty:
+            $ref: '#/components/schemas/Handle'
+          amount:
+            $ref: '#/components/schemas/Amount'
+          recordedAt:
+            type: string
+            format: date-time
+            description: UTC RFC 3339
+    Wallet:
+      type: object
+      additionalProperties: false
+      required:
+      - balance
+      - currency
+      - items
+      - next
+      properties:
+        balance:
+          $ref: '#/components/schemas/Balance'
+        currency:
+          type: string
+          enum:
+          - VND
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryItem'
+          maxItems: 20
+        next:
+          oneOf:
+          - $ref: '#/components/schemas/UUID'
+          - type: 'null'
+  responses:
+    Error400:
+      description: Invalid body, amount, cursor, actor syntax, intent key or ambiguous optional auth cookies.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - invalid_request
+    Error401:
+      description: No valid session or invalid credentials.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - unauthorized
+    Error403:
+      description: Origin or X-Wallet-Request check failed, or a valid actor ID differs from session.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - forbidden
+    Error404:
+      description: No visible decision for this actor and key yet. An in-flight transfer can still commit.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - unresolved
+    Error413:
+      description: Request body exceeded 8192 bytes.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - too_large
+    Error415:
+      description: Expected application/json.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - unsupported_media
+    Error429:
+      description: Limit reached. Keep the same key for an unresolved transfer.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - rate_limited
+    Error500:
+      description: Unexpected failure. A money outcome can be uncertain.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - internal
+    Error503:
+      description: Temporarily unavailable. Check the receipt before retrying a transfer.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - unavailable
+    ErrorHandleTaken:
+      description: That handle is already in use.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - handle_taken
+    ErrorKeyReused:
+      description: This key belongs to another payload for the same actor. No additional posting.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - key_reused
