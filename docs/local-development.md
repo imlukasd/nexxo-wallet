@@ -29,3 +29,9 @@ Use separate browser profiles even when ports differ. Browsers send cookies for 
 ## Tool versions
 
 Go 1.27.3 and application modules are pinned in [go.mod](../go.mod). Use Goose v3.30.2 for SQL migrations (`github.com/pressly/goose/v3/cmd/goose@v3.30.2`). [compose.dev.yaml](../compose.dev.yaml) pins PostgreSQL 18.6 by image digest. Development Compose starts only the database. Check [OpenAPI](../api/openapi.yaml) with openapi-spec-validator 0.9.0 and PyYAML 6.0.3 using local references only.
+
+## Local HTTP checks
+
+Set `WALLET_HTTP_PORT` to the HTTP port in the table. Run `go run ./cmd/wallet` and use the exact origin `http://localhost:<port>`. The process binds only to loopback. At the foundation checkpoint `GET /healthz` returns 200. Readiness and unconnected domain handlers return 503 for admitted requests. Transport checks can reject invalid requests earlier. The foundation route test covers this unwired configuration.
+
+Run `gofmt -l .`, `go build ./...`, `go vet ./...`, `go test ./...` and `go test -race ./...` on a supported Go runner with a C compiler. Check dependency pins before using `go mod tidy`. Some imports first appear in the auth and database tasks.

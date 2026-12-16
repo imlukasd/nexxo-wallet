@@ -12,20 +12,11 @@ One Go service and one PostgreSQL database. Serve a production React / TypeScrip
 
 ## Shared Go signatures
 
-Provisional until the shared Go module compiles. Then rely on its types and keep only a link here.
+The compiled [identity and guard types](../internal/edge/guard.go), [HTTP middleware and responses](../internal/edge/http.go) and [JSON decoder](../internal/edge/json.go) define the shared Go API. Use one guard per service instance. See [local development](local-development.md) for worktree settings.
+
+The domain packages will supply these entry points when their tasks land.
 
 ```go
-// Shared signatures, not an implementation. UUID strings are canonical.
-type User struct {
-    ID string `json:"id"`
-    Handle string `json:"handle"`
-}
-type Resolve func(*http.Request) (User, error)
-type Endpoint func(http.ResponseWriter, *http.Request, User)
-type Guard func(Endpoint) http.HandlerFunc
-// edge.StrictJSON(w http.ResponseWriter, r *http.Request, dst any) bool
-// edge.JSON(w http.ResponseWriter, status int, value any)
-// edge.Fail(w http.ResponseWriter, status int, code string)
 // auth.New(pool *pgxpool.Pool, live bool) *Service
 // (*auth.Service).Register(mux *http.ServeMux)
 // (*auth.Service).Resolve(r *http.Request) (edge.User, error)
