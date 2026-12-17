@@ -1,0 +1,136 @@
+// nexxo-fp: f59a29d1
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { identity, type Identity } from './api/contract.ts'
+import { readJSON, request } from './api/http.ts'
+import { Brand } from './components.tsx'
+import { Auth } from './features/auth/Auth.tsx'
+import { WalletScreen } from './features/wallet/WalletScreen.tsx'
+
+type Access = 'checking' | 'ready' | 'error'
+
+export function App() {
+  const [user, setUser] = useState<Identity | null>(null)
+  const [access, setAccess] = useState<Access>('checking')
+  const [notice, setNotice] = useState('')
+  const [generation, setGeneration] = useState(0)
+  const ticket = useRef(0)
+  // Incrementing the ticket revokes old operations before React hides the wallet.
+  const isVerified = useCallback((value: number) => ticket.current === value, [])
+  const writing = useRef(false)
+  const verifyAfterWrite = useRef(false)
+
+  const verify = useCallback(async () => {
+    if (writing.current) {
+      verifyAfterWrite.current = true
+      setAccess('checking')
+      return
+    }
+    const attempt = ++ticket.current
+    setAccess('checking')
+    try {
+      const response = await fetch(request(location.origin, 'me'))
+      const current = response.status === 401 ? null :
+        response.status === 200 ? identity(await readJSON(response)) : undefined
+      if (current === undefined) throw new Error('Session unavailable')
+      if (attempt !== ticket.current) return
+      setUser(current)
+      setGeneration(attempt)
+      setAccess('ready')
+    } catch {
+      if (attempt === ticket.current) setAccess('error')
+    }
+  }, [])
+
+  useEffect(() => {
+    const invalidate = () => { ++ticket.current }
+    function hide() {
+      if (writing.current) verifyAfterWrite.current = true
+      else invalidate()
+      setAccess('checking')
+    }
+    function restore() {
+      if (document.hidden) hide()
+      else void verify()
+    }
+    function show(event: PageTransitionEvent) {
+      if (event.persisted) restore()
+    }
+    void verify()
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', show)
+    window.addEventListener('focus', restore)
+    document.addEventListener('visibilitychange', restore)
+    return () => {
+      invalidate()
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', show)
+      window.removeEventListener('focus', restore)
+      document.removeEventListener('visibilitychange', restore)
+    }
+  }, [verify])
+
+  async function authenticate(mode: 'signup' | 'login', handle: string, password: string) {
+    if (writing.current) return
+    writing.current = true
+    ++ticket.current
+    setNotice('')
+    try {
+      const response = await fetch(request(location.origin, mode, { body: { handle, password } }))
+      if (response.status === (mode === 'signup' ? 201 : 200)) {
+        identity(await readJSON(response))
+        verifyAfterWrite.current = true
+      } else if (response.status === 401) setNotice('Invalid handle or password.')
+      else if (response.status === 409) setNotice('This handle is already taken.')
+      else if (response.status === 429) setNotice('Too many attempts. Please try again later.')
+      else if (response.status === 400) setNotice('Check your handle and password.')
+      else throw new Error('Authentication unavailable')
+    } catch {
+      setNotice('Could not confirm the request. Check your connection and try logging in.')
+      verifyAfterWrite.current = true
+    } finally {
+      writing.current = false
+    }
+    if (verifyAfterWrite.current) {
+      verifyAfterWrite.current = false
+      await verify()
+    } else setAccess('ready')
+  }
+
+  async function logout() {
+    if (writing.current) return
+    writing.current = true
+    ++ticket.current
+    setUser(null)
+    setAccess('checking')
+    setNotice('')
+    try {
+      const response = await fetch(request(location.origin, 'logout', { body: {} }))
+      if (response.status !== 204) throw new Error('Logout not confirmed')
+    } catch {
+      setNotice('Logout was not confirmed. Check your session before leaving this device.')
+      verifyAfterWrite.current = true
+    } finally {
+      writing.current = false
+    }
+    if (verifyAfterWrite.current) {
+      verifyAfterWrite.current = false
+      await verify()
+    } else setAccess('ready')
+  }
+
+  return <>
+    {access !== 'ready' && <main className="waiting">
+      <Brand />
+      {access === 'checking' ? <p role="status">Checking your session…</p> : <>
+        <p role="alert">{notice || 'Your session could not be verified.'}</p>
+        <button className="primary" onClick={() => void verify()}>Try again</button>
+      </>}
+    </main>}
+    <div hidden={access !== 'ready'}>
+      {user ? <WalletScreen key={user.id} user={user} ready={access === 'ready'}
+        generation={generation} isVerified={isVerified} verify={verify} logout={logout} notice={notice} /> :
+        access !== 'checking' || generation > 0 ?
+          <Auth notice={notice} resetNotice={() => setNotice('')} authenticate={authenticate} /> : null}
+    </div>
+  </>
+}

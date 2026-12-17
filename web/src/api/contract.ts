@@ -1,0 +1,85 @@
+// nexxo-fp: 66e3448f
+export type Identity = { id: string; handle: string }
+export type Movement = {
+  id: string
+  amount: string
+  recordedAt: string
+} & ({ direction: 'seed'; counterparty: null } | { direction: 'in' | 'out'; counterparty: string })
+export type Wallet = { balance: string; currency: 'VND'; items: Movement[]; next: string | null }
+export type Outcome = 'posted' | 'recipient_not_found' | 'insufficient_funds' | 'self_transfer'
+export type Receipt = {
+  id: string
+  actorId: string
+  key: string
+  to: string
+  amount: string
+  currency: 'VND'
+  outcome: Outcome
+}
+
+export function fields(value: unknown, names: string): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const keys = names.split(' ')
+  return Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
+}
+
+export function uuid(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value)
+}
+
+export function intentKey(value: unknown): value is string {
+  return uuid(value) && value[14] === '4' && /^[89ab]$/.test(value.charAt(19))
+}
+
+export function handle(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z0-9_]{3,20}$/.test(value)
+}
+
+export function amount(value: unknown): value is string {
+  return typeof value === 'string' && /^([1-9][0-9]{0,5}|1000000)$/.test(value)
+}
+
+export function identity(value: unknown): Identity {
+  if (fields(value, 'user') && fields(value.user, 'id handle') &&
+      uuid(value.user.id) && handle(value.user.handle)) {
+    return { id: value.user.id, handle: value.user.handle }
+  }
+  throw new Error('Invalid identity')
+}
+
+function movement(value: unknown): value is Movement {
+  if (!fields(value, 'id direction amount recordedAt counterparty') || !uuid(value.id) ||
+      typeof value.recordedAt !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|\+00:00)$/.test(value.recordedAt) ||
+      Number.isNaN(Date.parse(value.recordedAt)) ||
+      new Date(value.recordedAt).toISOString().slice(0, 10) !== value.recordedAt.slice(0, 10)) return false
+  if (value.direction === 'seed') return value.counterparty === null && value.amount === '1000000'
+  return (value.direction === 'out' || value.direction === 'in') && handle(value.counterparty) && amount(value.amount)
+}
+
+export function wallet(value: unknown): Wallet {
+  if (fields(value, 'balance currency items next') && value.currency === 'VND' &&
+      typeof value.balance === 'string' && /^(0|[1-9][0-9]*)$/.test(value.balance) &&
+      Array.isArray(value.items) && value.items.length <= 20 && value.items.every(movement) &&
+      new Set(value.items.map(item => item.id)).size === value.items.length &&
+      (value.next === null || (uuid(value.next) && value.items.length === 20 && value.items.at(-1)?.id === value.next))) {
+    return { balance: value.balance, currency: 'VND', items: value.items, next: value.next }
+  }
+  throw new Error('Invalid wallet')
+}
+
+export function receipt(value: unknown): value is Receipt {
+  return fields(value, 'id actorId key to amount currency outcome') && uuid(value.id) &&
+    uuid(value.actorId) && intentKey(value.key) && handle(value.to) && amount(value.amount) &&
+    value.currency === 'VND' && (value.outcome === 'posted' || value.outcome === 'insufficient_funds' ||
+    value.outcome === 'recipient_not_found' || value.outcome === 'self_transfer')
+}
+
+const numberFormat = new Intl.NumberFormat('en-US')
+export function grouped(digits: string) {
+  return numberFormat.format(BigInt(digits))
+}
+
+export function vnd(digits: string) {
+  return grouped(digits) + ' VND'
+}

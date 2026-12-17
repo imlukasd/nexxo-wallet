@@ -1,0 +1,87 @@
+// nexxo-fp: b9a5b89f
+import { randomUUID } from 'node:crypto'
+import type { Page } from '@playwright/test'
+
+export const alice = { id: randomUUID(), handle: 'alice' }
+export const other = { id: randomUUID(), handle: 'another_user' }
+export const seed = {
+  direction: 'seed', id: randomUUID(), counterparty: null,
+  recordedAt: '2026-01-02T10:20:00Z', amount: '1000000',
+}
+export const outgoing = {
+  direction: 'out', id: randomUUID(), counterparty: 'binh',
+  recordedAt: '2026-01-03T11:28:00Z', amount: '120000',
+}
+
+export async function mockApi(page: Page) {
+  const model = {
+    user: null as typeof alice | null,
+    posts: 0, reads: 0, badRequests: 0,
+    decision: null as null | { id: ReturnType<typeof randomUUID>; actorId: string; key: string; outcome: string; to: string; amount: string; currency: string },
+    outcome: 'posted',
+    loseReply: false, inFlight: false, failRefresh: false, failLogout: false,
+    wallet: { balance: '1000000', currency: 'VND', items: [seed] as (typeof seed | typeof outgoing)[], next: null as string | null },
+  }
+  await page.route('**/v1/**', async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const headers = request.headers()
+    const reply = (status: number, body?: object) => route.fulfill({
+      status, json: body, headers: { 'Cache-Control': 'no-store', 'X-Request-ID': randomUUID() },
+    })
+    if (request.method() === 'POST' && (headers['x-wallet-request'] !== '1' ||
+        headers.origin !== 'http://localhost:8082' || !headers['content-type']?.startsWith('application/json'))) {
+      model.badRequests++
+      return reply(403, { error: 'forbidden' })
+    }
+    const endpoint = request.method() + ' ' + url.pathname
+    if (endpoint === 'POST /v1/login' || endpoint === 'POST /v1/signup') {
+      model.user = alice
+      return reply(url.pathname.endsWith('signup') ? 201 : 200, { user: model.user })
+    }
+    if (endpoint === 'POST /v1/logout') {
+      if (model.failLogout) return reply(503, { error: 'unavailable' })
+      model.user = null
+      return reply(204)
+    }
+    if (!model.user) return reply(401, { error: 'unauthorized' })
+    if (endpoint === 'GET /v1/me') return reply(200, { user: model.user })
+    if (headers['x-actor-id'] !== model.user.id) return reply(403, { error: 'forbidden' })
+    if (endpoint === 'GET /v1/wallet') {
+      if (model.failRefresh) return reply(503, { error: 'unavailable' })
+      const before = url.searchParams.get('before')
+      const index = model.wallet.items.findIndex(row => row.id === before)
+      if (before !== null && index < 0) return reply(400, { error: 'invalid_request' })
+      const items = model.wallet.items.slice(index + 1, index + 21)
+      const next = model.wallet.items.length > index + 21 ? items.at(-1)?.id : null
+      return reply(200, { ...model.wallet, items, next })
+    }
+    const key = headers['idempotency-key']
+    if (!key || url.search) return reply(400, { error: 'invalid_request' })
+    if (endpoint === 'GET /v1/receipt') {
+      model.reads++
+      if (model.inFlight || key !== model.decision?.key || model.user.id !== model.decision.actorId) {
+        return reply(404, { error: 'unresolved' })
+      }
+      return reply(200, model.decision)
+    }
+    if (endpoint !== 'POST /v1/transfers') return route.abort()
+    model.posts++
+    const { to, amount } = request.postDataJSON()
+    if (model.decision && (key !== model.decision.key || to !== model.decision.to ||
+        amount !== model.decision.amount || model.user.id !== model.decision.actorId)) {
+      model.badRequests++
+      return route.abort()
+    }
+    if (!model.decision) {
+      model.decision = { key, id: randomUUID(), to, amount, actorId: model.user.id, currency: 'VND', outcome: model.outcome }
+      if (model.outcome === 'posted') {
+        model.wallet.balance = (BigInt(model.wallet.balance) - BigInt(amount)).toString()
+        model.wallet.items.unshift({ ...outgoing, amount, counterparty: to, id: model.decision.id })
+      }
+    }
+    if (model.loseReply) return route.abort()
+    return reply(model.outcome === 'posted' ? 201 : 422, model.decision)
+  })
+  return model
+}
