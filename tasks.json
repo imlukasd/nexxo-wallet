@@ -67,14 +67,15 @@
       "phase": 1,
       "title": "Create the users schema and separate database roles",
       "owner": "integrator",
-      "status": "in_review",
+      "status": "done",
       "dependsOn": ["SETUP-003"],
       "scope": ["db/001_users.sql"],
       "acceptanceTests": [],
       "acceptance": "Apply 001 to an empty database. Verify the user constraints, migration owner and unrelated runtime identity. Publish the base revision for consumers.",
       "learningDepth": "working",
       "learningObjectives": ["Trace the privileges required to create a user."],
-      "humanReview": "pending",
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261217-144310-close-db-001.md",
       "evidence": [{"revision": "a64b31b9a8ce1435027fea9e106b2d3fd8ceb8b4", "ref": "agent-log/20261217-143213-db-001-green.md", "passed": []}]
     },
     {
