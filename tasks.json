@@ -51,7 +51,7 @@
       "phase": 0,
       "title": "Freeze independent expectations before inspecting the writer",
       "owner": "evals",
-      "status": "pending",
+      "status": "in_review",
       "dependsOn": ["SETUP-003"],
       "scope": ["test/evals/"],
       "acceptanceTests": [],
@@ -59,7 +59,7 @@
       "learningDepth": "deep",
       "learningObjectives": ["Predict which wrong records preserve every final balance."],
       "humanReview": "pending",
-      "evidence": []
+      "evidence": [{"revision": "5dbce582a9ca195d4d8448b48f919447c33b7833", "ref": "agent-log/20261217-092024-eval-auth-review.md", "passed": []}]
     },
     {
       "id": "DB-001",
@@ -118,9 +118,8 @@
       "acceptance": "Implement bounded password hashing, opaque sessions, identity resolution, login and logout. Check normalized passwords, rotation and expiry in isolation. Hold shared migration runs for 002.",
       "learningDepth": "deep",
       "learningObjectives": ["Contrast password hashing with session token digests."],
-      "humanReview": "approved",
-      "reviewRef": "agent-log/20261216-150316-merge-auth-001.md",
-      "evidence": []
+      "humanReview": "pending",
+      "evidence": [{"revision": "5dbce582a9ca195d4d8448b48f919447c33b7833", "ref": "agent-log/20261217-092024-eval-auth-review.md", "passed": []}]
     },
     {
       "id": "AUTH-002",
