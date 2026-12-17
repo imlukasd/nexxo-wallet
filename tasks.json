@@ -51,15 +51,16 @@
       "phase": 0,
       "title": "Freeze independent expectations before inspecting the writer",
       "owner": "evals",
-      "status": "in_review",
+      "status": "done",
       "dependsOn": ["SETUP-003"],
       "scope": ["test/evals/"],
       "acceptanceTests": [],
       "acceptance": "Save the expected two-payment example and evaluator revision. Accept the clean fixture and reject swapped targets and a false key on a wrong receipt ID.",
       "learningDepth": "deep",
       "learningObjectives": ["Predict which wrong records preserve every final balance."],
-      "humanReview": "pending",
-      "evidence": [{"revision": "5dbce582a9ca195d4d8448b48f919447c33b7833", "ref": "agent-log/20261217-092024-eval-auth-review.md", "passed": []}]
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261217-095220-close-eval-auth-001.md",
+      "evidence": [{"revision": "2e3db285da20703218fd7e34afccb4ecf9ce5a9c", "ref": "agent-log/20261217-095220-close-eval-auth-001.md", "passed": []}]
     },
     {
       "id": "DB-001",
@@ -111,15 +112,16 @@
       "phase": 2,
       "title": "Implement authentication and session lifecycle",
       "owner": "auth",
-      "status": "in_review",
+      "status": "done",
       "dependsOn": ["SETUP-003"],
       "scope": ["internal/auth/", "db/003_auth.sql", "test/auth/"],
       "acceptanceTests": [],
       "acceptance": "Implement bounded password hashing, opaque sessions, identity resolution, login and logout. Check normalized passwords, rotation and expiry in isolation. Hold shared migration runs for 002.",
       "learningDepth": "deep",
       "learningObjectives": ["Contrast password hashing with session token digests."],
-      "humanReview": "pending",
-      "evidence": [{"revision": "5dbce582a9ca195d4d8448b48f919447c33b7833", "ref": "agent-log/20261217-092024-eval-auth-review.md", "passed": []}]
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261217-095220-close-eval-auth-001.md",
+      "evidence": [{"revision": "2e3db285da20703218fd7e34afccb4ecf9ce5a9c", "ref": "agent-log/20261217-095220-close-eval-auth-001.md", "passed": []}]
     },
     {
       "id": "AUTH-002",
