@@ -67,7 +67,7 @@
       "phase": 1,
       "title": "Create the users schema and separate database roles",
       "owner": "integrator",
-      "status": "pending",
+      "status": "in_progress",
       "dependsOn": ["SETUP-003"],
       "scope": ["db/001_users.sql"],
       "acceptanceTests": [],
