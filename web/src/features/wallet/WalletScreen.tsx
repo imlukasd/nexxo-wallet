@@ -11,6 +11,7 @@ type Props = {
   user: Identity
   ready: boolean
   generation: number
+  isVerified: (generation: number) => boolean
   verify: () => Promise<void>
   logout: () => Promise<void>
   notice: string
@@ -24,8 +25,9 @@ const storage = {
   removeItem: (name: string) => sessionStorage.removeItem(name),
 }
 
-export function WalletScreen({ user, ready, generation, verify, logout, notice }: Props) {
-  const mounted = useRef(false)
+export function WalletScreen({ user, ready, generation, isVerified, verify, logout, notice }: Props) {
+  const active = useRef<number | null>(null)
+  const needsRecovery = useRef(true)
   const sequence = useRef(0)
   const checkingAccess = useRef(false)
   const [data, setData] = useState<Wallet | null>(null)
@@ -35,21 +37,29 @@ export function WalletScreen({ user, ready, generation, verify, logout, notice }
   const [draft, setDraft] = useState<Draft>({ actorId: user.id, to: '', amount: '' })
   const [session] = useState(() => createTransferSession({
     actorId: user.id, storage, origin: location.origin, send: req => fetch(req),
-    isCurrent: () => mounted.current,
+    isCurrent: () => active.current !== null && isVerified(active.current),
   }))
   const [state, setState] = useState(session.snapshot)
   const homeTitle = useRef<HTMLHeadingElement>(null)
 
   useLayoutEffect(() => {
-    mounted.current = true
-    return () => { mounted.current = false }
-  }, [])
+    if (!ready) return
+    active.current = generation
+    return () => {
+      active.current = null
+      if (session.interrupt()) needsRecovery.current = true
+    }
+  }, [generation, ready, session])
+
+  const currentSession = useCallback(() =>
+    active.current === generation && isVerified(generation), [generation, isVerified])
 
   const refresh = useCallback(async (previous?: Wallet) => {
+    if (!currentSession()) return
     const number = ++sequence.current
     setBusy(true)
     setError('')
-    const current = () => number === sequence.current && mounted.current
+    const current = () => number === sequence.current && currentSession()
     try {
       const path = previous?.next ? 'wallet?before=' + previous.next : 'wallet'
       const response = await fetch(request(location.origin, path, { actor: user.id }))
@@ -78,9 +88,10 @@ export function WalletScreen({ user, ready, generation, verify, logout, notice }
     } finally {
       if (current()) setBusy(false)
     }
-  }, [user.id, verify])
+  }, [user.id, verify, currentSession])
 
   const run = useCallback(async (operation: () => Promise<void>) => {
+    if (!currentSession()) return
     const task = operation()
     const pending = session.snapshot()
     if (pending.phase === 'idle') {
@@ -91,7 +102,7 @@ export function WalletScreen({ user, ready, generation, verify, logout, notice }
     setView('result')
     setState(pending)
     await task
-    if (!mounted.current) return
+    if (!currentSession()) return
     const next = session.snapshot()
     setState(next)
     if (next.phase === 'reauth') {
@@ -100,19 +111,18 @@ export function WalletScreen({ user, ready, generation, verify, logout, notice }
       if (next.phase === 'posted') setData(null)
       void refresh()
     }
-  }, [session, refresh, verify])
+  }, [session, refresh, verify, currentSession])
 
-  const initialized = useRef(false)
   useEffect(() => {
-    if (!ready) return
-    if (!initialized.current) {
-      initialized.current = true
+    if (!ready || !currentSession()) return
+    if (needsRecovery.current) {
+      needsRecovery.current = false
       void run(session.checkReceipt)
     }
     void refresh()
     const invalidate = () => { ++sequence.current }
     return invalidate
-  }, [generation, ready, run, session, refresh])
+  }, [ready, currentSession, run, session, refresh])
 
   useEffect(() => {
     if (view === 'wallet') {

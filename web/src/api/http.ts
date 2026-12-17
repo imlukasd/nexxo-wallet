@@ -25,10 +25,32 @@ export function request(origin: string, path: string, options: {
   })
 }
 
+// In valid JSON each colon outside a string introduces one object member.
+// Parsing collapses duplicate names (including escaped aliases), so the two
+// counts differ exactly when a member was lost. Arrays contribute no keys.
+export function parseJSON(source: string): unknown {
+  let members = 0
+  const data: unknown = JSON.parse(source, (_name, value: unknown) => {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      members += Object.keys(value).length
+    }
+    return value
+  })
+  let quoted = false
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i]
+    if (quoted && char === '\\') i++
+    else if (char === '"') quoted = !quoted
+    else if (!quoted && char === ':') members--
+  }
+  if (members !== 0) throw new Error('Ambiguous JSON object')
+  return data
+}
+
 export async function readJSON(response: Response): Promise<unknown> {
   if (!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type') ?? '')) return undefined
   try {
-    return await response.json()
+    return parseJSON(await response.text())
   } catch {
     return undefined
   }

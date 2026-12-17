@@ -14,6 +14,8 @@ export function App() {
   const [notice, setNotice] = useState('')
   const [generation, setGeneration] = useState(0)
   const ticket = useRef(0)
+  // Incrementing the ticket revokes old operations before React hides the wallet.
+  const isVerified = useCallback((value: number) => ticket.current === value, [])
   const writing = useRef(false)
   const verifyAfterWrite = useRef(false)
 
@@ -126,7 +128,7 @@ export function App() {
     </main>}
     <div hidden={access !== 'ready'}>
       {user ? <WalletScreen key={user.id} user={user} ready={access === 'ready'}
-        generation={generation} verify={verify} logout={logout} notice={notice} /> :
+        generation={generation} isVerified={isVerified} verify={verify} logout={logout} notice={notice} /> :
         access !== 'checking' || generation > 0 ?
           <Auth notice={notice} resetNotice={() => setNotice('')} authenticate={authenticate} /> : null}
     </div>

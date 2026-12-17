@@ -1,6 +1,6 @@
 // nexxo-fp: 7ba0926e
 import { amount, fields, handle, intentKey, receipt, uuid, type Receipt } from '../../api/contract.ts'
-import { apiError, readJSON, request } from '../../api/http.ts'
+import { apiError, parseJSON, readJSON, request } from '../../api/http.ts'
 
 type SessionOptions = {
   actorId: string
@@ -17,7 +17,8 @@ type TransferState =
   | { phase: 'idle' }
   | { phase: 'sending' | 'checking' | 'unknown'; intent: Intent; note?: string }
   | { phase: 'denied' | 'posted'; receipt: Decision; cleanupFailed: boolean }
-  | { phase: 'blocked' | 'rejected'; note: string }
+  | { phase: 'blocked'; note: string; initialReadFailed?: boolean }
+  | { phase: 'rejected'; note: string }
   | { phase: 'reauth' }
 
 export type State = TransferState
@@ -35,27 +36,57 @@ const admission = new Map([
 const storageError = 'Transfer storage is unavailable or invalid. Check activity before starting another transfer.'
 const conflict = 'The receipt does not match this transfer. Sending is blocked. Check activity and the original instructions.'
 const lookupOnly = 'Only receipt checks are available for this transfer. Check activity before continuing.'
-// A fallback for the current document if storage stops accepting writes.
-const restricted = new Map<string, string>()
+class StorageReadError extends Error {}
+type Pending = { original: Intent; lookupOnlyId?: string; markerConflict?: boolean }
+// The adapter survives account switches within this document. Index by actor,
+// since even the key in the stored payment can be the field that changed.
+const pendingByTab = new WeakMap<SessionOptions['storage'], Map<string, Pending>>()
 
 export function createTransferSession(options: SessionOptions) {
   const { actorId, storage, origin, send, isCurrent = () => true } = options
   const slot = 'nexxo:pending:' + actorId
   const guard = slot + ':lookup-only'
+  const pending = pendingByTab.get(storage) ?? new Map<string, Pending>()
+  pendingByTab.set(storage, pending)
   let state: State = { phase: 'idle' }
   let revision = 0
 
+  function read(name: string) {
+    try {
+      return storage.getItem(name)
+    } catch {
+      throw new StorageReadError()
+    }
+  }
+
   function restore(): Intent | null {
-    const raw = storage.getItem(slot)
-    if (raw === null) return null
-    const value: unknown = JSON.parse(raw)
-    if (!validIntent(value, actorId)) throw new Error('Invalid pending record')
-    return Object.freeze(value)
+    const original = pending.get(actorId)?.original
+    const raw = read(slot)
+    if (raw === null && !original) {
+      if (read(guard) !== null) throw new Error('Missing guarded intent')
+      return null
+    }
+    try {
+      const value = raw === null ? null : parseJSON(raw)
+      if (!validIntent(value, actorId)) throw new Error('Invalid pending record')
+      if (original && (original.key !== value.key || original.to !== value.to || original.amount !== value.amount)) {
+        throw new Error('Intent changed')
+      }
+      if (original) return original
+      // A record was observed even if the following marker read fails.
+      // Keep this evidence across React remounts in the same tab.
+      const restored = Object.freeze(value)
+      pending.set(actorId, { original: restored })
+      return restored
+    } catch (error) {
+      // A contradictory record must never become the next trusted baseline.
+      if (original && !pending.get(actorId)?.markerConflict) restrict(original)
+      throw error
+    }
   }
 
   function unchanged(intent: Intent) {
-    const current = restore()
-    return current?.key === intent.key && current.to === intent.to && current.amount === intent.amount
+    return restore() === intent
   }
 
   function clear(intent: Intent) {
@@ -63,8 +94,8 @@ export function createTransferSession(options: SessionOptions) {
       if (!unchanged(intent)) return false
       storage.removeItem(slot)
       if (storage.getItem(slot) !== null) return false
-      restricted.delete(intent.key)
       if (storage.getItem(guard) !== null) storage.removeItem(guard)
+      pending.delete(actorId)
       return true
     } catch {
       return false
@@ -72,24 +103,34 @@ export function createTransferSession(options: SessionOptions) {
   }
 
   function restrict(intent: Intent, id = '') {
-    const known = restricted.get(intent.key) || id
-    restricted.set(intent.key, known)
+    const known = pending.get(actorId)?.lookupOnlyId || id
+    pending.set(actorId, { original: intent, lookupOnlyId: known })
     try {
-      if (unchanged(intent)) storage.setItem(guard, JSON.stringify({ key: intent.key, id: known }))
+      storage.setItem(guard, JSON.stringify({ key: intent.key, id: known, to: intent.to, amount: intent.amount }))
     } catch {
       // Keep the known result on screen even when the tab cannot persist the guard.
     }
   }
 
   function restriction(intent: Intent) {
-    const raw = storage.getItem(guard)
+    const saved = pending.get(actorId)
+    const previous = saved?.lookupOnlyId
+    const raw = read(guard)
     if (raw !== null) {
-      const marker: unknown = JSON.parse(raw)
-      if (!fields(marker, 'key id') || !intentKey(marker.key) ||
+      // Keep evidence before decoding. A later empty read cannot undo a conflict.
+      pending.set(actorId, { original: intent, lookupOnlyId: previous ?? '', markerConflict: true })
+      const marker = parseJSON(raw)
+      // Older tabs only recorded the key and known decision ID.
+      if ((!fields(marker, 'key id') && !fields(marker, 'key id to amount')) || marker.key !== intent.key ||
+          ('to' in marker && (marker.to !== intent.to || marker.amount !== intent.amount)) ||
           (marker.id !== '' && !uuid(marker.id))) throw new Error('Invalid recovery marker')
-      if (marker.key === intent.key) restricted.set(intent.key, marker.id)
+      if (previous && marker.id && marker.id !== previous) throw new Error('Decision changed')
+      const id = previous || marker.id
+      pending.set(actorId, { original: intent, lookupOnlyId: id })
+      return id
     }
-    return restricted.get(intent.key)
+    if (saved?.markerConflict) throw new Error('Recovery marker disappeared')
+    return previous
   }
 
   function settle(intent: Intent, result: Receipt) {
@@ -175,6 +216,7 @@ export function createTransferSession(options: SessionOptions) {
         version: 1, actor: actorId, key: crypto.randomUUID(), to: review.to, amount: review.amount,
       })
       storage.setItem(slot, JSON.stringify(intent))
+      pending.set(actorId, { original: intent })
       if (!unchanged(intent)) throw new Error('Storage verification failed')
       // attempt changes phase synchronously, before the first await.
       return attempt(intent, 'first')
@@ -185,13 +227,14 @@ export function createTransferSession(options: SessionOptions) {
 
   async function checkReceipt() {
     if (!isCurrent() || !['idle', 'unknown', 'reauth', 'blocked'].includes(state.phase)) return
+    const initial = state.phase === 'idle' || (state.phase === 'blocked' && state.initialReadFailed === true)
     try {
       const intent = restore()
-      if (state.phase === 'unknown' && !unchanged(state.intent)) throw new Error('Intent changed')
       if (intent) return attempt(intent, 'lookup', restriction(intent))
-      if (state.phase === 'reauth') state = { phase: 'idle' }
-    } catch {
-      state = { phase: 'blocked', note: storageError }
+      if (initial || state.phase === 'reauth') state = { phase: 'idle' }
+    } catch (error) {
+      state = { phase: 'blocked', note: storageError,
+        initialReadFailed: initial && !pending.has(actorId) && error instanceof StorageReadError }
     }
   }
 
@@ -212,6 +255,12 @@ export function createTransferSession(options: SessionOptions) {
     },
     snapshot: () => state,
     confirm, checkReceipt, retrySameTransfer,
+    interrupt() {
+      if (state.phase !== 'sending' && state.phase !== 'checking') return false
+      ++revision
+      state = { phase: 'unknown', intent: state.intent }
+      return true
+    },
     dismiss() {
       if (state.phase === 'rejected' ||
           ((state.phase === 'posted' || state.phase === 'denied') && !state.cleanupFailed)) {
