@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/argon2"
-	"golang.org/x/text/unicode/norm"
 )
 
 var (
@@ -85,7 +84,7 @@ func (s *Service) verifyPassword(ctx context.Context, raw, encoded string) (bool
 	}
 	var match bool
 	err := s.withHashSlot(ctx, func() {
-		actual := derivePasswordHash(norm.NFC.String(raw), salt)
+		actual := derivePasswordHash(passwordNFC(raw), salt)
 		match = subtle.ConstantTimeCompare(actual[:], expected[:]) == 1
 	})
 	return match && err == nil, err
