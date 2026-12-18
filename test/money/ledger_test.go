@@ -129,8 +129,8 @@ func testPrivileges(t *testing.T) {
         FROM pg_trigger g JOIN pg_proc p ON p.oid=g.tgfoid
         WHERE g.tgrelid='app.users'::regclass AND NOT g.tgisinternal AND g.tgtype=5`)
 	check(t, app, "no sequence access", `SELECT NOT EXISTS (SELECT FROM pg_class
-        WHERE relnamespace='app'::regnamespace AND relkind='S'
-        AND has_sequence_privilege(oid,'USAGE,SELECT,UPDATE'))`)
+        WHERE CASE WHEN relnamespace='app'::regnamespace AND relkind='S'
+            THEN has_sequence_privilege(oid,'USAGE,SELECT,UPDATE') ELSE false END)`)
 	for _, table := range []string{"accounts", "decisions", "journal", "postings", "receipts"} {
 		view := table != "accounts" && table != "decisions"
 		check(t, app, table+" read and write boundary", `SELECT relowner='wallet_owner'::regrole
