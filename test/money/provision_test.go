@@ -99,6 +99,7 @@ func TestProvision(t *testing.T) {
 	check(t, observer, "P12: only 001 remains", `SELECT to_regclass('app.users') IS NOT NULL
         AND NOT EXISTS (SELECT FROM pg_class WHERE relnamespace='app'::regnamespace
             AND relname IN ('accounts','decisions','journal','postings','receipts'))
+        AND to_regprocedure('app.send(uuid,uuid,text,bigint)') IS NULL
         AND NOT EXISTS (SELECT FROM pg_trigger WHERE tgrelid='app.users'::regclass AND NOT tgisinternal)
         AND NOT EXISTS (SELECT FROM migration.goose_db_version WHERE version_id>1)`)
 	migrate(t, "up-to", "2")
@@ -140,6 +141,14 @@ func TestProvision(t *testing.T) {
 	t.Run("P11_privileges", testPrivileges)
 	inventory(t, observer, 2)
 	t.Run("P10_duplicate_handle", func(t *testing.T) { testConflict(t, observer) })
+	t.Run("DB02_reconciliation_controls", testReconciliation)
+	// PostgreSQL requires an idle source database for CREATE DATABASE ... TEMPLATE.
+	for _, c := range []*pgx.Conn{app, owner, observer} {
+		if err := c.Close(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("DB01_send", func(t *testing.T) { testWriter(t, admin) })
 }
 
 // Compare the entire committed opening-only fixture, including unexpected extra rows.
