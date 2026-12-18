@@ -83,14 +83,15 @@
       "phase": 1,
       "title": "Provision one wallet and opening credit atomically",
       "owner": "money",
-      "status": "verified",
+      "status": "done",
       "dependsOn": ["DB-001", "EVAL-001"],
       "scope": ["db/002_money.sql", "test/money/"],
       "acceptanceTests": [],
       "acceptance": "Create accounts, decision constraints, posting views and signup trigger. Show one seed and two balanced legs. A rolled-back insert must leave no account or seed.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain the cash debit and the wallet liability credit."],
-      "humanReview": "pending",
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261218-084921-close-money-001.md",
       "evidence": [{"revision": "1a9a763387ced9204f51c7b2478d2c2ea8c6d0f9", "ref": "agent-log/20261218-045528-money-001-green.md", "passed": []}]
     },
     {
@@ -98,15 +99,16 @@
       "phase": 1,
       "title": "Enforce the writer boundary and reconcile derived balances",
       "owner": "money",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["MONEY-001"],
       "scope": ["db/002_money.sql", "internal/money/", "test/money/"],
       "acceptanceTests": ["DB-01", "DB-02"],
       "acceptance": "Complete 002 before sharing it, including the locked send function and grants. Test real role restrictions, opening-only, partial and empty balances, plus a missing seed.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain why a missing seed differs from an empty debit sum."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261218-094546-close-money-002.md",
+      "evidence": [{"revision": "104116f0a43de3a32aa3eb543552e34fdaaf717e", "ref": "agent-log/20261218-094203-money-002-green.md", "passed": ["DB-01", "DB-02"]}]
     },
     {
       "id": "AUTH-001",
