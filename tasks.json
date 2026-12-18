@@ -83,7 +83,7 @@
       "phase": 1,
       "title": "Provision one wallet and opening credit atomically",
       "owner": "money",
-      "status": "pending",
+      "status": "verified",
       "dependsOn": ["DB-001", "EVAL-001"],
       "scope": ["db/002_money.sql", "test/money/"],
       "acceptanceTests": [],
@@ -91,7 +91,7 @@
       "learningDepth": "deep",
       "learningObjectives": ["Explain the cash debit and the wallet liability credit."],
       "humanReview": "pending",
-      "evidence": []
+      "evidence": [{"revision": "1a9a763387ced9204f51c7b2478d2c2ea8c6d0f9", "ref": "agent-log/20261218-045528-money-001-green.md", "passed": []}]
     },
     {
       "id": "MONEY-002",
