@@ -1,0 +1,192 @@
+// nexxo-fp: ab3b6ed1
+package money
+
+import (
+	"context"
+	"errors"
+	"math/rand/v2"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"nexxo.local/wallet/internal/edge"
+)
+
+var (
+	errKeyReused = errors.New("intent key already used with different fields")
+	errUncertain = errors.New("unconfirmed transfer commit")
+)
+
+type payment struct {
+	actor, key, to string
+	amount         int64
+}
+
+type receipt struct {
+	ID       string `json:"id"`
+	ActorID  string `json:"actorId"`
+	Key      string `json:"key"`
+	To       string `json:"to"`
+	Amount   string `json:"amount"`
+	Currency string `json:"currency"`
+	Outcome  string `json:"outcome"`
+}
+
+type receiptReader interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+// An empty ID is used only when the caller knows just the actor and key.
+func readReceipt(ctx context.Context, db receiptReader, actor, key, id string) (receipt, error) {
+	var r receipt
+	err := db.QueryRow(ctx, `
+        SELECT id::text, debit::text, k::text, target, amount::text, outcome
+        FROM app.receipts
+        WHERE debit=$1 AND k=$2 AND ($3::text='' OR id::text=$3)`, actor, key, id).
+		Scan(&r.ID, &r.ActorID, &r.Key, &r.To, &r.Amount, &r.Outcome)
+	if err != nil {
+		return receipt{}, err
+	}
+	if r.ActorID != actor || r.Key != key || (id != "" && r.ID != id) ||
+		!uuid.MatchString(r.ID) || !handle.MatchString(r.To) || !amountVND.MatchString(r.Amount) {
+		return receipt{}, errIntegrity
+	}
+	switch r.Outcome {
+	case "posted", "self_transfer", "recipient_not_found", "insufficient_funds":
+		r.Currency = "VND"
+		return r, nil
+	default:
+		return receipt{}, errIntegrity
+	}
+}
+
+func (s service) receipt(w http.ResponseWriter, r *http.Request, user edge.User) {
+	key, ok := readKey(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), storeTimeout)
+	defer cancel()
+	result, err := readReceipt(ctx, s.pool, user.ID, key, "")
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		edge.Fail(w, http.StatusNotFound, "unresolved")
+	case err != nil:
+		fail(w, err)
+	default:
+		edge.JSON(w, http.StatusOK, result)
+	}
+}
+
+// Never retry an uncertain COMMIT. A durable, matching receipt on a fresh
+// checkout can settle it. An absent row cannot establish rollback.
+func (s service) send(parent context.Context, p payment) (receipt, error) {
+	ctx, cancel := context.WithTimeout(parent, storeTimeout)
+	defer cancel()
+	for attempt := 0; ; attempt++ {
+		result, err := s.attempt(ctx, p)
+		if errors.Is(err, errUncertain) || sqlState(err) == "23505" {
+			recovery, stop := context.WithTimeout(parent, time.Second)
+			defer stop()
+			stored, lookupErr := readReceipt(recovery, s.pool, p.actor, p.key, result.ID)
+			if lookupErr != nil {
+				return receipt{}, errors.Join(errUncertain, err, lookupErr)
+			}
+			if !p.matches(stored) || (result.ID != "" && result != stored) {
+				return receipt{}, errors.Join(errUncertain, errIntegrity)
+			}
+			return stored, nil
+		}
+		// Only confirmed transaction aborts allow another complete attempt.
+		if !retryableAbort(err) || attempt >= 2 {
+			return result, err
+		}
+		select {
+		case <-ctx.Done():
+			return receipt{}, ctx.Err()
+		case <-time.After(time.Duration(5+rand.IntN(20)) * time.Millisecond):
+		}
+	}
+}
+
+func sqlState(err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code
+	}
+	return ""
+}
+
+func retryableAbort(err error) bool {
+	code := sqlState(err)
+	return code == "40001" || code == "40P01"
+}
+
+func (p payment) matches(r receipt) bool {
+	return r.ActorID == p.actor && r.Key == p.key && r.To == p.to && r.Amount == strconv.FormatInt(p.amount, 10)
+}
+
+// The request context may already be cancelled. pgx discards a connection
+// whose transaction cannot be rolled back.
+func rollback(tx pgx.Tx, err *error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if e := tx.Rollback(ctx); e != nil && !errors.Is(e, pgx.ErrTxClosed) {
+		*err = errors.Join(*err, e)
+	}
+}
+
+func (s service) attempt(ctx context.Context, p payment) (result receipt, err error) {
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return receipt{}, err
+	}
+	defer conn.Release()
+	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return receipt{}, err
+	}
+	defer rollback(tx, &err)
+	if _, err = tx.Exec(ctx, `SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='2500ms'`); err != nil {
+		return receipt{}, err
+	}
+	var outcome string
+	var id *string
+	err = tx.QueryRow(ctx, `SELECT outcome,decision_id::text FROM app.send($1,$2,$3,$4)`,
+		p.actor, p.key, p.to, p.amount).Scan(&outcome, &id)
+	if err != nil {
+		return receipt{}, err
+	}
+	if outcome == "key_reused" && id == nil {
+		return receipt{}, errKeyReused
+	}
+	if id == nil || *id == "" {
+		return receipt{}, errIntegrity
+	}
+
+	// Read our own write on this transaction, including a stored denial or replay.
+	result, err = readReceipt(ctx, tx, p.actor, p.key, *id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return receipt{}, errIntegrity
+	}
+	if err != nil {
+		return receipt{}, err
+	}
+	if !p.matches(result) || result.Outcome != outcome {
+		return receipt{}, errIntegrity
+	}
+
+	if err = tx.Commit(ctx); err != nil {
+		if retryableAbort(err) || errors.Is(err, pgx.ErrTxCommitRollback) {
+			return receipt{}, err
+		}
+		// Even a server error can leave COMMIT unresolved (08007, 40003).
+		// Retire this session before looking up the decision on another one.
+		cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		return result, errors.Join(errUncertain, err, conn.Conn().Close(cleanup))
+	}
+	return result, nil
+}
