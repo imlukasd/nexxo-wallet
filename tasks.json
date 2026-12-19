@@ -162,15 +162,16 @@
       "phase": 2,
       "title": "Expose guarded transfers, balances, receipts and history",
       "owner": "money",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["MONEY-002"],
       "scope": ["internal/money/", "test/money/"],
       "acceptanceTests": [],
       "acceptance": "Bind the session actor to the writer. Test exact amounts, commit before response, replay, mismatch and owner-scoped pagination using the runtime role.",
       "learningDepth": "deep",
       "learningObjectives": ["Trace the intent key from the request to a stored receipt."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261219-101100-close-money-003.md",
+      "evidence": [{"revision": "e4c6c8831ed52c27f1ee3d8e4e34405cbfa01b8e", "ref": "agent-log/20261219-101100-close-money-003.md", "passed": []}]
     },
     {
       "id": "FLOW-001",
