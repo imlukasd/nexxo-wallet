@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"nexxo.local/wallet/internal/edge"
 )
 
@@ -79,13 +80,17 @@ func (s *Service) Resolve(r *http.Request) (edge.User, error) {
 	return u, nil
 }
 
-// The DELETE and INSERT share one implicit PostgreSQL transaction. A failed
-// insert rolls back revocation. A nil old digest matches no session.
-func (s *Service) rotate(ctx context.Context, old []byte, userID string) (string, error) {
+type sessionWriter interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+// Login runs one atomic statement on the pool. Signup must pass the same
+// transaction that inserted the user so a failed rotation also undoes funding.
+func rotate(ctx context.Context, db sessionWriter, old []byte, userID string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
 	token, digest := newSessionToken()
-	tag, err := s.pool.Exec(ctx, `
+	tag, err := db.Exec(ctx, `
         WITH revoked AS (
             DELETE FROM app.sessions WHERE token_digest = $1
         )

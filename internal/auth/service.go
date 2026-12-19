@@ -6,11 +6,12 @@ import "github.com/jackc/pgx/v5/pgxpool"
 
 // Service owns the per-instance limits. Share one instance across all auth routes.
 type Service struct {
-	pool      *pgxpool.Pool
-	live      bool
-	slots     chan struct{}
-	addresses attemptLimiter
-	handles   attemptLimiter
+	pool            *pgxpool.Pool
+	live            bool
+	slots           chan struct{}
+	loginAddresses  attemptLimiter
+	signupAddresses attemptLimiter
+	handles         attemptLimiter
 }
 
 func New(pool *pgxpool.Pool, live bool) *Service {

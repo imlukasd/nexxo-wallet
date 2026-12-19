@@ -16,8 +16,9 @@ import (
 
 var handlePattern = regexp.MustCompile("^[a-z0-9_]{3,20}$")
 
-// Register mounts the AUTH-001 routes behind edge.Middleware.
+// Register mounts the authentication routes behind edge.Middleware.
 func (s *Service) Register(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/signup", s.signup)
 	mux.HandleFunc("POST /v1/login", s.login)
 	mux.HandleFunc("POST /v1/logout", s.logout)
 	mux.HandleFunc("GET /v1/me", s.me)
@@ -39,32 +40,44 @@ func rateLimited(w http.ResponseWriter, seconds int) {
 	edge.Fail(w, http.StatusTooManyRequests, "rate_limited")
 }
 
-func identity(w http.ResponseWriter, user edge.User) {
-	edge.JSON(w, http.StatusOK, struct {
-		User edge.User `json:"user"`
-	}{user})
+type identityResponse struct {
+	User edge.User `json:"user"`
 }
 
-func (s *Service) login(w http.ResponseWriter, r *http.Request) {
+func identity(w http.ResponseWriter, user edge.User) {
+	edge.JSON(w, http.StatusOK, identityResponse{user})
+}
+
+type credentials struct {
+	Handle   string  `json:"handle"`
+	Password *string `json:"password"`
+}
+
+func readCredentials(w http.ResponseWriter, r *http.Request, addresses *attemptLimiter, limit int) (credentials, bool) {
 	// Only the immediate peer is trusted. A proxy needs explicit ingress configuration.
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
 		edge.Fail(w, 400, "invalid_request")
-		return
+		return credentials{}, false
 	}
-	if delay := s.addresses.retryAfter(peer.Addr().Unmap().String(), 30, time.Now()); delay > 0 {
+	if delay := addresses.retryAfter(peer.Addr().Unmap().String(), limit, time.Now()); delay > 0 {
 		rateLimited(w, delay)
-		return
+		return credentials{}, false
 	}
-	var body struct {
-		Handle   string  `json:"handle"`
-		Password *string `json:"password"`
-	}
+	var body credentials
 	if !edge.StrictJSON(w, r, &body) {
-		return
+		return credentials{}, false
 	}
 	if !handlePattern.MatchString(body.Handle) || body.Password == nil {
 		edge.Fail(w, 400, "invalid_request")
+		return credentials{}, false
+	}
+	return body, true
+}
+
+func (s *Service) login(w http.ResponseWriter, r *http.Request) {
+	body, ok := readCredentials(w, r, &s.loginAddresses, 30)
+	if !ok {
 		return
 	}
 	if delay := s.handles.retryAfter(body.Handle, 10, time.Now()); delay > 0 {
@@ -76,7 +89,7 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	token, err := s.rotate(r.Context(), s.sessionDigest(r), user.ID)
+	token, err := rotate(r.Context(), s.pool, s.sessionDigest(r), user.ID)
 	if err != nil {
 		fail(w, err)
 		return
