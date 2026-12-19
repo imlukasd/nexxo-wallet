@@ -131,15 +131,16 @@
       "phase": 2,
       "title": "Integrate signup with provisioning and rollback",
       "owner": "auth",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["AUTH-001", "MONEY-002"],
       "scope": ["internal/auth/", "test/auth/"],
       "acceptanceTests": ["SIGN-01"],
       "acceptance": "Run clean 001 through 003. Race duplicate signups and force a session insert failure. Verify user, seed and session counts and cookie timing.",
       "learningDepth": "deep",
       "learningObjectives": ["Locate the transaction boundary shared by signup and the trigger."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261219-050343-close-auth-002.md",
+      "evidence": [{"revision": "5d60bc95d32a5c93a074f3d661c01ca91a643b70", "ref": "agent-log/20261219-050343-close-auth-002.md", "passed": ["SIGN-01"]}]
     },
     {
       "id": "WEB-001",
