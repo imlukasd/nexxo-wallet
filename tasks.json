@@ -178,7 +178,7 @@
       "phase": 2,
       "title": "Demonstrate one real payment in two browser profiles",
       "owner": "integrator",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["AUTH-002", "WEB-001", "MONEY-003", "EVAL-001"],
       "scope": ["cmd/wallet/", "internal/edge/", "scripts/"],
       "acceptanceTests": [],
@@ -186,7 +186,7 @@
       "learningDepth": "working",
       "learningObjectives": ["Trace one click through HTTP, PostgreSQL and both screens."],
       "humanReview": "not_required",
-      "evidence": []
+      "evidence": [{"revision": "cb409960ac5f87dbb1afcfb89d496ce4281996cb", "ref": "agent-log/20261220-033612-close-flow-001.md", "passed": []}]
     },
     {
       "id": "MONEY-004",
