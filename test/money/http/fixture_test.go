@@ -41,6 +41,11 @@ type fixture struct {
 
 func setup(t *testing.T, options ...func(*pgxpool.Config)) *fixture {
 	t.Helper()
+	return setupCluster(t, false, options...)
+}
+
+func setupCluster(t *testing.T, loopback bool, options ...func(*pgxpool.Config)) *fixture {
+	t.Helper()
 	if os.Getenv("MONEY_HTTP_ISOLATED_PG") != "1" {
 		t.Skip("run sh test/money/http.sh on disposable PostgreSQL")
 	}
@@ -51,9 +56,14 @@ func setup(t *testing.T, options ...func(*pgxpool.Config)) *fixture {
 		t.Fatal(err)
 	}
 	defer admin.Close(ctx)
-	var private bool
-	if err := admin.QueryRow(ctx, "SELECT current_setting('listen_addresses')=''").Scan(&private); err != nil || !private {
-		t.Fatal("expected socket-only test cluster")
+	// Only the executable restart suite needs TCP inside the isolated container.
+	want := ""
+	if loopback {
+		want = "127.0.0.1"
+	}
+	var listen string
+	if err := admin.QueryRow(ctx, "SHOW listen_addresses").Scan(&listen); err != nil || listen != want {
+		t.Fatal("unexpected network configuration for disposable PostgreSQL")
 	}
 	name := "money_" + strings.ToLower(rand.Text())
 	if _, err := admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()+" TEMPLATE money_base"); err != nil {

@@ -1,6 +1,6 @@
 #!/bin/sh
 # nexxo-fp: d8df37e8
-# Run from the repository root. The test binary sees only a disposable socket.
+# Run from the repository root. Only the restart suite uses container loopback.
 set -eu
 image=$(awk '/image: postgres:/ {print $2; exit}' compose.dev.yaml)
 case "$image" in postgres:*@sha256:*) ;; *) echo "Expected pinned PostgreSQL image" >&2; exit 1 ;; esac
@@ -12,7 +12,7 @@ go version -m "$goose" | awk '
 ' || { echo "Expected static Goose v3.30.2" >&2; exit 1; }
 
 tmp=$(mktemp -d)
-trap 'rm -f "$tmp/http.test" "$tmp/goose"; rmdir "$tmp"' EXIT
+trap 'rm -f "$tmp/http.test" "$tmp/goose" "$tmp/wallet"; rmdir "$tmp"' EXIT
 cp "$goose" "$tmp/goose"
 tags=money_http
 if [ ! -d internal/money ]; then
@@ -20,7 +20,8 @@ if [ ! -d internal/money ]; then
     tags=
 fi
 CGO_ENABLED=0 go test -tags "$tags" -mod=readonly -c -o "$tmp/http.test" ./test/money/http
-tar -cf - db -C "$tmp" http.test goose |
+CGO_ENABLED=0 go build -mod=readonly -o "$tmp/wallet" ./cmd/wallet
+tar -cf - db -C "$tmp" http.test goose wallet |
 docker run --rm -i --network none --user postgres --entrypoint sh "$image" -ec '
     cd "$(mktemp -d)"
     tar -xf -
@@ -41,12 +42,30 @@ SQL
     export GOOSE_DRIVER=postgres
     export GOOSE_DBSTRING="host=/tmp sslmode=disable dbname=money_base user=wallet_migrator role=wallet_owner"
     ./goose -dir db -table migration.goose_db_version up-to 3
-    MONEY_HTTP_ISOLATED_PG=1 ./http.test -test.v -test.timeout=90s >results 2>&1 || {
+    run_suite() {
+        MONEY_HTTP_ISOLATED_PG=1 ./http.test -test.v -test.timeout=90s "$@" >results 2>&1 || {
+            cat results
+            exit 1
+        }
         cat results
-        exit 1
+        if grep -q -- "--- SKIP:" results; then exit 1; fi
     }
-    cat results
-    grep -q "^=== RUN   TestTransfer$" results || exit 1
-    if grep -q -- "--- SKIP:" results; then exit 1; fi
+    run_suite -test.skip "^TestID03Restart$"
+    for name in TestTransfer TestID02IntentScope TestID04LaterFunding TestID04OverlappingSignup; do
+        grep -q "^--- PASS: $name " results || exit 1
+    done
+    for name in changed_amount changed_target; do
+        grep -q -- "--- PASS: TestID02IntentScope/$name " results || exit 1
+    done
+
+    # cmd/wallet requires loopback. Keep admin clients on the Unix socket.
+    printf "%s\n" "local all all trust" "host all wallet_app 127.0.0.1/32 trust" >data/pg_hba.conf
+    pg_ctl -D data -l server.log -o "-k /tmp -h 127.0.0.1" -w restart >/dev/null
+    mkdir -p web/dist
+    touch web/dist/index.html
+    run_suite -test.run "^TestID03Restart$"
+    for name in posted_and_denied older_than_25_hours; do
+        grep -q -- "--- PASS: TestID03Restart/$name " results || exit 1
+    done
 '
 if [ -z "$tags" ]; then echo "Missing Money handler" >&2; exit 1; fi
