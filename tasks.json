@@ -193,15 +193,16 @@
       "phase": 3,
       "title": "Prove serialized spending and lock ordering",
       "owner": "money",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["MONEY-003"],
       "scope": ["test/money/"],
       "acceptanceTests": ["RACE-01", "RACE-02"],
       "acceptance": "Observe a blocked second writer on PostgreSQL. Compare commit and rollback, duplicate requests and opposite directions.",
       "learningDepth": "deep",
       "learningObjectives": ["Predict the second balance under a fresh or stale statement snapshot."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261221-081858-close-money-004.md",
+      "evidence": [{"revision": "3aef99877e07ebcdde698160531eaf6b42bca0fd", "ref": "agent-log/20261221-081536-money-004-verification.md", "passed": ["RACE-01", "RACE-02"]}]
     },
     {
       "id": "MONEY-005",
