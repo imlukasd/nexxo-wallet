@@ -11,10 +11,12 @@ type Service struct {
 	slots           chan struct{}
 	loginAddresses  attemptLimiter
 	signupAddresses attemptLimiter
-	handles         attemptLimiter
+	pairs           attemptLimiter // handle and client network
+	handles         attemptLimiter // handle across all networks
 }
 
 func New(pool *pgxpool.Pool, live bool) *Service {
-	// At most two active 19 MiB Argon2 working sets, including dummy checks.
+	// At most two active Argon2id hashes (19 MiB each), including dummy checks.
+	// Measured with default GC settings: about 29–38 MiB of peak RSS per slot.
 	return &Service{pool: pool, live: live, slots: make(chan struct{}, 2)}
 }

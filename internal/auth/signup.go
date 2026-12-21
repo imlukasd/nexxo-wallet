@@ -15,7 +15,7 @@ import (
 var errHandleTaken = errors.New("handle already in use")
 
 func (s *Service) signup(w http.ResponseWriter, r *http.Request) {
-	body, ok := readCredentials(w, r, &s.signupAddresses, 10)
+	body, _, ok := readCredentials(w, r, &s.signupAddresses, 10)
 	if !ok {
 		return
 	}
@@ -26,7 +26,7 @@ func (s *Service) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	user, token, err := s.createUser(r.Context(), body.Handle, phc, s.sessionDigest(r))
@@ -35,7 +35,7 @@ func (s *Service) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	http.SetCookie(w, s.sessionCookie(token))
