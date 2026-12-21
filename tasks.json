@@ -270,15 +270,16 @@
       "phase": 4,
       "title": "Verify authentication under abuse and session replacement",
       "owner": "auth",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["AUTH-002"],
       "scope": ["internal/auth/", "test/auth/"],
       "acceptanceTests": ["AUTH-01", "AUTH-02"],
       "acceptance": "Test credential failure, throttles, cookie flags, revocation, origin checks and log redaction. Measure hash capacity and memory under a bounded local load.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain why rate limiting alone cannot bound hashing memory."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261221-143137-close-auth-003.md",
+      "evidence": [{"revision": "594f81a858d3e6c172a4a90d0cb07a942a962b0a", "ref": "agent-log/20261221-142248-auth-003.md", "passed": ["AUTH-01", "AUTH-02"]}]
     },
     {
       "id": "EVAL-005",
