@@ -209,15 +209,16 @@
       "phase": 3,
       "title": "Prove stable replay after state changes",
       "owner": "money",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["MONEY-003"],
       "scope": ["test/money/", "internal/money/"],
       "acceptanceTests": ["ID-02", "ID-03", "ID-04"],
       "acceptance": "Test actor scoping, altered amounts and targets, restart, later funding and signup. Remove the amount check in a disposable copy and verify the expected failure.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain why replaying a denial must not reconsider current funds."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "agent-log/20261221-091456-close-money-005.md",
+      "evidence": [{"revision": "b51e03da4280415dc09944698d6f7255339d9cb8", "ref": "agent-log/20261221-091120-money-005-verification.md", "passed": ["ID-02", "ID-03", "ID-04"]}]
     },
     {
       "id": "EVAL-002",
