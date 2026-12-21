@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -253,6 +255,91 @@ func TestIsolatedSessions(t *testing.T) {
 			expect(t, request("login", body, nil, ""), 401)
 		}
 		expect(t, request("login", login, nil, ""), 429)
+		count(t, 0)
+	})
+	// from sends a login from a chosen client address. request() uses the
+	// httptest default peer 192.0.2.1, which acts as the victim's network.
+	from := func(addr, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/v1/login", strings.NewReader(body))
+		r.RemoteAddr = addr
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Wallet-Request", "1")
+		r.Header.Set("Origin", "http://localhost:8081")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	wrong := credentials("alice", raw+"x")
+	t.Run("victim_not_locked", func(t *testing.T) {
+		// AUTH-02a: ten failures from network X leave network Y able to sign in.
+		h = makeHandler()
+		for range 10 {
+			expect(t, from("198.51.100.7:1000", wrong), 401)
+		}
+		c := issue(t, login, nil, userID)
+		count(t, 1)
+		expect(t, request("logout", "{}", c, ""), 204)
+		count(t, 0)
+	})
+	t.Run("pair_bound", func(t *testing.T) {
+		// AUTH-02b: the exhausted network stays limited, even with the right password.
+		h = makeHandler()
+		for range 10 {
+			expect(t, from("198.51.100.7:1000", wrong), 401)
+		}
+		w := from("198.51.100.7:1000", login)
+		expect(t, w, 429)
+		if w.Header().Get("Retry-After") == "" {
+			t.Fatal("missing retry delay")
+		}
+		count(t, 0)
+	})
+	t.Run("handle_bound", func(t *testing.T) {
+		// AUTH-02c: distributed guessing is bounded at 100 attempts per handle.
+		h = makeHandler()
+		bob := credentials("bob", raw+"x")
+		for i := range 100 {
+			if w := from(fmt.Sprintf("10.1.%d.%d:1000", i/250, i%250+1), bob); w.Code != 401 {
+				t.Fatalf("attempt %d from a new network: got %d, want 401", i+1, w.Code)
+			}
+		}
+		w := from("10.2.0.1:1000", credentials("bob", raw))
+		expect(t, w, 429)
+		if w.Header().Get("Retry-After") == "" {
+			t.Fatal("missing retry delay")
+		}
+		count(t, 0)
+	})
+	t.Run("log_redaction", func(t *testing.T) {
+		// AUTH-02d: a failed login logs its request ID and cause only.
+		h = makeHandler()
+		var buf bytes.Buffer
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+		w := from("198.51.100.8:1000", wrong)
+		slog.SetDefault(previous)
+		expect(t, w, 401)
+		found := false
+		for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+			var record struct {
+				RequestID string `json:"request_id"`
+				Route     string `json:"route"`
+				Outcome   string `json:"outcome"`
+				Status    int    `json:"status"`
+			}
+			if json.Unmarshal([]byte(line), &record) == nil && record.RequestID == w.Header().Get("X-Request-ID") &&
+				record.Route == "/v1/login" && record.Outcome == "unauthorized" && record.Status == 401 {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("missing unauthorized record with the response request ID")
+		}
+		for _, secret := range []string{"alice", raw, "198.51.100.8", userID} {
+			if strings.Contains(buf.String(), secret) {
+				t.Fatal("log output contains a handle, password, address or user ID")
+			}
+		}
 		count(t, 0)
 	})
 	t.Run("cancellation", func(t *testing.T) {
