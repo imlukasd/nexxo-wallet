@@ -225,7 +225,7 @@
       "phase": 3,
       "title": "Compare every decision with the original instruction",
       "owner": "evals",
-      "status": "pending",
+      "status": "verified",
       "dependsOn": ["FLOW-001"],
       "scope": ["test/evals/"],
       "acceptanceTests": ["INTENT-01"],
@@ -233,14 +233,14 @@
       "learningDepth": "deep",
       "learningObjectives": ["Show an incorrect payment that preserves total liabilities."],
       "humanReview": "pending",
-      "evidence": []
+      "evidence": [{"revision": "32732da487b2b228cdaa33dfaf4541a63978b17a", "ref": "agent-log/20261221-102804-eval-002-intent.md", "passed": ["INTENT-01"]}]
     },
     {
       "id": "EVAL-003",
       "phase": 3,
       "title": "Separate HTTP response loss from commit uncertainty",
       "owner": "evals",
-      "status": "pending",
+      "status": "verified",
       "dependsOn": ["FLOW-001"],
       "scope": ["test/evals/"],
       "acceptanceTests": ["ID-01"],
@@ -248,14 +248,14 @@
       "learningDepth": "deep",
       "learningObjectives": ["Explain why a receipt lookup can return 404 before commit."],
       "humanReview": "pending",
-      "evidence": []
+      "evidence": [{"revision": "32732da487b2b228cdaa33dfaf4541a63978b17a", "ref": "agent-log/20261221-102804-eval-003-recovery.md", "passed": ["ID-01"]}]
     },
     {
       "id": "EVAL-004",
       "phase": 3,
       "title": "Challenge admission order and history completeness",
       "owner": "evals",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["FLOW-001"],
       "scope": ["test/evals/"],
       "acceptanceTests": ["API-01", "API-02"],
@@ -263,7 +263,7 @@
       "learningDepth": "working",
       "learningObjectives": ["Show how disjoint pages can still omit an entry."],
       "humanReview": "not_required",
-      "evidence": []
+      "evidence": [{"revision": "32732da487b2b228cdaa33dfaf4541a63978b17a", "ref": "agent-log/20261221-102804-eval-004-admission.md", "passed": ["API-01", "API-02"]}]
     },
     {
       "id": "AUTH-003",
