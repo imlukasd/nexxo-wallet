@@ -11,7 +11,7 @@ With Docker Compose and a free port 8080, run `docker compose up --build` and op
 - `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, provisioning trigger and migration version 3 or later. A failure is logged as `database_unavailable` or `schema_incompatible`.
 - Roll back by starting the previous image. It accepts a newer migration version, so every migration must stay compatible with the previous image. Never use `goose down` on a database with data: 002 down deletes the ledger.
 
-`scripts/ops001/start.sh`, `migrate.sh`, `ready.sh`, `stop.sh`, `tls.sh`, `breaker.sh`, `hold.sh` and `privileges.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
+`scripts/ops001/start.sh`, `migrate.sh`, `ready.sh`, `stop.sh`, `tls.sh`, `breaker.sh`, `hold.sh`, `privileges.sh` and `restore.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
 
 ## Live settings
 
@@ -36,6 +36,35 @@ Run one instance: request limits live in memory. Client addresses behind an ingr
 If a wallet read or transfer finds a missing opening entry or a negative balance, the process logs `writes stopped` once, answers 503 to every signup and transfer and fails readiness. Reads, receipts, login and logout keep working inside the app. Only faults that a request touches are found.
 
 A restart alone forgets the stop until the damaged wallet is used again. Restart with `WALLET_WRITES=stopped` instead: signup and transfers stay off across restarts, reads continue and readiness stays green. A green readiness check therefore does not prove that writes are on: confirm a release with a real signup and transfer. The alarm is logged once per process, so during a hold also watch for `integrity_error`. Use the same setting when a fault is found outside the app. Take a snapshot, reconcile it offline and correct the cause, then remove the setting. Never edit balances directly.
+
+## Back up and restore
+
+The bootstrap job holds the superuser login, so it runs both commands. Write the file outside the repository.
+
+```sh
+docker compose run --rm -T bootstrap backup.sh >../wallet.dump.new && mv ../wallet.dump.new ../wallet.dump
+docker compose run --rm -T bootstrap restore.sh <../wallet.dump
+```
+
+Restore only files you trust: a dump runs as the superuser. The rename keeps the last good copy when a backup fails.
+
+Use a shell that passes bytes unchanged, such as sh or bash. PowerShell redirection can corrupt the file. The restore needs an empty database after `bootstrap.sh` and before `migrate.sh`. It refuses a database that already holds a wallet, and applies the whole ledger or nothing. To rehearse without touching your wallet, use another project: take the backup as above, then run `docker compose -p wallet-rehearsal` with `up -d --wait db`, `run --rm bootstrap` and the restore. Set `WALLET_HTTP_PORT` to a free port before starting that app.
+
+It also refuses a damaged ledger, such as one with a missing opening entry. To investigate one, load the file with `pg_restore` into an isolated database that no app uses.
+
+1. Restore, then start with `WALLET_WRITES=stopped`.
+2. Compare the ledger with what users and receipts report. Transfers made after the backup are missing.
+3. Remove the setting to accept writes again. Everyone signs in again, because sessions are never backed up.
+
+The file holds password hashes and every transfer. Protect it like the database and delete rehearsal copies.
+
+This is a rehearsal tool, not a production backup plan. Before a live release choose a host that provides point-in-time recovery, encrypted backups with separate access, a schedule and an agreed limit for lost data and downtime.
+
+## Checks
+
+`sh scripts/check.sh go|db|ops|web|browser` runs one group on Linux or WSL. `db` and `browser` need static Goose on PATH, `web` and `browser` need the locked web dependencies and a browser. A database, container or browser suite fails if it reports no pass or any skip. `go` also checks the module boundaries. `go` alone proves nothing about the database, because its database tests skip. CHECK_JOBS sets how many suites run at once, 3 by default.
+
+[CI](../.github/workflows/ci.yml) runs the same five groups for pull requests and for pushes to main, without secrets or deployment.
 
 ## Worktrees
 
@@ -66,7 +95,7 @@ Use separate browser profiles even when ports differ. Browsers send cookies for 
 
 ## Tool versions
 
-Go 1.27.3 and application modules are pinned in [go.mod](../go.mod). Use Goose v3.30.2 for SQL migrations (`github.com/pressly/goose/v3/cmd/goose@v3.30.2`). [compose.dev.yaml](../compose.dev.yaml) pins PostgreSQL 18.6 by image digest. Development Compose starts only the database. Check [OpenAPI](../api/openapi.yaml) with openapi-spec-validator 0.9.0 and PyYAML 6.0.3 using local references only.
+Go 1.27.3 is the minimum in [go.mod](../go.mod), which also pins the application modules. The image and CI use Go 1.27.4. Use Goose v3.30.2 for SQL migrations (`github.com/pressly/goose/v3/cmd/goose@v3.30.2`). [compose.dev.yaml](../compose.dev.yaml) pins PostgreSQL 18.6 by image digest. Development Compose starts only the database. Check [OpenAPI](../api/openapi.yaml) with openapi-spec-validator 0.9.0 and PyYAML 6.0.3 using local references only.
 
 ## Local HTTP checks
 

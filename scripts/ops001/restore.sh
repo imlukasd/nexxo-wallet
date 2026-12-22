@@ -9,6 +9,16 @@ digest() {
     sql "SELECT md5(string_agg(a::text, '|' ORDER BY a.id)) FROM app.accounts a"
     sql "SELECT md5(string_agg(u::text, '|' ORDER BY u.id)) FROM app.users u"
     sql "SELECT string_agg(version_id::text, ',' ORDER BY id) FROM migration.goose_db_version"
+    # Owners and every grant on tables, columns and functions.
+    sql "WITH objects AS (
+            SELECT oid::regclass::text AS name, relowner AS owner, COALESCE(relacl, acldefault('r', relowner)) AS acl
+            FROM pg_class WHERE relnamespace IN ('app'::regnamespace, 'migration'::regnamespace) AND relkind IN ('r', 'v')
+            UNION ALL SELECT attrelid::regclass || '.' || attname, 0, attacl
+            FROM pg_attribute WHERE attrelid::regclass::text LIKE 'app.%' AND attacl IS NOT NULL
+            UNION ALL SELECT oid::regprocedure::text, proowner, COALESCE(proacl, acldefault('f', proowner))
+            FROM pg_proc WHERE pronamespace = 'app'::regnamespace)
+        SELECT count(*) || md5(string_agg(concat_ws(' ', name, owner::regrole, grantee::regrole, privilege_type), '|'
+            ORDER BY name, grantee, privilege_type)) FROM objects, aclexplode(acl)"
 }
 start
 join alice
@@ -30,11 +40,18 @@ if job restore.sh <"$tmp/wallet.dump" >/dev/null 2>&1; then fail "restore replac
 digest >"$tmp/after"
 cmp -s "$tmp/live" "$tmp/after" || fail "refused restore changed the ledger"
 pass "restore refuses a database that already holds a wallet"
+# A complete archive of a damaged ledger, for the refusal below.
+sql "DELETE FROM app.decisions WHERE kind = 'seed' AND credit = '$(cat "$tmp/binh.id")'" >/dev/null
+job backup.sh >"$tmp/damaged.dump" 2>/dev/null || fail "damaged backup"
 
 # The volume belongs to this random test project.
-dc down -v --timeout 20 >/dev/null 2>&1
-dc up -d --wait db >/dev/null 2>&1 || fail "empty database"
-job bootstrap.sh >/dev/null 2>&1 || fail "bootstrap"
+empty() {
+    dc down -v --timeout 20 >/dev/null 2>&1
+    dc up -d --wait db >/dev/null 2>&1 || fail "empty database"
+    job bootstrap.sh >/dev/null 2>&1 || fail "bootstrap"
+}
+empty
+if job backup.sh >/dev/null 2>&1; then fail "a database without a wallet was backed up"; fi
 size=$(wc -c <"$tmp/wallet.dump")
 # The first cut damages the table of contents. The second leaves it whole and
 # loses only the end of the data, after most statements could already have run.
@@ -44,6 +61,32 @@ for keep in $((size * 2 / 3)) $((size - 100)); do
     same "objects after a cut to $keep of $size bytes" 0 \
         "$(sql "SELECT count(*) FROM pg_class WHERE relnamespace = to_regnamespace('app')")"
 done
+if job restore.sh <"$tmp/damaged.dump" >/dev/null 2>&1; then fail "a ledger without a seed was accepted"; fi
+same "objects after a damaged ledger" 0 "$(sql "SELECT count(*) FROM pg_class WHERE relnamespace = to_regnamespace('app')")"
+
+# The database can gain a wallet between the first check and the last statement.
+{
+    until [ -f "$tmp/continue" ]; do
+        [ -d "$tmp" ] || exit 1 # The test already failed and cleaned up.
+        sleep 0.1
+    done
+    cat "$tmp/wallet.dump"
+} | dc run --rm -T --name "$project-late" bootstrap restore.sh >/dev/null 2>&1 &
+late=$!
+i=0
+until docker exec "$project-late" sh -c 'ls /tmp/*/dump' >/dev/null 2>&1; do
+    i=$((i + 1))
+    [ "$i" -lt 100 ] || fail "restore never waited for its input"
+    sleep 0.1
+done
+dc run --rm -T migrate >/dev/null 2>&1 || fail "migration during restore"
+sql "INSERT INTO app.users (handle, password_phc) VALUES ('newcomer', 'synthetic')" >/dev/null
+touch "$tmp/continue"
+if wait "$late"; then fail "restore replaced a wallet created after its check"; fi
+same "newcomer" 1 "$(sql "SELECT count(*) FROM app.users WHERE handle = 'newcomer'")"
+pass "a wallet created during the restore survives"
+
+empty
 job restore.sh <"$tmp/wallet.dump" >"$tmp/job.log" 2>&1 || { tail -20 "$tmp/job.log" >&2; fail "restore"; }
 digest >"$tmp/after"
 cmp -s "$tmp/before" "$tmp/after" || fail "restored ledger differs from the backup"

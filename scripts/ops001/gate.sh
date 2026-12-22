@@ -12,27 +12,38 @@ mkdir "$tmp/src" "$tmp/bin"
 git ls-files -co --exclude-standard | tar -cf - -T - | tar -xf - -C "$tmp/src"
 # Stand-ins for the slow suites: only the verdict is under test here.
 printf '#!/bin/sh\nexit 0\n' >"$tmp/bin/docker"
-chmod +x "$tmp/bin/docker"
+cp "$tmp/bin/docker" "$tmp/bin/gofmt"
+cat >"$tmp/bin/go" <<'GO'
+#!/bin/sh
+case "$1" in
+list) echo "nexxo.local/wallet/internal/auth nexxo.local/wallet/internal/${GO_IMPORT:-edge}" ;;
+test) cat "$GO_OUTPUT" ;;
+esac
+GO
+chmod +x "$tmp/bin/"*
 PATH=$tmp/bin:$PATH
 export PATH
 good='echo "--- PASS: TestStandIn (0.00s)"; echo "PASS stand-in"'
 # The suites are named here, not read from check.sh, so dropping one is noticed.
 db='scripts/db001/postgres.sh test/auth/postgres.sh test/auth/signup.sh test/evals/postgres.sh test/money/http.sh test/money/postgres.sh'
+browser='scripts/flow001/browser.sh test/evals/browser.sh'
 ops='breaker hold migrate privileges ready restore start stop tls'
+for file in $db $browser; do [ -f "$file" ] || fail "missing $file"; done
+for name in $ops; do [ -f "scripts/ops001/$name.sh" ] || fail "missing scripts/ops001/$name.sh"; done
 reset() {
-    for file in $db; do echo "$good" >"$tmp/src/$file"; done
+    for file in $db $browser; do echo "$good" >"$tmp/src/$file"; done
     for name in $ops; do echo "$good" >"$tmp/src/scripts/ops001/$name.sh"; done
     echo "$good" >"$tmp/src/scripts/ops001/gate.sh"
 }
 check() { (cd "$tmp/src" && sh scripts/check.sh "$1") >"$tmp/out" 2>&1; }
 
 reset
-for group in db ops; do check "$group" || { cat "$tmp/out" >&2; fail "$group is red with passing suites"; }; done
+for group in db ops browser; do check "$group" || { cat "$tmp/out" >&2; fail "$group is red with passing suites"; }; done
 pass "passing suites are green"
 
-for suite in $db scripts/ops001/tls.sh; do
+for suite in $db $browser $(printf 'scripts/ops001/%s.sh ' $ops); do
     group=db
-    case "$suite" in scripts/ops001/*) group=ops ;; esac
+    case "$suite" in scripts/ops001/*) group=ops ;; */browser.sh) group=browser ;; esac
     reset
     echo 'echo "    --- SKIP: TestHidden/case (0.00s)"' >>"$tmp/src/$suite"
     if check "$group"; then fail "$suite: a skipped test is green"; fi
@@ -51,8 +62,34 @@ for other in $db; do grep -q "$other" "$tmp/out" || fail "$other was not reporte
 reset
 rm "$tmp/src/$suite"
 if check db; then fail "a missing suite is green"; fi
+reset
+echo "$good" >"$tmp/src/scripts/ops001/forgotten.sh"
+if check ops; then fail "a suite that no group runs is green"; fi
+rm "$tmp/src/scripts/ops001/forgotten.sh"
 if check nonsense; then fail "an unknown group is green"; fi
 pass "empty, failing, missing and unknown are red"
+
+# The go group may skip only the opt-in measurement outside the database packages.
+GO_OUTPUT=$tmp/go.txt
+export GO_OUTPUT
+printf -- '--- PASS: TestBreaker (0.00s)\n--- SKIP: TestHashCapacity (0.00s)\n' >"$GO_OUTPUT"
+check go || { cat "$tmp/out" >&2; fail "the go group is red with passing tests"; }
+echo '--- SKIP: TestBreaker (0.00s)' >"$GO_OUTPUT"
+if check go; then fail "an unexpected Go skip is green"; fi
+grep -q 'TestBreaker' "$tmp/out" || fail "the Go skip is not named"
+echo 'testing: warning: no tests to run' >"$GO_OUTPUT"
+if check go; then fail "a go group without tests is green"; fi
+echo '--- PASS: TestBreaker (0.00s)' >"$GO_OUTPUT"
+if GO_IMPORT=money check go; then fail "the go group ignores a forbidden import"; fi
+wallet=nexxo.local/wallet
+edges() { printf '%s\n' "$1" | sh scripts/check.sh boundaries >/dev/null 2>&1; }
+edges "$wallet/cmd/wallet $wallet/internal/money" || fail "an allowed import is red"
+for edge in "auth $wallet/internal/money" "money $wallet/internal/auth" "edge $wallet/internal/auth" \
+    "edge $wallet/internal/money" "auth $wallet/cmd/wallet"; do
+    if edges "$wallet/internal/$edge"; then fail "a forbidden import is green: $edge"; fi
+done
+if edges ""; then fail "an empty import graph is green"; fi
+pass "unexpected Go skips and forbidden imports are red"
 
 ci=.github/workflows/ci.yml
 [ -f "$ci" ] || fail "missing $ci"
