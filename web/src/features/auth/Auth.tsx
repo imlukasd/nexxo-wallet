@@ -66,7 +66,7 @@ export function Auth({ authenticate, notice, resetNotice }: Props) {
           {signup ? '15–128 characters. Spaces are welcome.' : error === 'password' ? 'Enter your password.' : ''}
         </small>
         {notice && <p role="alert">{notice}</p>}
-        <button className="primary wide" disabled={busy}>{busy ? 'Please wait…' : action}<Arrow /></button>
+        <button className="primary wide" aria-disabled={busy}>{busy ? 'Please wait…' : action}<Arrow /></button>
         <div className="switch">{signup ? 'Already have an account?' : 'New to Nexxo?'}
           <button type="button" className="text" disabled={busy} onClick={() => {
             setSignup(!signup)

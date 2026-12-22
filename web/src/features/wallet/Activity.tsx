@@ -16,10 +16,11 @@ export function Activity({ data, busy, refresh, more }: {
     focusIndex.current = null
   }, [data, busy])
 
+  // Busy buttons stay focusable, so their handlers must ignore repeated activation.
   return <section className="activity" aria-labelledby="activity-label">
     <div className="row">
       <h2 id="activity-label">Activity</h2>
-      <button className="text" disabled={busy} onClick={refresh}>
+      <button className="text" aria-disabled={busy} onClick={() => { if (!busy) refresh() }}>
         <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
           <path d="M17 8a7.2 7.2 0 1 0 0 5M17 2v6h-6" />
         </svg>Refresh
@@ -40,7 +41,8 @@ export function Activity({ data, busy, refresh, more }: {
           <Reference id={item.id} />
         </details>
       })}
-      {data?.next && <button className="secondary more" disabled={busy} onClick={() => {
+      {data?.next && <button className="secondary more" aria-disabled={busy} onClick={() => {
+        if (busy) return
         focusIndex.current = data.items.length
         more()
       }}>Load more</button>}

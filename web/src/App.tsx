@@ -1,5 +1,5 @@
 // nexxo-fp: f59a29d1
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { identity, type Identity } from './api/contract.ts'
 import { readJSON, request } from './api/http.ts'
 import { Brand } from './components.tsx'
@@ -18,15 +18,32 @@ export function App() {
   const isVerified = useCallback((value: number) => ticket.current === value, [])
   const writing = useRef(false)
   const verifyAfterWrite = useRef(false)
+  const content = useRef<HTMLDivElement>(null)
+  const focused = useRef<HTMLElement | null>(null)
+
+  // Hiding the view makes the browser drop focus, so remember it first.
+  const conceal = useCallback(() => {
+    const element = document.activeElement
+    if (element instanceof HTMLElement && content.current?.contains(element)) focused.current = element
+    setAccess('checking')
+  }, [])
+
+  // A different user mounts a new view, which disconnects the old element.
+  useLayoutEffect(() => {
+    if (access !== 'ready') return
+    const element = focused.current
+    focused.current = null
+    if (element?.isConnected && document.activeElement === document.body) element.focus()
+  }, [access])
 
   const verify = useCallback(async () => {
     if (writing.current) {
       verifyAfterWrite.current = true
-      setAccess('checking')
+      conceal()
       return
     }
     const attempt = ++ticket.current
-    setAccess('checking')
+    conceal()
     try {
       const response = await fetch(request(location.origin, 'me'))
       const current = response.status === 401 ? null :
@@ -39,14 +56,14 @@ export function App() {
     } catch {
       if (attempt === ticket.current) setAccess('error')
     }
-  }, [])
+  }, [conceal])
 
   useEffect(() => {
     const invalidate = () => { ++ticket.current }
     function hide() {
       if (writing.current) verifyAfterWrite.current = true
       else invalidate()
-      setAccess('checking')
+      conceal()
     }
     function restore() {
       if (document.hidden) hide()
@@ -67,7 +84,7 @@ export function App() {
       window.removeEventListener('focus', restore)
       document.removeEventListener('visibilitychange', restore)
     }
-  }, [verify])
+  }, [verify, conceal])
 
   async function authenticate(mode: 'signup' | 'login', handle: string, password: string) {
     if (writing.current) return
@@ -126,7 +143,7 @@ export function App() {
         <button className="primary" onClick={() => void verify()}>Try again</button>
       </>}
     </main>}
-    <div hidden={access !== 'ready'}>
+    <div ref={content} hidden={access !== 'ready'}>
       {user ? <WalletScreen key={user.id} user={user} ready={access === 'ready'}
         generation={generation} isVerified={isVerified} verify={verify} logout={logout} notice={notice} /> :
         access !== 'checking' || generation > 0 ?
