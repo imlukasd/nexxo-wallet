@@ -61,6 +61,9 @@ func TestHistoryIndependentCost(t *testing.T) {
 			}
 			sent := 0
 			middle := f.journal(t, alice)[history/2].id
+			// The journal scan ran on the admin connection. Publish its row counts now,
+			// or they may appear up to a second later inside a measured call.
+			f.exec(t, "SELECT pg_stat_force_next_flush()")
 			for _, tc := range []struct {
 				name string
 				call func()
