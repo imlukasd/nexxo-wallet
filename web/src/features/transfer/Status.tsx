@@ -1,0 +1,54 @@
+// nexxo-fp: 3a1405a9
+import { vnd } from '../../api/contract.ts'
+import { Disclosure, Title } from '../../components.tsx'
+import { Icon } from '../../icons.tsx'
+import { Flow, Payee, type Funds } from './Flow.tsx'
+import type { State } from './session.ts'
+
+type OpenState = Exclude<State, { phase: 'idle' | 'posted' | 'denied' }>
+
+// A transfer without a final answer. The wording never claims that it failed.
+export function Status({ state, funds, check, retry, edit, close, activity }: {
+  state: OpenState
+  funds: Funds
+  check: () => void
+  retry: () => void
+  edit: () => void
+  close: () => void
+  activity: () => void
+}) {
+  const waiting = state.phase === 'sending' || state.phase === 'checking'
+  const title = state.phase === 'sending' ? 'Sending transfer…' : state.phase === 'checking' ? 'Checking receipt…' :
+    state.phase === 'unknown' ? 'Outcome unknown' : state.phase === 'blocked' ? 'Transfer needs attention' : 'Request interrupted'
+  return <Flow funds={funds} close={close} closable={!waiting} top={<span className="fill muted small">Transfer status</span>}>
+    <header className="row"><Title dialog>{title}</Title></header>
+    {'intent' in state && <>
+      <Payee handle={state.intent.to} note="Recipient" />
+      <div className={waiting ? 'reviewSum waitingSum' : 'reviewSum'}>{vnd(state.intent.amount)}</div>
+    </>}
+    {waiting && <p className="hint">{state.phase === 'sending' ? 'Keep this tab open until the wallet confirms the result.' :
+      'Looking for the original receipt. Nothing is sent again.'}</p>}
+    {state.phase === 'unknown' && <>
+      <p className="caveat" role="status"><Icon name="warning" />
+        <span>This transfer may already have been recorded. {state.note}</span></p>
+      <div className="end">
+        <button type="button" className="submit" onClick={check}>Check again</button>
+        <p className="hint">Retrying uses the same instructions and may send the money for the first time.</p>
+        <button type="button" className="finish" onClick={retry}>Retry same transfer</button>
+        <button type="button" className="naked" onClick={activity}>View activity</button>
+        <Disclosure />
+      </div>
+    </>}
+    {(state.phase === 'blocked' || state.phase === 'rejected' || state.phase === 'reauth') && <>
+      <p className="caveat" role="alert"><Icon name="warning" /><span>{state.phase === 'reauth' ?
+        'Your session changed. Check for a saved transfer before continuing.' : state.note}</span></p>
+      <div className="end">
+        {state.phase === 'rejected' ? <button type="button" className="submit" onClick={edit}>Edit transfer</button> :
+          <button type="button" className="submit" onClick={check}>Check again</button>}
+        <button type="button" className="naked" onClick={close}>Back to wallet</button>
+        <Disclosure />
+      </div>
+    </>}
+    {waiting && <div className="end"><Disclosure /></div>}
+  </Flow>
+}

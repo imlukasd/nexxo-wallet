@@ -1,7 +1,7 @@
 // nexxo-fp: 2ffa4263
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
-import { alice, mockApi, other } from './fixture.ts'
+import { alice, fillTransfer, mockApi, openAccount, other } from './fixture.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
@@ -12,9 +12,7 @@ const settled = (page: Page) => page.evaluate(() => new Promise<void>(resolve =>
   requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
 
 async function send(page: Page) {
-  await button(page, 'Send money').click()
-  await page.getByLabel('Recipient handle').fill('binh')
-  await page.getByLabel('Amount in VND').fill('120000')
+  await fillTransfer(page)
   await button(page, 'Review transfer').click()
   await button(page, 'Send 120,000 VND').click()
 }
@@ -22,7 +20,7 @@ async function send(page: Page) {
 async function login(page: Page, handle: string) {
   await page.getByLabel('Handle', { exact: true }).fill(handle)
   await page.getByLabel('Password', { exact: true }).fill(randomUUID())
-  await button(page, 'Log in').click()
+  await button(page, 'Sign in').click()
 }
 
 test('UX-01a: a late 404 cannot reopen a transfer that a newer lookup settled', async ({ page }) => {
@@ -53,7 +51,7 @@ test('UX-01a: a late 404 cannot reopen a transfer that a newer lookup settled', 
   await expect(heading(page, 'Transfer recorded')).toBeVisible()
   // The view ignores the old operation separately. Leaving the receipt also
   // exposes a transfer session that the late response moved back to unknown.
-  await button(page, 'Back to wallet').click()
+  await button(page, 'Done').click()
   await expect(button(page, 'Send money')).toBeVisible()
   expect(await pending(page) === null).toBe(true)
   expect(api.posts).toBe(1)
@@ -99,7 +97,7 @@ test('UX-01c: a failed cleanup keeps the receipt and allows lookups only', async
   await expect(heading(page, 'Transfer recorded')).toBeVisible()
   await expect(page.getByRole('alert')).toContainText('could not be cleared')
   expect(api.reads).toBe(1)
-  await button(page, 'Back to wallet').click()
+  await button(page, 'Done').click()
   await expect(button(page, 'View transfer')).toBeVisible()
   await expect(button(page, 'Send money')).toHaveCount(0)
   expect(api.posts).toBe(1)
@@ -152,7 +150,7 @@ test('UX-02a: an expired session hides a pending transfer from the next user', a
   const owned = api.wallet
   api.user = null
   await button(page, 'Check again').click()
-  await expect(heading(page, 'Log in')).toBeVisible()
+  await expect(heading(page, 'Welcome back')).toBeVisible()
   await expect(page.getByText(/binh|120,000/)).toHaveCount(0)
 
   api.wallet = { ...owned, balance: '1000000', items: owned.items.slice(1) }
@@ -162,8 +160,9 @@ test('UX-02a: an expired session hides a pending transfer from the next user', a
   await expect(page.getByText('Opening credit')).toBeVisible()
   await expect(page.getByText(/binh|120,000/)).toHaveCount(0)
   expect(lookups).toEqual(['signed out as alice'])
-  await button(page, 'Log out').click()
-  await expect(heading(page, 'Log in')).toBeVisible()
+  await openAccount(page, other.handle)
+  await button(page, 'Sign out').click()
+  await expect(heading(page, 'Welcome back')).toBeVisible()
 
   api.wallet = owned
   await login(page, alice.handle)
@@ -186,13 +185,14 @@ test('UX-02b: logout from a stale tab hides the old wallet before the reply', as
     await release.promise
     await route.fallback()
   })
-  await button(page, 'Log out').click()
+  await openAccount(page, alice.handle)
+  await button(page, 'Sign out').click()
   await started.promise
   await expect(page.getByText('Checking your session…')).toBeVisible()
   await expect(page.getByLabel('Available balance', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Opening credit')).toHaveCount(0)
   release.resolve()
-  await expect(heading(page, 'Log in')).toBeVisible()
+  await expect(heading(page, 'Welcome back')).toBeVisible()
   await expect(page.getByText(alice.handle, { exact: true })).toHaveCount(0)
   await expect(page.getByText(other.handle, { exact: true })).toHaveCount(0)
   expect(api.user).toBeNull()

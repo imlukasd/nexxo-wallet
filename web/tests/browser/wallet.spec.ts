@@ -1,30 +1,29 @@
 // nexxo-fp: 85bfbd44
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
-import { alice, mockApi, other, outgoing } from './fixture.ts'
+import { alice, fillTransfer, mockApi, openAccount, openActivity, other, outgoing, row } from './fixture.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const balance = (page: Page) => page.getByLabel('Available balance', { exact: true })
 
 async function review(page: Page, to = 'binh') {
-  await button(page, 'Send money').click()
-  await page.getByLabel('Recipient handle').fill(to)
-  await page.getByLabel('Amount in VND').fill('120000')
+  await fillTransfer(page, to)
   await button(page, 'Review transfer').click()
   await expect(page.getByRole('heading', { name: 'Review transfer' })).toBeFocused()
-  await expect(page.getByText(to, { exact: true })).toBeVisible()
+  await expect(page.locator('dd').filter({ hasText: to })).toHaveText(to)
 }
 
 test('keyboard signup, validation, receipt, activity and logout', async ({ page }) => {
   const api = await mockApi(page)
   await page.goto('/')
-  await button(page, 'Create account').click()
+  await button(page, 'Create wallet').click()
   await page.getByLabel('Handle', { exact: true }).fill('alice')
   await page.getByLabel('Password', { exact: true }).fill(randomUUID())
   await page.keyboard.press('Enter')
   await expect(balance(page)).toHaveText('1,000,000 VND')
   await button(page, 'Send money').click()
   await page.getByLabel('Recipient handle').fill('binh')
+  await page.keyboard.press('Enter')
   const input = page.getByLabel('Amount in VND')
   await input.fill('120,000')
   await page.keyboard.press('Enter')
@@ -45,14 +44,15 @@ test('keyboard signup, validation, receipt, activity and logout', async ({ page 
       value: { async writeText(value: string) { document.body.dataset.copied = value } },
     })
   })
-  await button(page, 'Copy ID').click()
-  await expect(page.getByText('Copied', { exact: true })).toBeVisible()
+  await button(page, 'Copy transfer ID ' + id).click()
+  await expect(page.getByText('Transfer ID copied', { exact: true })).toBeVisible()
   expect(await page.locator('body').getAttribute('data-copied') === id).toBe(true)
-  await button(page, 'Back to wallet').click()
+  await button(page, 'Done').click()
   await expect(balance(page)).toHaveText('880,000 VND')
-  await expect(page.getByText('Sent to binh')).toHaveCount(1)
-  await button(page, 'Log out').click()
-  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+  await expect(row(page, 'binh', 'Sent')).toHaveCount(1)
+  await openAccount(page, 'alice')
+  await button(page, 'Sign out').click()
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
   await expect(balance(page)).toHaveCount(0)
 })
 
@@ -74,9 +74,10 @@ test('lost reply, provisional 404, reload and manual check do not submit twice',
   await button(page, 'Check again').click()
   await expect(page.getByRole('heading', { name: 'Transfer declined' })).toBeVisible()
   expect(api.posts).toBe(1)
-  await button(page, 'Back to wallet').click()
+  await button(page, 'Done').click()
   await expect(balance(page)).toHaveText('1,000,000 VND')
-  await expect(page.getByText('Sent to missing_recipient')).toHaveCount(0)
+  await expect(page.getByText('No activity to show.')).toHaveCount(0)
+  await expect(page.locator('main').getByText('missing_recipient')).toHaveCount(0)
 })
 
 test('focus restoration isolates users, then recovers the original posted transfer', async ({ page }) => {
@@ -171,15 +172,21 @@ test('next uses the last visible ID, refresh includes later movements', async ({
   api.wallet.items.unshift(...Array.from({ length: 20 }, credit))
   api.wallet.balance = '1000020'
   await page.goto('/')
-  await expect(page.getByText('Received from binh')).toHaveCount(20)
+  await openActivity(page)
+  await expect(row(page, 'binh', 'Received')).toHaveCount(20)
   api.wallet.items.unshift(credit())
   api.wallet.balance = '1000021'
   await button(page, 'Load more').click()
   await expect(page.getByText('Opening credit')).toBeVisible()
-  await expect(page.locator('summary').last()).toBeFocused()
-  await expect(page.getByText('Received from binh')).toHaveCount(20)
+  await expect(page.locator('main .tx').last()).toBeFocused()
+  await expect(row(page, 'binh', 'Received')).toHaveCount(20)
   await expect(button(page, 'Load more')).toHaveCount(0)
+  // The older page came from a later snapshot. The first balance must stay with its rows.
+  await page.getByRole('navigation').getByRole('button', { name: 'Overview' }).click()
+  await expect(balance(page)).toHaveText('1,000,020 VND')
   await button(page, 'Refresh').click()
   await expect(balance(page)).toHaveText('1,000,021 VND')
+  await openActivity(page)
+  await expect(row(page, 'binh', 'Received')).toHaveCount(20)
   await expect(page.getByText('Opening credit')).toHaveCount(0)
 })

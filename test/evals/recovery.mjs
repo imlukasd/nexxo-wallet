@@ -46,6 +46,7 @@ async function run() {
   await page.goto('/')
   await button('Send money').click()
   await page.getByLabel('Recipient handle').fill(payload.to)
+  await page.getByLabel('Recipient handle').press('Enter')
   await page.getByLabel('Amount in VND').fill(payload.amount)
   await button('Review transfer').click()
   await button('Send 120,000 VND').click()

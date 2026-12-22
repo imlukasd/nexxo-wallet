@@ -1,47 +1,111 @@
 // nexxo-fp: 1692176c
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { grouped } from './api/contract.ts'
+import { covers, type Cover } from './appearance.ts'
+import { Icon, type IconName } from './icons.tsx'
+
+declare module 'react' {
+  interface CSSProperties {
+    [property: `--${string}`]: string | number | undefined
+  }
+}
 
 export function Brand() {
   return <span className="brand">
-    <svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32" fill="currentColor">
-      <path d="M2 27V5h6l15 16V5h7v22h-6L9 11v16z" />
-      <path d="M11 27V16l10 11zm10-22v11L11 5z" opacity=".52"/>
+    <svg aria-hidden="true" className="mark" width="36" height="36" viewBox="0 0 40 40">
+      <rect width="40" height="40" rx="11" />
+      <path d="M7 31V15q0-6 6-6h2v14q0 8-8 8ZM14 9h4q4 0 6 5l3 17h-5q-4 0-5-5zM25 31V17q0-8 8-8v16q0 6-6 6Z" />
     </svg>Nexxo
   </span>
 }
 
-export function Arrow({ back = false }: { back?: boolean }) {
-  return <svg aria-hidden="true" className={back ? 'back' : ''} width="20" height="20" viewBox="0 0 20 20" fill="none">
-    <path d="M2.5 10h15M11 3.5l6.5 6.5-6.5 6.5" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-  </svg>
-}
-
 export function Disclosure() {
-  return <p className="disclosure">Demo VND · no cash value</p>
+  return <p className="demoLine">Demo VND · no cash value</p>
 }
 
-export function Title({ children }: { children: string }) {
+// The heading names the page for the tab title and receives focus when it appears.
+export function Title({ children, dialog = false, focus = true, className }: {
+  children: string; dialog?: boolean; focus?: boolean; className?: string
+}) {
   const ref = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     document.title = children + ' · Nexxo Wallet'
-    ref.current?.focus()
-  }, [children])
-  return <h1 ref={ref} tabIndex={-1}>{children}</h1>
+    if (focus) ref.current?.focus({ preventScroll: true })
+  }, [children, focus])
+  const Heading = dialog ? 'h2' : 'h1'
+  return <Heading ref={ref} tabIndex={-1} className={className}>{children}</Heading>
 }
 
-export function Reference({ id }: { id: string }) {
-  const [status, setStatus] = useState('')
+export function IconButton({ icon, label, onClick, size, disabled, pressed, busy }: {
+  icon: IconName; label: string; onClick: () => void
+  size?: number; disabled?: boolean; pressed?: boolean; busy?: boolean
+}) {
+  return <button type="button" className={'icon' + (busy ? ' busy' : '')} aria-label={label} title={label}
+    disabled={disabled} aria-pressed={pressed} aria-disabled={busy} onClick={() => { if (!busy) onClick() }}>
+    <Icon name={icon} size={size} />
+  </button>
+}
+
+// Users have no photo or display name, so the handle provides the initial and tone.
+export function Avatar({ handle, direction }: { handle: string | null; direction?: 'in' | 'out' | 'seed' }) {
+  const tone = Array.from(handle ?? '').reduce((sum, char) => (sum * 7 + char.charCodeAt(0)) % 1009, 0) % 6
+  return <span aria-hidden="true" className={'avatar tone-' + tone}>
+    {handle ? handle.replace(/^_+/, '').charAt(0).toUpperCase() || '_' : <Icon name="wallet" size={18} />}
+    {direction && <span className={direction === 'out' ? 'pin' : 'pin in'}>
+      <Icon name={direction === 'out' ? 'up' : 'down'} size={11} />
+    </span>}
+  </span>
+}
+
+export function Money({ digits, masked = false }: { digits: string; masked?: boolean }) {
+  if (masked) return <><span aria-hidden="true" className="dots">••••••</span><span className="sr">Hidden</span></>
+  return <>{grouped(digits)}<span className="unit"> VND</span></>
+}
+
+// Long balances shrink to stay on one line.
+export const fit = (digits: string) => ({ '--fit': Math.min(1, 10.5 / grouped(digits).length) })
+
+// Decode a new cover before it fades in over the old one.
+export function CoverArt({ cover }: { cover: Cover }) {
+  const [layers, setLayers] = useState([cover])
+  const current = layers.at(-1)
+  useLayoutEffect(() => {
+    if (current === cover) return
+    let live = true
+    const show = () => { if (live) setLayers(old => [...old.filter(key => key !== cover), cover]) }
+    const image = new Image()
+    image.src = covers[cover].url
+    image.decode().then(show, show)
+    return () => { live = false }
+  }, [cover, current])
+  return <>{layers.map((key, index) =>
+    <img key={key} className={index ? 'art incoming' : 'art'} alt="" src={covers[key].url}
+      onAnimationEnd={index ? () => setLayers([key]) : undefined} />)}</>
+}
+
+export function Fact({ name, children }: { name: string; children: ReactNode }) {
+  return <div className="split item"><dt>{name}</dt><dd>{children}</dd></div>
+}
+
+export function CopyID({ id, copied }: { id: string; copied: (message: string) => void }) {
+  const [done, setDone] = useState(false)
+  const text = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!done) return
+    const timer = setTimeout(() => setDone(false), 1800)
+    return () => clearTimeout(timer)
+  }, [done])
   async function copy() {
     try {
       await navigator.clipboard.writeText(id)
-      setStatus('Copied')
+      setDone(true)
+      copied('Transfer ID copied')
     } catch {
-      setStatus('Select the ID to copy it manually.')
+      if (text.current) getSelection()?.selectAllChildren(text.current)
+      copied('ID selected. Use Copy on your device.')
     }
   }
-  return <div className="reference">
-    <div><span>Transaction ID</span><code>{id}</code></div>
-    <button type="button" className="text" onClick={copy}>Copy ID</button>
-    <small role="status">{status}</small>
-  </div>
+  return <button type="button" className="ref" aria-label={'Copy transfer ID ' + id} onClick={() => void copy()}>
+    <code ref={text}>{id}</code><Icon name={done ? 'check' : 'copy'} size={16} />
+  </button>
 }

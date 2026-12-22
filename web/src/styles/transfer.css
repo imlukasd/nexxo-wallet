@@ -1,0 +1,771 @@
+/* nexxo-fp: 57d83e33 */
+.transfer {
+  width: min(824px,95vw);
+  border-radius: 28px;
+}
+
+.flowGrid {
+  display: grid;
+  grid-template-columns: 39% 61%;
+  min-height: 592px;
+}
+
+.sourceArt {
+  margin: 10px 0 10px 10px;
+  border-radius: 20px;
+  padding: 26px 24px 31px;
+  background: linear-gradient(180deg,#10251e61,transparent 38%,#0c282549 64%,#03231ed4),var(--photo) 64% center/cover;
+}
+
+.funds {
+  font-size: .91rem;
+}
+
+.funds .row {
+  gap: 8px;
+  font-size: 1rem;
+}
+
+.sourceMoney {
+  font-size: clamp(2rem,3.3vw,2.68rem);
+  letter-spacing: -.065em;
+  line-height: 1.15;
+  margin: 14px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.funds>span {
+  color: #ffffffe6;
+}
+
+.flowForm {
+  min-width: 0;
+  padding: 26px 36px 32px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.flowTop {
+  gap: 30px;
+}
+
+.steps {
+  display: flex;
+  align-items: center;
+  font-size: .875rem;
+  color: var(--sub);
+  gap: 11px;
+  max-width: 310px;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  transition: color .2s;
+}
+
+.steps li:not(:last-child) {
+  flex: auto;
+}
+
+.steps li:not(:last-child):after {
+  content: "";
+  height: 1px;
+  background: var(--edge);
+  flex: 1;
+  min-width: 10px;
+}
+
+.steps li.here {
+  color: var(--ink);
+  -webkit-text-stroke: .35px;
+}
+
+.steps li.past,
+.steps li.past:after {
+  color: var(--pos);
+}
+
+.steps li.past:after {
+  background: currentColor;
+  opacity: .55;
+}
+
+.flowTop .icon {
+  margin-left: auto;
+}
+
+.flowBody,
+.flowBody form {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.flowBody header {
+  margin: 22px 0;
+  gap: 11px;
+}
+
+.flowBody header h2 {
+  font-size: 2.02rem;
+  line-height: 1.2;
+  letter-spacing: -.058em;
+}
+
+.flowBody header .icon {
+  background: none;
+  width: 34px;
+  margin-left: -9px;
+}
+
+.lookup .field {
+  height: 50px;
+}
+
+.listTitle {
+  font-size: .89rem;
+  margin: 22px 1px 8px;
+}
+
+.listTitle small {
+  font-size: .81rem;
+}
+
+.choices {
+  margin: 0 -10px;
+}
+
+.choices .opt {
+  width: 100%;
+  height: 67px;
+  padding: 8px 11px;
+  border-radius: 13px;
+  gap: 13px;
+}
+
+.choices .opt small,
+.payTo small {
+  display: block;
+  font-size: .85rem;
+  margin: 1px 0 0;
+}
+
+.choices .opt>svg {
+  color: var(--sub);
+  margin-right: 2px;
+  transition: transform .2s var(--ease);
+}
+
+.choices .opt:hover>svg {
+  transform: translateX(3px);
+}
+
+.choices .empty {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding: 65px 15px;
+}
+
+.choices .empty h3 {
+  color: var(--ink);
+  margin-top: 6px;
+}
+
+.payTo {
+  width: 100%;
+  gap: 13px;
+  text-align: left;
+  padding: 14px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 17px;
+  transition: background .2s,border-color .2s;
+}
+
+.payTo:active {
+  transform: scale(.99);
+}
+
+.change {
+  font-size: .875rem;
+  color: var(--highlight);
+}
+
+.amountField,
+.reviewSum {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 3.8rem;
+  line-height: 1.16;
+  letter-spacing: -.065em;
+  border-bottom: 1px solid var(--edge);
+  margin: 24px 0 9px;
+  min-height: 79px;
+}
+
+.amountField {
+  cursor: text;
+  transition: border-color .2s;
+}
+
+.amountField:focus-within {
+  border-color: var(--highlight);
+}
+
+.amountField:has([aria-invalid=true]) {
+  border-color: var(--danger);
+}
+
+.amountField input {
+  flex: 1;
+  width: 100%;
+  font-size: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  padding: 0;
+  outline: 0;
+  caret-color: var(--highlight);
+}
+
+.amountField.compact {
+  font-size: 2.65rem;
+}
+
+.amountField.tiny {
+  font-size: 1.95rem;
+}
+
+.amountField:not(.filled) .currencySign,
+.amountField input::placeholder {
+  color: var(--sub);
+  opacity: .65;
+}
+
+.presets {
+  gap: 8px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.presets button {
+  min-width: 59px;
+  padding: 0 15px;
+  height: 37px;
+  font-size: .9rem;
+  border-radius: 80px;
+  border: 1px solid var(--edge);
+}
+
+.presets button.chosen {
+  color: var(--highlight);
+  border-color: currentColor;
+}
+
+.presets button:disabled {
+  opacity: .48;
+}
+
+.end {
+  margin-top: auto;
+  padding-top: 11px;
+}
+
+.end .submit {
+  margin-top: 14px;
+}
+
+.reviewSum {
+  font-size: 3.05rem;
+  margin: 15px 0 9px;
+  min-height: 75px;
+  letter-spacing: -.055em;
+}
+
+.facts .item {
+  border: 0;
+  font-size: .94rem;
+  padding: 8px 0;
+}
+
+.demoLine {
+  text-align: center;
+  font-size: .875rem;
+  color: var(--sub);
+  margin: 8px 0 0;
+}
+
+.repeat {
+  display: flex;
+  gap: 10px;
+  font-size: .875rem;
+  background: #edae2421;
+  padding: 13px;
+  border-radius: 12px;
+  margin-top: 9px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.repeat input {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--highlight);
+  flex: none;
+}
+
+.discard {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  text-align: center;
+  background: var(--paper);
+  animation: fade .18s;
+}
+
+.discard svg {
+  margin: 0 auto 15px;
+}
+
+.discard h2 {
+  font-size: 1.85rem;
+}
+
+.discard p {
+  margin: 12px 0 14px;
+  color: var(--sub);
+}
+
+.discard .naked {
+  min-height: 44px;
+  margin-top: 8px;
+}
+
+.reviewSum .link {
+  letter-spacing: -.02em;
+}
+
+.steps li.here {
+  position: relative;
+}
+
+.steps .here:before {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  height: 2px;
+  background: var(--highlight);
+  width: 100%;
+  max-width: 19px;
+  border-radius: 2px;
+  animation: stepLine .25s var(--ease);
+  transform-origin: left;
+}
+
+@keyframes stepLine {
+  from {
+    transform: scaleX(.3);
+    opacity: 0;
+  }
+}
+
+@media (min-width: 741px) {
+  .flowGrid {
+    min-height: 622px;
+  }
+  .flowForm {
+    padding-top: 25px;
+  }
+}
+
+@media (max-width: 960px) {
+  .steps {
+    gap: 7px;
+  }
+  .steps li {
+    gap: 7px;
+  }
+  .flowTop {
+    gap: 12px;
+  }
+  .flowForm {
+    padding: 25px 25px 27px;
+  }
+  .sourceArt {
+    padding: 22px 17px;
+  }
+  .presets button {
+    padding: 0 12px;
+    min-width: 50px;
+  }
+}
+
+@media (max-width: 740px) {
+  .transfer {
+    width: min(470px,100vw);
+    max-width: 100%;
+    border-radius: 24px;
+  }
+  .flowGrid {
+    display: block;
+    min-height: 0;
+  }
+  .sourceArt {
+    margin: 9px 9px 0;
+    border-radius: 17px;
+    background-position: 56% 39%;
+  }
+  .funds {
+    grid-template-columns: auto 1fr;
+  }
+  .sourceMoney {
+    margin: 0;
+  }
+  .flowForm {
+    padding: 15px 21px 23px;
+  }
+  .flowTop {
+    gap: 18px;
+  }
+  .flowTop .icon {
+    height: 38px;
+    width: 38px;
+  }
+  .flowBody header {
+    margin: 14px 0 17px;
+  }
+  .flowBody header h2 {
+    font-size: 1.8rem;
+  }
+  .listTitle {
+    margin-top: 19px;
+  }
+  .choices .opt {
+    height: 63px;
+  }
+  .flowBody header .icon {
+    height: 34px;
+  }
+  .end {
+    padding-top: 13px;
+  }
+  .amountField {
+    margin-top: 20px;
+    font-size: 3.35rem;
+    min-height: 72px;
+  }
+  .amountField.compact {
+    font-size: 2.18rem;
+  }
+  .amountField.tiny {
+    font-size: 1.66rem;
+  }
+  .reviewSum {
+    font-size: 2.6rem;
+    min-height: 65px;
+    margin-top: 12px;
+  }
+  .presets {
+    gap: 6px;
+  }
+  .presets button {
+    font-size: .87rem;
+    min-width: 48px;
+    padding: 0 11px;
+    height: 40px;
+  }
+  .payTo {
+    padding: 12px;
+  }
+  .sourceArt {
+    height: 98px;
+    padding: 13px 18px;
+    background-image: linear-gradient(80deg,#071e1ddd,#0b201b25 83%),var(--photo);
+  }
+  .funds {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .funds .row {
+    grid-column: span 2;
+    font-size: .83rem;
+  }
+  .funds .row svg {
+    width: 16px;
+    height: 16px;
+  }
+  .funds>span {
+    font-size: .81rem;
+  }
+  .sourceMoney {
+    font-size: 1.7rem;
+    line-height: 1.16;
+  }
+  .end {
+    position: sticky;
+    bottom: 0;
+    background: var(--paper);
+    box-shadow: none;
+  }
+  .flowForm {
+    min-height: min(572px,calc(100dvh - 122px));
+  }
+  .flowForm:has(.discard) {
+    min-height: min(430px,75dvh);
+  }
+  .discard {
+    align-items: start;
+    padding-top: 45px;
+  }
+}
+
+@media (max-width: 520px) {
+  .steps {
+    max-width: 280px;
+  }
+  .flowForm:has(.discard) {
+    min-height: min(572px,calc(100dvh - 122px));
+  }
+}
+
+@media (max-width: 374px) {
+  .sourceMoney {
+    font-size: 1.45rem;
+  }
+  .flowForm {
+    padding-inline: 15px;
+  }
+  .flowTop {
+    gap: 12px;
+  }
+  .steps {
+    font-size: .8rem;
+  }
+  .amountField.compact {
+    font-size: 1.9rem;
+  }
+  .amountField.tiny {
+    font-size: 1.45rem;
+  }
+  .reviewSum {
+    font-size: 2rem;
+  }
+  .presets button {
+    min-width: 43px;
+    padding: 0 9px;
+  }
+}
+
+@media (max-width: 360px) {
+  .reviewSum .link {
+    font-size: .86rem;
+  }
+}
+
+@media (max-height: 750px) {
+  .flowForm {
+    min-height: 0;
+  }
+}
+
+@media (max-height: 615px) and (max-width: 740px) {
+  .sourceArt {
+    height: 68px;
+    padding: 8px 16px;
+  }
+  .sourceMoney {
+    font-size: 1.36rem;
+  }
+  .funds {
+    gap: 2px 10px;
+  }
+  .flowForm {
+    padding-block: 10px 18px;
+  }
+  .flowBody header {
+    margin-block: 8px 13px;
+  }
+  .amountField {
+    margin-top: 9px;
+    min-height: 60px;
+  }
+  .end {
+    padding-top: 6px;
+  }
+}
+
+@media (max-width: 740px) and (max-height: 740px) {
+  .flowForm {
+    min-height: 0;
+    padding-block: 10px 15px;
+  }
+  .flowBody header {
+    margin: 8px 0 13px;
+  }
+  .sourceArt {
+    height: 78px;
+    padding: 12px 16px;
+    background-image: linear-gradient(80deg,#051f1edb,#0519158c),var(--photo);
+  }
+  .funds {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    align-items: center;
+    gap: 3px 9px;
+  }
+  .funds>span {
+    font-size: .8rem;
+  }
+  .sourceMoney {
+    font-size: 1.5rem;
+  }
+  .amountField,
+  .reviewSum {
+    margin-top: 9px;
+    min-height: 60px;
+  }
+  .presets {
+    margin-top: 11px;
+  }
+  .end {
+    padding-top: 5px;
+  }
+  .end .submit {
+    margin-top: 11px;
+  }
+  .choices .opt {
+    height: 58px;
+  }
+}
+
+@media (max-height: 540px) and (max-width: 740px) {
+  .flowForm {
+    padding-bottom: 7px;
+  }
+  .end .submit {
+    min-height: 44px;
+    height: 44px;
+    margin-top: 4px;
+  }
+  .sourceArt {
+    height: 63px;
+    padding-block: 6px;
+  }
+  .end {
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .steps li.here:before {
+    animation: none;
+  }
+}
+
+/* Nexxo additions */
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.amountField .currencySign {
+  font-size: .94rem;
+  letter-spacing: -.015em;
+  color: var(--sub);
+  margin-left: 6px;
+}
+
+/* The field shows focus on its underline. Forced colors still need an outline. */
+.amountField input:focus-visible, .field input:focus-visible {
+  outline: 2px solid transparent;
+}
+
+.lookup + .hint:not(:empty) {
+  margin-top: 9px;
+}
+
+.facts + .hint {
+  margin-top: 8px;
+}
+
+.hint.caution {
+  color: #8a5a06;
+}
+
+.dark .hint.caution {
+  color: #f0c566;
+}
+
+.submit.unready, .submit[aria-disabled=true] {
+  background: var(--line);
+  color: var(--sub);
+}
+
+.submit[aria-disabled=true] {
+  cursor: default;
+}
+
+.payTo {
+  background: none;
+}
+
+div.payTo:hover {
+  background: none;
+  border-color: var(--edge);
+}
+
+.facts {
+  margin: 0;
+}
+
+.flowBody .caveat {
+  margin-top: 12px;
+}
+
+.flowBody .end .hint {
+  margin: 14px 0 9px;
+}
+
+.flowBody .finish {
+  width: 100%;
+}
+
+.flowBody .naked {
+  min-height: 40px;
+  margin-top: 6px;
+}
+
+.waitingSum {
+  position: relative;
+  overflow: hidden;
+}
+
+.waitingSum::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 34%;
+  background: var(--highlight);
+  animation: sweep 1.15s var(--ease) infinite;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(300%);
+  }
+}

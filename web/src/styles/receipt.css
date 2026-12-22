@@ -1,0 +1,505 @@
+/* nexxo-fp: e2ce7c92 */
+.link:hover,
+.rLinks button:hover,
+.naked:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.receipt {
+  width: min(460px,95vw);
+  background: var(--surface);
+  border-radius: 28px;
+}
+
+.slip {
+  padding: 11px 11px 0;
+}
+
+.paper {
+  background: var(--paper);
+  border-radius: 19px;
+  overflow: hidden;
+  box-shadow: 0 1px 4px #14241f0b;
+}
+
+.rArt {
+  align-items: flex-start;
+  height: 112px;
+  padding: 18px 20px;
+  background: linear-gradient(145deg,#102a2766,transparent 85%),var(--photo) 55% 40%/cover;
+}
+
+.rArt .icon {
+  border-radius: 40px;
+  color: white;
+  background: #10272542;
+  border: 1px solid #fffa;
+  backdrop-filter: blur(14px);
+  width: 37px;
+  height: 37px;
+}
+
+.rArt .icon:hover {
+  background: #091d1a70;
+}
+
+.rSummary {
+  text-align: center;
+  position: relative;
+  padding: 0 18px 25px;
+}
+
+.tick {
+  display: grid;
+  place-items: center;
+  background: #d2f6df;
+  color: #105e42;
+  border: 6px solid var(--paper);
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  margin: -32px auto 10px;
+}
+
+.tick svg {
+  stroke-width: 2.35px;
+}
+
+.success .tick {
+  animation: seal .43s var(--sheetEase) .05s backwards;
+}
+
+.success .tick path {
+  stroke-dasharray: 26;
+  animation: draw .32s ease-out .19s backwards;
+}
+
+.rSummary h2 {
+  font-size: 1rem;
+  letter-spacing: -.025em;
+}
+
+.total {
+  font-size: clamp(2.1rem,9vw,3.07rem);
+  line-height: 1.15;
+  letter-spacing: -.066em;
+  margin: 6px 0 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rPerson {
+  justify-content: center;
+  font-size: .93rem;
+  gap: 9px;
+}
+
+.rPerson .avatar {
+  width: 28px;
+  height: 28px;
+}
+
+.perforation {
+  position: relative;
+  border-top: 1px dashed var(--edge);
+  margin: 0 9px;
+}
+
+.perforation:before,
+.perforation:after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  background: var(--surface);
+  border-radius: 50%;
+}
+
+.perforation:before {
+  left: -20px;
+}
+
+.perforation:after {
+  right: -20px;
+}
+
+.rFacts {
+  padding: 16px 23px 17px;
+}
+
+.rFacts .item {
+  font-size: .91rem;
+  padding: 7px 0;
+  border: 0;
+  letter-spacing: -.018em;
+}
+
+.rFacts .item:first-child dd,
+.ref {
+  color: var(--highlight);
+  -webkit-text-stroke: .18px;
+}
+
+.ref {
+  margin: -6px -2px;
+  padding: 6px 2px;
+  user-select: text;
+}
+
+.rControls {
+  padding: 16px 6px 8px;
+  position: relative;
+}
+
+.rActions {
+  gap: 8px;
+}
+
+.rActions .submit {
+  width: auto;
+  margin: 0;
+  flex: 1;
+}
+
+.rActions .icon,
+.finish {
+  height: 49px;
+  border-radius: 40px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.rActions .icon {
+  width: 49px;
+}
+
+.finish {
+  padding: 0 21px;
+}
+
+.rActions .icon:hover,
+.finish:hover {
+  border-color: var(--sub);
+}
+
+.rLinks {
+  margin: 7px 10px 0;
+}
+
+.rLinks button {
+  font-size: .875rem;
+  min-height: 40px;
+  color: var(--sub);
+  gap: 6px;
+}
+
+.rStatus:not(:empty) {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: .875rem;
+  white-space: nowrap;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 10px 17px;
+  border-radius: 24px;
+  animation: fade .16s;
+}
+
+.printOnly {
+  display: none;
+}
+
+.export {
+  width: min(442px,100%);
+  border-radius: 24px;
+}
+
+.export .panel header {
+  margin: 0 0 15px;
+}
+
+.export h2 {
+  font-size: 1.53rem;
+  letter-spacing: -.045em;
+}
+
+.proof {
+  height: clamp(220px,54dvh,482px);
+  background: var(--surface);
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  font-size: .9rem;
+  color: var(--sub);
+}
+
+.proof canvas {
+  filter: drop-shadow(0 1px 4px #0001);
+}
+
+.privacy {
+  margin: 9px 0 14px;
+  min-height: 40px;
+}
+
+.privacy label.row {
+  display: flex;
+  gap: 7px;
+  margin: 0;
+  font-size: .87rem;
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.privacy input {
+  accent-color: var(--highlight);
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+
+.export .submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  text-decoration: none;
+  margin: 0;
+  padding-inline: 12px;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.export .submit[aria-disabled=true] {
+  opacity: .5;
+}
+
+.ref {
+  min-height: 36px;
+}
+
+.rLinks:not(:has(button+button)) {
+  justify-content: center;
+}
+
+@keyframes seal {
+  from {
+    transform: scale(.66);
+    opacity: 0;
+  }
+  72% {
+    transform: scale(1.055);
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 26;
+  }
+}
+
+@media (max-width: 740px) {
+  .rFacts .item {
+    font-size: .88rem;
+  }
+  .rActions .submit {
+    padding: 0 14px;
+  }
+  .export {
+    border-radius: 24px 24px 0 0;
+  }
+  .export .finish {
+    padding-inline: 16px;
+  }
+  .export .submit {
+    font-size: .95rem;
+  }
+}
+
+@media (max-width: 520px) {
+  dialog,
+  .receipt,
+  .transfer {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    max-height: calc(100dvh - 8px);
+    border-radius: 25px 25px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .slip {
+    padding: 10px 10px 0;
+  }
+  .rArt {
+    height: 106px;
+  }
+  .rFacts {
+    padding: 13px 19px;
+  }
+  .rLinks {
+    margin: 7px 4px 0;
+  }
+  .rSummary {
+    padding-bottom: 22px;
+  }
+  .rControls {
+    padding-inline: 3px;
+  }
+}
+
+@media (max-width: 374px) {
+  .rFacts {
+    padding-inline: 13px;
+  }
+  .rFacts .item {
+    gap: 7px;
+    font-size: .82rem;
+  }
+  .rActions button {
+    font-size: .89rem;
+  }
+  .finish {
+    padding: 0 14px;
+  }
+  .rLinks button {
+    font-size: .81rem;
+  }
+  .rPerson {
+    font-size: .84rem;
+  }
+}
+
+@media (max-width: 365px) {
+  .export .panel {
+    padding-inline: 13px;
+  }
+  .privacy {
+    gap: 3px;
+  }
+  .privacy label.row,
+  .privacy small {
+    font-size: .81rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .privacy {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-height: 750px) {
+  .rArt {
+    height: 87px;
+    padding: 12px 16px;
+  }
+  .rSummary {
+    padding-bottom: 16px;
+  }
+  .tick {
+    height: 56px;
+    width: 56px;
+    margin: -28px auto 5px;
+  }
+  .rFacts {
+    padding-block: 12px;
+  }
+  .rFacts .item {
+    padding-block: 6px;
+  }
+  .total {
+    font-size: 2.35rem;
+    margin: 5px 0 10px;
+  }
+  .rControls {
+    padding-top: 13px;
+  }
+}
+
+@media print {
+  :root:has(.printOnly) {
+    color-scheme: light;
+    --ink: #111;
+    --sub: #434343;
+    --line: #ccc;
+    --bg: white;
+  }
+  body:has(.printOnly)>:not(.printOnly),
+  body:has(.printOnly) dialog::backdrop {
+    display: none !important;
+    animation: none !important;
+  }
+  body:has(.printOnly) {
+    overflow: visible;
+  }
+  .printOnly {
+    display: block;
+    padding: 28px;
+    max-width: 620px;
+    margin: auto;
+  }
+  .printOnly .brand .mark {
+    filter: none;
+  }
+  .printOnly h2 {
+    margin: 60px 0 15px;
+    font-size: 25px;
+  }
+  .printOnly h1 {
+    margin-bottom: 22px;
+  }
+  .printOnly p {
+    margin-top: 36px;
+  }
+}
+
+/* Nexxo additions */
+.rFacts {
+  margin: 0;
+}
+
+.tick.no {
+  background: #fbe0db;
+  color: #97311f;
+}
+
+.total.muted {
+  color: var(--sub);
+}
+
+.ref {
+  white-space: normal;
+  text-align: right;
+}
+
+.ref code {
+  font: inherit;
+  font-size: .84rem;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+
+.rPerson .ell {
+  max-width: 75%;
+}
+
+.rControls .caveat {
+  margin: 0 0 12px;
+}
+
+.rStatus {
+  z-index: 1;
+}
+
+.printOnly dl {
+  margin: 0;
+}
+
+.paper:has(.tick.no) .rFacts .item:first-child dd {
+  color: var(--danger);
+}

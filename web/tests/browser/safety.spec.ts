@@ -1,16 +1,14 @@
 // nexxo-fp: 7252481f
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
-import { alice, mockApi, other, outgoing } from './fixture.ts'
+import { alice, fillTransfer, mockApi, openAccount, other, outgoing, row } from './fixture.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const balance = (page: Page) => page.getByLabel('Available balance', { exact: true })
 const responseHeaders = () => ({ 'Cache-Control': 'no-store', 'X-Request-ID': randomUUID() })
 
 async function openReview(page: Page) {
-  await button(page, 'Send money').click()
-  await page.getByLabel('Recipient handle').fill('binh')
-  await page.getByLabel('Amount in VND').fill('120000')
+  await fillTransfer(page)
   await button(page, 'Review transfer').click()
 }
 
@@ -26,7 +24,7 @@ test('a login response delayed across focus restoration cannot reveal the old ac
   await page.goto('/')
   await page.getByLabel('Handle', { exact: true }).fill(alice.handle)
   await page.getByLabel('Password', { exact: true }).fill(randomUUID())
-  await button(page, 'Log in').click()
+  await button(page, 'Sign in').click()
   await submitted.promise
   api.user = other
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -40,9 +38,10 @@ test('failed logout rechecks identity and does not claim revocation', async ({ p
   api.user = alice
   api.failLogout = true
   await page.goto('/')
-  await button(page, 'Log out').click()
-  await expect(page.getByRole('alert')).toContainText('Logout was not confirmed')
-  await expect(button(page, 'Log out')).toBeVisible()
+  await openAccount(page, 'alice')
+  await button(page, 'Sign out').click()
+  await expect(page.getByRole('alert')).toContainText('Sign-out was not confirmed')
+  await expect(button(page, 'alice Demo account')).toBeVisible()
 })
 
 test('persistent wallet denial does not loop on a valid identity', async ({ page }) => {
@@ -70,11 +69,11 @@ test('session expiry and same-user login recover a lost transfer without a secon
   await expect(button(page, 'Check again')).toBeVisible()
   api.user = null
   await button(page, 'Check again').click()
-  await expect(page.getByRole('heading', { name: 'Log in' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
   await expect(page.getByText(/binh/)).toHaveCount(0)
   await page.getByLabel('Handle', { exact: true }).fill('alice')
   await page.getByLabel('Password', { exact: true }).fill(randomUUID())
-  await button(page, 'Log in').click()
+  await button(page, 'Sign in').click()
   await expect(page.getByRole('heading', { name: 'Transfer recorded' })).toBeVisible()
   expect(api.posts).toBe(1)
 })
@@ -100,7 +99,7 @@ test('older wallet read cannot replace a newer response after focus', async ({ p
   api.wallet = original
   release.resolve()
   await finished.promise
-  await page.getByText('Sent to binh').click()
+  await expect(row(page, 'binh', 'Sent')).toHaveCount(1)
   await expect(balance(page)).toHaveText('880,000 VND')
 })
 
@@ -110,6 +109,7 @@ test('multiline paste cannot silently change the amount', async ({ page }) => {
   await page.goto('/')
   await button(page, 'Send money').click()
   await page.getByLabel('Recipient handle').fill('binh')
+  await page.keyboard.press('Enter')
   const amount = page.getByLabel('Amount in VND')
   await amount.fill('123')
   const prevented = await amount.evaluate(input => {
@@ -151,20 +151,28 @@ for (const width of [320, 390, 768, 1440]) {
     await expect(page.getByText('No activity to show.')).toBeVisible()
     const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
     expect(await fits()).toBe(true)
+    await expect(page.getByRole('heading', { name: 'Available balance' })).toBeFocused()
+    // The switch that hides the balance sits between its heading and Send.
+    await page.keyboard.press('Tab')
+    await expect(button(page, 'Hide balance')).toBeFocused()
     await page.keyboard.press('Tab')
     const send = button(page, 'Send money')
     await expect(send).toBeFocused()
     expect(await send.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('solid')
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('heading', { name: 'Send money' })).toBeFocused()
+    // A phone starts at the heading, so its keyboard does not cover the step.
+    const start = width <= 930 ? page.getByRole('heading', { name: 'Send money' }) : page.getByLabel('Recipient handle')
+    await expect(start).toBeFocused()
     await expect(page.locator('.transfer')).toHaveCSS('animation-name', 'none')
     await page.getByLabel('Recipient handle').fill('another_long_handle1')
+    await page.getByLabel('Recipient handle').press('Enter')
     await page.getByLabel('Amount in VND').fill('1000000')
     await page.keyboard.press('Enter')
     await expect(button(page, 'Send 1,000,000 VND')).toBeVisible()
     expect(await fits()).toBe(true)
+    expect(await page.getByRole('dialog').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
     await button(page, 'Send 1,000,000 VND').click()
-    await expect(button(page, 'Copy ID')).toBeVisible()
+    await expect(button(page, 'Copy transfer ID ' + api.decision?.id)).toBeVisible()
     expect(await fits()).toBe(true)
   })
 }

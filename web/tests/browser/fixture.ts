@@ -1,6 +1,25 @@
 // nexxo-fp: b9a5b89f
 import { randomUUID } from 'node:crypto'
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+
+const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true }).click()
+
+// Navigation shared by the suites. Each step still uses the visible controls.
+export async function fillTransfer(page: Page, to = 'binh', amount = '120000') {
+  await press(page, 'Send money')
+  await page.getByLabel('Recipient handle').fill(to)
+  await page.getByLabel('Recipient handle').press('Enter')
+  await page.getByLabel('Amount in VND').fill(amount)
+}
+
+export async function openAccount(page: Page, handle: string) {
+  await press(page, handle + ' Demo account')
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
+}
+
+export const openActivity = (page: Page) => page.getByRole('navigation').getByRole('button', { name: 'Activity' }).click()
+export const row = (page: Page, handle: string, verb: 'Sent' | 'Received') =>
+  page.locator('main').getByRole('button', { name: new RegExp(`^(\\w )?${handle} ?${verb}`) })
 
 export const alice = { id: randomUUID(), handle: 'alice' }
 export const other = { id: randomUUID(), handle: 'another_user' }

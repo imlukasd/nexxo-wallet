@@ -1,7 +1,7 @@
 // nexxo-fp: 536a9c12
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { alice, mockApi, other, outgoing } from './fixture.ts'
+import { alice, fillTransfer, mockApi, openActivity, other, outgoing } from './fixture.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
@@ -24,23 +24,20 @@ async function returnToWindow(page: Page) {
   const checking = page.getByText('Checking your session…')
   await expect(checking).toBeVisible()
   await settled(page)
+  // The browser forces a modal dialog visible, even inside a hidden parent.
+  expect(await page.locator('main:visible, dialog:visible, output:visible, input:visible, code:visible').count(),
+    'Private UI must not be visible before the session is verified').toBe(0)
   expect(await page.evaluate(() => document.activeElement === document.body),
     'Private UI must not hold focus before the session is verified').toBe(true)
   release.resolve()
   await expect(checking).toHaveCount(0)
 }
 
-async function openEditor(page: Page) {
-  await button(page, 'Send money').click()
-  await page.getByLabel('Recipient handle').fill('binh')
-  await page.getByLabel('Amount in VND').fill('120000')
-}
-
 test('UX-02c: the amount field keeps focus after the session check', async ({ page }) => {
   const api = await mockApi(page)
   api.user = alice
   await page.goto('/')
-  await openEditor(page)
+  await fillTransfer(page)
   const amount = page.getByLabel('Amount in VND')
   await expect(amount).toBeFocused()
   await returnToWindow(page)
@@ -52,7 +49,7 @@ test('UX-02d: the send button keeps focus and is not activated', async ({ page }
   const api = await mockApi(page)
   api.user = alice
   await page.goto('/')
-  await openEditor(page)
+  await fillTransfer(page)
   await button(page, 'Review transfer').click()
   const send = button(page, 'Send 120,000 VND')
   await send.focus()
@@ -76,7 +73,7 @@ test('UX-02f: another user starts at their own wallet heading', async ({ page })
   const api = await mockApi(page)
   api.user = alice
   await page.goto('/')
-  await openEditor(page)
+  await fillTransfer(page)
   api.user = other
   await returnToWindow(page)
   await expect(page.getByText(other.handle, { exact: true })).toBeVisible()
@@ -89,7 +86,7 @@ test('UX-02g: a transfer interrupted by the session check focuses its result', a
   api.user = alice
   api.loseReply = true
   await page.goto('/')
-  await openEditor(page)
+  await fillTransfer(page)
   await button(page, 'Review transfer').click()
   const started = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
@@ -143,6 +140,7 @@ test('UX-02i: a failed page load keeps focus on Load more', async ({ page }) => 
   api.user = alice
   api.wallet.items.unshift(...Array.from({ length: 20 }, () => ({ ...outgoing, id: randomUUID() })))
   await page.goto('/')
+  await openActivity(page)
   const more = button(page, 'Load more')
   await expect(more).toBeEnabled()
   const started = Promise.withResolvers<void>()
@@ -177,7 +175,7 @@ test('UX-02j: a rejected sign-in keeps focus on the submit button', async ({ pag
   await page.goto('/')
   await page.getByLabel('Handle', { exact: true }).fill(alice.handle)
   await page.getByLabel('Password', { exact: true }).fill(randomUUID())
-  await button(page, 'Log in').focus()
+  await button(page, 'Sign in').focus()
   await page.keyboard.press('Enter')
   await started.promise
   await expect(button(page, 'Please wait…')).toBeDisabled()
@@ -187,7 +185,7 @@ test('UX-02j: a rejected sign-in keeps focus on the submit button', async ({ pag
   release.resolve()
   await expect(page.getByRole('alert')).toContainText('Invalid handle or password.')
   expect(attempts).toBe(1)
-  await expect(button(page, 'Log in')).toBeFocused()
+  await expect(button(page, 'Sign in')).toBeFocused()
 })
 
 test('UX-02k: a lost reply can be recovered by keyboard alone at 320px', async ({ page }) => {
@@ -207,7 +205,21 @@ test('UX-02k: a lost reply can be recovered by keyboard alone at 320px', async (
     }
     await expect(target).toBeFocused()
     await expect(target).toBeInViewport()
-    expect(await target.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('solid')
+    // The confirm button ignores input for a moment after the review appears.
+    await expect(target).toBeEnabled()
+    // A text field shows focus on the frame around it. Every other control has its own outline.
+    await expect.poll(() => target.evaluate(element => {
+      const shown = getComputedStyle(element)
+      if (shown.outlineStyle !== 'solid') return 'no outline'
+      if (shown.outlineColor !== 'rgba(0, 0, 0, 0)') return 'visible'
+      const frame = element.closest('.field, .amountField')
+      const highlight = getComputedStyle(document.body).getPropertyValue('--highlight')
+      const probe = document.body.appendChild(document.createElement('i'))
+      probe.style.color = highlight
+      const expected = getComputedStyle(probe).color
+      probe.remove()
+      return frame && getComputedStyle(frame).borderBottomColor === expected ? 'visible' : 'hidden frame'
+    })).toBe('visible')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   }
 
@@ -216,6 +228,8 @@ test('UX-02k: a lost reply can be recovered by keyboard alone at 320px', async (
   await expect(heading(page, 'Send money')).toBeFocused()
   await tabTo(page.getByLabel('Recipient handle'))
   await page.keyboard.type('binh')
+  await page.keyboard.press('Enter')
+  await expect(heading(page, 'Send money')).toBeFocused()
   await tabTo(page.getByLabel('Amount in VND'))
   await page.keyboard.type('120000')
   await tabTo(button(page, 'Review transfer'))
@@ -232,7 +246,7 @@ test('UX-02k: a lost reply can be recovered by keyboard alone at 320px', async (
   await tabTo(button(page, 'Retry same transfer'))
   await tabTo(button(page, 'View activity'))
   await page.keyboard.press('Enter')
-  await expect(heading(page, 'Available balance')).toBeFocused()
+  await expect(heading(page, 'Activity')).toBeFocused()
   await tabTo(button(page, 'View transfer'))
   await page.keyboard.press('Enter')
   await expect(heading(page, 'Outcome unknown')).toBeFocused()
@@ -241,10 +255,10 @@ test('UX-02k: a lost reply can be recovered by keyboard alone at 320px', async (
   await tabTo(button(page, 'Check again'))
   await page.keyboard.press('Enter')
   await expect(heading(page, 'Transfer recorded')).toBeFocused()
-  await tabTo(button(page, 'Copy ID'))
-  await tabTo(button(page, 'Back to wallet'))
+  await tabTo(button(page, 'Copy transfer ID ' + api.decision?.id))
+  await tabTo(button(page, 'Done'))
   await page.keyboard.press('Enter')
-  await expect(heading(page, 'Available balance')).toBeFocused()
-  await expect(button(page, 'Send money')).toBeVisible()
+  // The dialog returns focus to the control that opened it.
+  await expect(button(page, 'Send money')).toBeFocused()
   expect(api.posts).toBe(1)
 })

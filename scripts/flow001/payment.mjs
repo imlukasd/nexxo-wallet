@@ -11,6 +11,7 @@ const button = (page, name) => page.getByRole('button', { name, exact: true })
 const actorHeader = id => ({ 'X-Actor-ID': id })
 let step = 'start browser'
 let posts = 0
+let blocked = 0
 
 // Use a separate observer. Never include SQL, cookies, request bodies or keys in failures.
 function sql(input) {
@@ -77,16 +78,16 @@ async function clickFor(page, label, path, status) {
 async function authenticate(person, signup) {
   const { page, handle, password } = person
   step = signup ? 'signup and opening balance' : 'login as original participant'
-  if (signup) await button(page, 'Create account').click()
+  if (signup) await button(page, 'Create wallet').click()
   await page.getByLabel('Handle', { exact: true }).fill(handle)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  const result = signup ? await clickFor(page, 'Create account', '/v1/signup', 201)
-    : await clickFor(page, 'Log in', '/v1/login', 200)
+  const result = signup ? await clickFor(page, 'Create wallet', '/v1/signup', 201)
+    : await clickFor(page, 'Sign in', '/v1/login', 200)
   const { user } = await result.json()
   expect(user.handle).toBe(handle)
   if (signup) person.id = user.id
   else expect(user.id).toBe(person.id)
-  await expect(page.locator('.account span')).toHaveText(handle)
+  await expect(button(page, handle + ' Demo account')).toBeVisible()
 }
 
 async function profile(browser, handle) {
@@ -95,6 +96,8 @@ async function profile(browser, handle) {
   context.on('request', r => {
     if (r.method() === 'POST' && r.url() === origin + '/v1/transfers') posts++
   })
+  // The page runs under the server's own content policy here, unlike in the mocked suite.
+  context.on('console', message => { if (/Content Security Policy/i.test(message.text())) blocked++ })
   return { page: await context.newPage(), api: context.request, handle, password: randomUUID() }
 }
 
@@ -113,17 +116,21 @@ async function history(person, id) {
   expect(data.items.every(item => !('key' in item))).toBe(true)
   await expect(page.getByLabel('Available balance', { exact: true }))
     .toHaveText(BigInt(balance).toLocaleString('en-US') + ' VND')
-  await expect(page.locator('details')).toHaveCount(id ? 2 : 1)
+  const rows = page.locator('main .tx')
+  await expect(rows).toHaveCount(id ? 2 : 1)
   await expect(page.getByText('Opening credit')).toHaveCount(1)
   if (!id) return
   expect(data.items[0]).toMatchObject({ id, amount: '120000', direction: sender ? 'out' : 'in',
     counterparty: sender ? 'binh' : 'alice' })
-  const entry = page.locator('details').filter({ hasText: sender ? 'Sent to binh' : 'Received from alice' })
+  const entry = rows.filter({ hasText: sender ? 'binhSent' : 'aliceReceived' })
   await expect(entry).toHaveCount(1)
-  await expect(entry.locator('summary')).toContainText((sender ? '−' : '+') + '120,000 VND')
-  await entry.locator('summary').click()
-  await expect(entry.locator('code')).toBeVisible()
-  await expect(entry.locator('code')).toHaveText(id)
+  await expect(entry.locator('.amt')).toHaveText((sender ? '−' : '+') + '120,000 VND')
+  await entry.click()
+  const slip = page.getByRole('dialog', { name: 'Receipt' })
+  await expect(slip.getByRole('heading')).toHaveText(sender ? 'Money sent' : 'Money received')
+  await expect(slip.locator('code')).toHaveText(id)
+  await expect(slip.locator('dd').last()).toHaveText(BigInt(balance).toLocaleString('en-US') + ' VND')
+  await slip.getByRole('button', { name: 'Close' }).click()
 }
 
 function ledger(id) {
@@ -142,10 +149,11 @@ async function payment(alice) {
   const { page } = alice
   await button(page, 'Send money').click()
   await page.getByLabel('Recipient handle').fill('binh')
+  await page.getByLabel('Recipient handle').press('Enter')
   await page.getByLabel('Amount in VND').fill('120000')
   await button(page, 'Review transfer').click()
-  await expect(page.locator('dd')).toHaveText(['alice', 'binh'])
-  await expect(page.locator('.sum')).toHaveText('120,000 VND')
+  await expect(page.locator('dd')).toHaveText(['alice', 'binh', '880,000 VND'])
+  await expect(page.locator('.reviewSum > span')).toHaveText('120,000 VND')
   expect(posts).toBe(0)
   const response = await clickFor(page, 'Send 120,000 VND', '/v1/transfers', 201)
   const key = await response.request().headerValue('idempotency-key')
@@ -156,8 +164,34 @@ async function payment(alice) {
   expect(receipt.id).toMatch(/^[0-9a-f-]{36}$/)
   await expect(page.getByRole('heading', { name: 'Transfer recorded' })).toBeVisible()
   await expect(page.locator('code')).toHaveText(receipt.id)
-  await button(page, 'Back to wallet').click()
+  await assets(page)
+  await button(page, 'Done').click()
   return receipt
+}
+
+async function assets(page) {
+  step = 'fonts, photos, caching and receipt download under the server policy'
+  await button(page, 'Save receipt').click()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download PNG' }).click()])
+  expect(await download.failure()).toBeNull()
+  await button(page, 'Back').click()
+  const loaded = await page.evaluate(async () => {
+    const icon = await fetch(document.querySelector('link[rel=icon]').href)
+    return [[...document.fonts].some(font => font.family === 'Inter' && font.status === 'loaded'),
+      document.querySelector('.hero .art').naturalWidth > 0, icon.headers.get('content-type')]
+  })
+  expect(loaded).toEqual([true, true, 'image/svg+xml'])
+  const cached = await page.evaluate(async () => {
+    const urls = [...new Set(performance.getEntriesByType('resource').map(entry => entry.name))]
+      .filter(url => new URL(url).pathname.startsWith('/assets/') && !url.endsWith('/mark.svg'))
+    const policy = async url => (await fetch(url, { cache: 'reload' })).headers.get('cache-control')
+    return { kinds: [...new Set(urls.map(url => url.split('.').pop()))].sort(),
+      assets: [...new Set(await Promise.all(urls.map(policy)))], page: await policy('/'), wallet: await policy('/v1/wallet') }
+  })
+  expect(cached).toEqual({ kinds: ['css', 'js', 'webp', 'woff2'],
+    assets: ['public, max-age=31536000, immutable'], page: 'no-store', wallet: 'no-store' })
+  expect(blocked).toBe(0)
+  console.log('PASS ' + step)
 }
 
 async function verifyPair(alice, binh, receipt) {
@@ -204,12 +238,14 @@ async function run(browser) {
   await verifyPair(alice, binh, receipt)
   for (const person of [alice, binh]) {
     step = 'logout and revoke session'
-    await clickFor(person.page, 'Log out', '/v1/logout', 204)
+    await button(person.page, person.handle + ' Demo account').click()
+    await clickFor(person.page, 'Sign out', '/v1/logout', 204)
     expect((await person.api.get('/v1/me')).status()).toBe(401)
     await authenticate(person, false)
   }
   step = 'sign in again'
   await verifyPair(alice, binh, receipt)
+  expect(blocked).toBe(0)
 }
 
 let browser

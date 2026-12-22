@@ -1,7 +1,7 @@
 // nexxo-fp: f676f4f5
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
-import { alice, mockApi, other, outgoing } from './fixture.ts'
+import { alice, fillTransfer, mockApi, other, outgoing } from './fixture.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const slot = 'nexxo:pending:' + alice.id
@@ -11,9 +11,7 @@ const pending = (page: Page) => page.evaluate(name => sessionStorage.getItem(nam
 
 async function confirm(page: Page) {
   await page.goto('/')
-  await button(page, 'Send money').click()
-  await page.getByLabel('Recipient handle').fill('binh')
-  await page.getByLabel('Amount in VND').fill('120000')
+  await fillTransfer(page)
   await button(page, 'Review transfer').click()
   await button(page, 'Send 120,000 VND').click()
 }
@@ -50,12 +48,12 @@ test('P1-01: repeated checks cannot redirect a lost transfer', async ({ page }) 
   await expect(page.getByRole('heading', { name: 'Transfer needs attention' })).toBeVisible()
   const check = button(page, 'Check again')
   if (await check.isVisible()) await check.click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Transfer needs attention|Outcome unknown/)
+  await expect(page.getByRole('dialog').getByRole('heading')).toHaveText(/Transfer needs attention|Outcome unknown/)
   const retry = button(page, 'Retry same transfer')
   const offered = await retry.isVisible()
   if (offered) {
     await retry.click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Transfer needs attention|Outcome unknown/)
+    await expect(page.getByRole('dialog').getByRole('heading')).toHaveText(/Transfer needs attention|Outcome unknown/)
   }
   expect(traffic.filter(action => action !== 'GET'), 'Redacted traffic: ' + traffic.join(', ') +
     '. Same key on second write: ' + sameKey).toEqual(['original POST'])
@@ -145,7 +143,7 @@ test('P2-01: duplicate outcomes must not display a successful receipt', async ({
     })
   })
   await confirm(page)
-  const title = page.getByRole('heading', { level: 1 })
+  const title = page.getByRole('dialog').getByRole('heading')
   await expect(title).toHaveText(/Transfer recorded|Outcome unknown|Transfer declined/)
   expect(await title.textContent()).toBe('Outcome unknown')
   expect(await pending(page)).toBe(true)

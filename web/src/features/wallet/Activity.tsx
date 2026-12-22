@@ -1,52 +1,96 @@
 // nexxo-fp: 2b868d37
-import { useEffect, useRef } from 'react'
-import { type Wallet, vnd } from '../../api/contract.ts'
-import { Reference } from '../../components.tsx'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import type { Wallet } from '../../api/contract.ts'
+import { Avatar, IconButton } from '../../components.tsx'
+import { Icon } from '../../icons.tsx'
+import { day, nameOf, search, signedVND, verbOf, when, type Entry, type Filter } from './ledger.ts'
 
-const time = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
-
-export function Activity({ data, busy, refresh, more }: {
-  data: Wallet | null; busy: boolean; refresh: () => void; more: () => void
+export function Rows({ list, hidden, open, loading = false, failed = false, empty = 'No activity to show.' }: {
+  list: readonly Entry[]
+  hidden: boolean
+  open: (entry: Entry) => void
+  loading?: boolean
+  failed?: boolean
+  empty?: string
 }) {
-  const list = useRef<HTMLDivElement>(null)
+  if (loading) return <div role="status">
+    <span className="sr">Loading activity…</span>
+    {[0, 1, 2].map(row => <div key={row} className="tx ghosted" aria-hidden="true"><span className="row"><i /><b /></span></div>)}
+  </div>
+  if (!list.length) return <div className="empty">{failed ? 'Activity is unavailable. Refresh to try again.' : empty}</div>
+  return list.map(item => <button type="button" key={item.id} className="tx" onClick={() => open(item)}>
+    <span className="row"><Avatar handle={item.counterparty} direction={item.direction} />
+      <span className="ell">{nameOf(item)}<small className="ell">{verbOf(item)}<span className="xsdate"> · {day(item.recordedAt)}</span></small></span>
+    </span>
+    <span className="memo ell">ID {item.id.slice(0, 8)}</span>
+    <time className="date" dateTime={item.recordedAt}>{when(item.recordedAt)}</time>
+    <span className={item.direction === 'out' ? 'amt' : 'amt plus'}>{hidden ? <Dots /> : signedVND(item)}</span>
+    <Icon name="next" size={16} />
+  </button>)
+}
+
+export const Dots = () => <><span aria-hidden="true">••••</span><span className="sr">Amount hidden</span></>
+
+export function SearchField({ value, change, focusRef }: {
+  value: string; change: (value: string) => void; focusRef?: RefObject<HTMLInputElement | null>
+}) {
+  return <div className="field fill"><Icon name="search" />
+    <input ref={focusRef} type="search" aria-label="Search activity" placeholder="Handle, amount, date or transfer ID"
+      autoComplete="off" autoCapitalize="none" spellCheck={false} value={value} onChange={event => change(event.target.value)} />
+  </div>
+}
+
+// Search and filters see only what the wallet has loaded, so say how far that reaches.
+export function Scope({ data }: { data: Wallet | null }) {
+  if (!data?.next) return null
+  return <p className="scope">Searching your {data.items.length} newest entries.</p>
+}
+
+const filters: readonly { key: Filter; name: string }[] = [
+  { key: 'all', name: 'All' }, { key: 'sent', name: 'Sent' }, { key: 'received', name: 'Received' },
+]
+
+export function Activity({ data, list, busy, hidden, refresh, more, open }: {
+  data: Wallet | null
+  list: readonly Entry[]
+  busy: boolean
+  hidden: boolean
+  refresh: () => void
+  more: () => void
+  open: (entry: Entry) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const sheet = useRef<HTMLDivElement>(null)
   const focusIndex = useRef<number | null>(null)
+  const shown = search(list, query, filter)
+
+  // After loading, continue from the first row that was not there before.
   useEffect(() => {
     if (busy || focusIndex.current === null) return
-    list.current?.querySelectorAll('summary')[focusIndex.current]?.focus()
+    sheet.current?.querySelectorAll<HTMLElement>('.tx')[focusIndex.current]?.focus()
     focusIndex.current = null
   }, [data, busy])
 
-  // Busy buttons stay focusable, so their handlers must ignore repeated activation.
-  return <section className="activity" aria-labelledby="activity-label">
-    <div className="row">
-      <h2 id="activity-label">Activity</h2>
-      <button className="text" aria-disabled={busy} onClick={() => { if (!busy) refresh() }}>
-        <svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7">
-          <path d="M17 8a7.2 7.2 0 1 0 0 5M17 2v6h-6" />
-        </svg>Refresh
-      </button>
+  return <>
+    <div className="filters row">
+      <SearchField value={query} change={setQuery} />
+      <IconButton icon="refresh" size={17} label="Refresh" busy={busy} onClick={refresh} />
+      <div className="segment" role="group" aria-label="Show">
+        {filters.map(item => <button type="button" key={item.key} aria-pressed={item.key === filter}
+          className={item.key === filter ? 'current' : ''} onClick={() => setFilter(item.key)}>{item.name}</button>)}
+      </div>
     </div>
-    <div aria-busy={busy} ref={list}>
-      {data?.items.length === 0 && <p>No activity to show.</p>}
-      {data?.items.map(item => {
-        const debit = item.direction === 'out'
-        const label = item.direction === 'seed' ? 'Opening credit' :
-          (debit ? 'Sent to ' : 'Received from ') + item.counterparty
-        return <details key={item.id}>
-          <summary>
-            <span>{label}<time dateTime={item.recordedAt}>{time.format(new Date(item.recordedAt))}</time></span>
-            <span className={debit ? 'debit' : 'credit'}>{debit ? '−' : '+'}{vnd(item.amount)}</span>
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.5" fill="none"/></svg>
-          </summary>
-          <Reference id={item.id} />
-        </details>
-      })}
-      {data?.next && <button className="secondary more" aria-disabled={busy} onClick={() => {
-        if (busy) return
-        focusIndex.current = data.items.length
-        more()
-      }}>Load more</button>}
+    {(query || filter !== 'all') && <Scope data={data} />}
+    <div className="sheet" aria-busy={busy} ref={sheet}>
+      <Rows list={shown} hidden={hidden} open={open} loading={busy && !data} failed={!busy && !data}
+        empty={list.length ? 'No matching transfers' : undefined} />
     </div>
-    {busy && <p role="status">Updating activity…</p>}
-  </section>
+    {data?.next && <button type="button" className="ghost more" aria-disabled={busy} onClick={() => {
+      // Busy buttons stay focusable, so their handlers must ignore repeated activation.
+      if (busy) return
+      focusIndex.current = shown.length
+      more()
+    }}>Load more</button>}
+  </>
 }

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { identity, type Identity } from './api/contract.ts'
 import { readJSON, request } from './api/http.ts'
+import { useAppearance } from './appearance.ts'
 import { Brand } from './components.tsx'
 import { Auth } from './features/auth/Auth.tsx'
 import { WalletScreen } from './features/wallet/WalletScreen.tsx'
@@ -13,6 +14,7 @@ export function App() {
   const [access, setAccess] = useState<Access>('checking')
   const [notice, setNotice] = useState('')
   const [generation, setGeneration] = useState(0)
+  const look = useAppearance()
   const ticket = useRef(0)
   // Incrementing the ticket revokes old operations before React hides the wallet.
   const isVerified = useCallback((value: number) => ticket.current === value, [])
@@ -33,7 +35,10 @@ export function App() {
     if (access !== 'ready') return
     const element = focused.current
     focused.current = null
-    if (element?.isConnected && document.activeElement === document.body) element.focus()
+    // A dialog that opens again takes focus first, so return it to the same field.
+    if (element?.isConnected && (document.activeElement === document.body || element.closest('dialog[open]'))) {
+      element.focus({ preventScroll: true })
+    }
   }, [access])
 
   const verify = useCallback(async () => {
@@ -102,7 +107,7 @@ export function App() {
       else if (response.status === 400) setNotice('Check your handle and password.')
       else throw new Error('Authentication unavailable')
     } catch {
-      setNotice('Could not confirm the request. Check your connection and try logging in.')
+      setNotice('Could not confirm the request. Check your connection and try signing in.')
       verifyAfterWrite.current = true
     } finally {
       writing.current = false
@@ -124,7 +129,7 @@ export function App() {
       const response = await fetch(request(location.origin, 'logout', { body: {} }))
       if (response.status !== 204) throw new Error('Logout not confirmed')
     } catch {
-      setNotice('Logout was not confirmed. Check your session before leaving this device.')
+      setNotice('Sign-out was not confirmed. Check your session before leaving this device.')
       verifyAfterWrite.current = true
     } finally {
       writing.current = false
@@ -135,19 +140,21 @@ export function App() {
     } else setAccess('ready')
   }
 
+  // The veil hides private content at once but keeps its scroll position and
+  // running motion. Focus and assistive technology lose it like a hidden view.
   return <>
-    {access !== 'ready' && <main className="waiting">
+    {access !== 'ready' && <div className="waiting">
       <Brand />
       {access === 'checking' ? <p role="status">Checking your session…</p> : <>
         <p role="alert">{notice || 'Your session could not be verified.'}</p>
-        <button className="primary" onClick={() => void verify()}>Try again</button>
+        <button type="button" className="submit" onClick={() => void verify()}>Try again</button>
       </>}
-    </main>}
-    <div ref={content} hidden={access !== 'ready'}>
-      {user ? <WalletScreen key={user.id} user={user} ready={access === 'ready'}
+    </div>}
+    <div ref={content} className={access === 'ready' ? undefined : 'veiled'}>
+      {user ? <WalletScreen key={user.id} user={user} ready={access === 'ready'} suspended={access === 'error'} look={look}
         generation={generation} isVerified={isVerified} verify={verify} logout={logout} notice={notice} /> :
         access !== 'checking' || generation > 0 ?
-          <Auth notice={notice} resetNotice={() => setNotice('')} authenticate={authenticate} /> : null}
+          <Auth notice={notice} look={look} resetNotice={() => setNotice('')} authenticate={authenticate} /> : null}
     </div>
   </>
 }

@@ -70,6 +70,7 @@ async function run() {
     await expect(danaBalance.first()).toBeVisible()
     await button('Send money').click()
     await page.getByLabel('Recipient handle').fill('fay')
+    await page.getByLabel('Recipient handle').press('Enter')
     await page.getByLabel('Amount in VND').fill('50000')
     await button('Review transfer').click()
     await expect(button('Send 50,000 VND')).toBeVisible()

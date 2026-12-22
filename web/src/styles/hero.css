@@ -1,0 +1,703 @@
+/* nexxo-fp: 90c8f579 */
+.hero {
+  position: relative;
+  color: white;
+  isolation: isolate;
+  overflow: hidden;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.art,
+.hero:after,
+.mesh {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.hero>div {
+  position: relative;
+  z-index: 1;
+}
+
+.hero .icon {
+  color: #fff;
+}
+
+.hero button:hover {
+  background-color: #ffffff24;
+}
+
+.hero .white {
+  background: white;
+  color: #142525;
+}
+
+.hero .white:hover {
+  background: #f0fff7;
+  transform: translateY(-2px);
+}
+
+.glass {
+  background: #ffffff26;
+  border: 1px solid #ffffff4d;
+  backdrop-filter: blur(12px);
+}
+
+.hero .glass:hover {
+  background: #ffffff42;
+  transform: translateY(-2px);
+}
+
+.handle {
+  max-width: 46%;
+}
+
+.hero button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
+.hero {
+  display: block;
+  height: clamp(402px,47vh,596px);
+  border-radius: 21px;
+  padding: 0;
+  container-type: inline-size;
+  background: #193732;
+}
+
+.hero .art {
+  object-fit: cover;
+  object-position: 58% 37%;
+  transform: scale(1);
+  transition: transform .75s var(--ease),filter .52s var(--ease);
+  animation: revealArt .82s var(--ease);
+}
+
+.hero.wide .art {
+  transform: scale(1.06);
+  filter: blur(8px) brightness(.72);
+}
+
+.hero .mesh {
+  width: 360px;
+  height: 360px;
+  inset: 0 auto auto 0;
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.heroUI {
+  height: 100%;
+  padding: clamp(22px,3cqw,48px) var(--pad) clamp(29px,4cqw,64px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.currency {
+  font-size: 1.065rem;
+  gap: 10px;
+  letter-spacing: -.032em;
+  -webkit-text-stroke: .26px;
+}
+
+.heroTop {
+  gap: 6px;
+}
+
+.heroTop .tools {
+  min-width: 0;
+}
+
+.hero .handle,
+.hero .tools .icon,
+.runbar .icon,
+.heroTop .icon {
+  border-radius: 100px;
+  height: 40px;
+  backdrop-filter: blur(16px);
+  background: #10181421;
+  border: 1px solid #ffffff42;
+  font-size: .9rem;
+}
+
+.heroTop .icon,
+.runbar .icon {
+  width: 40px;
+}
+
+.hero .handle {
+  padding: 0 15px;
+  max-width: none;
+  min-width: 0;
+  letter-spacing: -.016em;
+  gap: 10px;
+}
+
+.label {
+  font-size: 1.02rem;
+  letter-spacing: -.022em;
+  gap: 5px;
+}
+
+.label .icon {
+  opacity: .86;
+  border-radius: 50%;
+  width: 31px;
+  height: 31px;
+}
+
+.low {
+  align-items: flex-end;
+  gap: 20px;
+}
+
+.money,
+.historic {
+  font-size: clamp(3.4rem,8.85cqw,9rem);
+  line-height: 1.08;
+  letter-spacing: -.065em;
+  white-space: nowrap;
+  margin: 5px 0 27px -.047em;
+  font-variant-numeric: lining-nums;
+  -webkit-text-stroke: .004em;
+}
+
+.money .unit,
+.historic .unit {
+  color: rgba(255,255,255,.76);
+}
+
+.hero .pill {
+  min-width: 126px;
+  letter-spacing: -.022em;
+  height: 48px;
+}
+
+.hero .glass {
+  background: #ffffff25;
+  border-color: #ffffff61;
+}
+
+.hero .spark,
+.hero .spark:hover {
+  display: block;
+  background: none;
+  min-width: 190px;
+  width: 24%;
+  padding: 0 4px;
+  text-align: left;
+}
+
+.spark .split {
+  margin-top: 11px;
+  color: #fff;
+  font-size: .91rem;
+  letter-spacing: -.016em;
+}
+
+.playdot {
+  display: grid;
+  place-items: center;
+  background: #ffffff19;
+  border: 1px solid #ffffff72;
+  border-radius: 100%;
+  width: 26px;
+  height: 26px;
+  transition: background .18s,color .18s;
+}
+
+.playdot svg {
+  margin-left: 2px;
+}
+
+.spark:hover .playdot {
+  background: white;
+  color: #111;
+}
+
+.plot {
+  height: 64px;
+  position: relative;
+  transform-origin: top left;
+}
+
+.plot>svg {
+  height: 100%;
+  width: 100%;
+  overflow: visible;
+}
+
+.cross {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 1px;
+  pointer-events: none;
+  transition: left .11s var(--ease);
+}
+
+.cross:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent,white 30%,white 70%,transparent);
+  opacity: .55;
+}
+
+.spark:not(:hover) .cross:before {
+  opacity: 0;
+}
+
+.cross:after {
+  content: "";
+  position: absolute;
+  top: var(--height);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px #ffffff2b;
+  transform: translate(-50%,-50%);
+  transition: top .12s var(--ease);
+}
+
+.wide .heroUI {
+  padding-bottom: clamp(21px,2.8cqw,45px);
+  gap: 15px;
+}
+
+.timeline {
+  margin-top: 2px;
+}
+
+.historic {
+  font-size: clamp(2.95rem,6.6cqw,6rem);
+  margin-bottom: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.scrub {
+  flex: 1;
+  min-height: 70px;
+  margin: 6px 6px 15px;
+  touch-action: pan-y;
+}
+
+.scrub input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+
+.scrub:focus-within {
+  outline: 1px dotted #fff9;
+  outline-offset: 8px;
+}
+
+.scrub .cross:after {
+  width: 12px;
+  height: 12px;
+}
+
+.scrub:active .cross,
+.scrub:active .cross:after {
+  transition: none;
+}
+
+.runbar .row {
+  gap: 8px;
+}
+
+.play {
+  height: 41px;
+  padding: 0 16px;
+  border-radius: 50px;
+  min-width: 110px;
+  font-size: .94rem;
+}
+
+.hero:after {
+  content: "";
+  z-index: -1;
+  background: linear-gradient(180deg,rgba(7,24,26,.32),transparent 29%,transparent 44%,rgba(3,25,23,.46) 100%),linear-gradient(85deg,rgba(3,34,29,.38),transparent 57%);
+}
+
+.heroUI,
+.money,
+.label,
+.spark .split {
+  text-shadow: 0 1px 9px #0a342329;
+}
+
+.heroTop .icon,
+.hero .handle,
+.hero .glass {
+  background-color: #0e272527;
+}
+
+.hero .glass {
+  background-color: #ffffff26;
+}
+
+.hero button {
+  font-size-adjust: none;
+}
+
+.wide .art {
+  filter: blur(7px) brightness(.75);
+}
+
+.hero .currency,
+.cash .label,
+.cash .actions {
+  width: fit-content;
+}
+
+.heroTop .tools {
+  max-width: 49%;
+}
+
+.heroTop .icon:hover,
+.hero .handle:hover {
+  background: #101a1c4f;
+}
+
+.heroUI .label {
+  gap: 7px;
+}
+
+.heroUI .money,
+.heroUI .historic {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.066em;
+}
+
+.heroUI .money {
+  font-size: clamp(3.4rem,8.65cqw,9rem);
+}
+
+.intro .money {
+  animation: balanceIn .52s var(--ease) .04s backwards;
+}
+
+.intro .actions {
+  animation: fade .35s ease .16s backwards;
+}
+
+.intro .spark {
+  animation: fade .3s ease .22s backwards;
+}
+
+.runbar .icon:disabled {
+  opacity: .48;
+  cursor: default;
+}
+
+.heroTop .tools .handle {
+  max-width: min(235px,calc(100% - 46px));
+}
+
+@keyframes revealArt {
+  from {
+    transform: scale(1.033);
+  }
+}
+
+@keyframes balanceIn {
+  from {
+    transform: translateY(10px);
+    clip-path: inset(0 0 40%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    clip-path: inset(0 0 -8%);
+    opacity: 1;
+  }
+}
+
+@media (min-width: 1640px) {
+  .hero {
+    height: clamp(475px,48vh,690px);
+  }
+}
+
+@media (max-width: 1160px) {
+  .hero {
+    height: clamp(362px,46vh,510px);
+  }
+  .hero .pill {
+    height: 46px;
+    min-width: 114px;
+  }
+  .hero .spark,
+  .hero .spark:hover {
+    width: 26%;
+    min-width: 170px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .spark {
+    min-width: 170px;
+  }
+  .hero .pill {
+    padding: 0 17px;
+  }
+}
+
+@media (max-width: 960px) {
+  .hero .currency {
+    flex-shrink: 0;
+  }
+}
+
+@media (max-width: 930px) {
+  .spark {
+    width: 29%;
+  }
+}
+
+@media (max-width: 740px) {
+  .heroTop .tools .handle {
+    max-width: none;
+  }
+  .heroTop .tools {
+    max-width: 53%;
+  }
+  .heroTop .tools .icon {
+    flex: none;
+  }
+  .hero .currency {
+    font-size: .86rem;
+  }
+  .hero .handle {
+    padding-inline: 9px;
+  }
+  .hero .tools .handle svg {
+    width: 14px;
+  }
+  .hero .currency svg {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .art {
+    object-position: 66% 50%;
+  }
+  .handle {
+    font-size: .81rem;
+    padding: 8px 11px;
+  }
+  .spark {
+    display: none;
+  }
+  .low>div {
+    width: 100%;
+  }
+  .actions .pill {
+    flex: 1;
+    min-width: 0;
+  }
+  .hero .currency {
+    white-space: nowrap;
+    gap: 7px;
+  }
+  .hero {
+    height: 405px;
+    border-radius: 18px;
+  }
+  .heroUI {
+    padding: 16px 19px 20px;
+  }
+  .hero .currency svg {
+    width: 18px;
+  }
+  .hero .handle {
+    font-size: .8rem;
+    gap: 6px;
+  }
+  .heroTop .tools {
+    gap: 6px;
+  }
+  .hero .tools .icon,
+  .heroTop .handle {
+    height: 36px;
+  }
+  .cash {
+    width: 100%;
+  }
+  .hero .low {
+    display: block;
+  }
+  .label {
+    font-size: .91rem;
+  }
+  .money {
+    font-size: clamp(2.4rem,14.6cqw,5rem);
+    margin: 1px 0 20px -.035em;
+  }
+  .hero .pill {
+    min-width: 0;
+  }
+  .hero .spark,
+  .hero .spark:hover {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    padding: 14px 1px 0;
+    margin-top: 16px;
+    border-top: 1px solid #fff4;
+    border-radius: 0;
+    gap: 15px;
+  }
+  .spark .plot {
+    width: 30%;
+    height: 27px;
+    order: 1;
+  }
+  .spark .split {
+    margin: 0;
+    font-size: .87rem;
+    flex-direction: row-reverse;
+    gap: 9px;
+  }
+  .spark .cross:after {
+    width: 5px;
+    height: 5px;
+  }
+  .hero:after {
+    background: linear-gradient(180deg,#061e1eb8,#061e1e8a 12%,transparent 27%,#001c1940 38%,#031d1bb0 53%,#031d1bb8 84%,#031817ba);
+  }
+  .cash .actions {
+    width: 100%;
+  }
+  .heroUI .money {
+    font-size: clamp(2.45rem,14.4cqw,5rem);
+  }
+  .hero .art {
+    object-position: 57% 63%;
+  }
+  .wide .heroUI {
+    padding-top: 18px;
+  }
+  .wide .art {
+    filter: blur(8px) brightness(.7);
+  }
+  .hero .tools .icon {
+    width: 37px;
+  }
+}
+
+@media (max-width: 520px) {
+  .hero .handle .ell {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 375px) {
+  .hero .currency svg {
+    display: none;
+  }
+  .heroUI {
+    padding-left: 15px;
+    padding-right: 15px;
+  }
+  .hero .pill {
+    padding: 0 13px;
+  }
+}
+
+@media (max-width: 374px) {
+  .hero .currency {
+    font-size: .82rem;
+  }
+  .heroUI .historic {
+    font-size: 2.23rem;
+  }
+}
+
+@media (max-width: 365px) {
+  .hero .tools .handle svg {
+    display: none;
+  }
+  .hero .currency {
+    font-size: .8rem;
+  }
+  .heroUI {
+    padding-inline: 13px;
+  }
+}
+
+@media (max-width: 350px) {
+  .hero .handle {
+    padding: 0 9px;
+    font-size: .77rem;
+  }
+  .hero .currency svg {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mesh {
+    display: none;
+  }
+}
+
+/* Nexxo additions */
+.label h1, .currency h1 {
+  display: inline;
+  font-size: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  -webkit-text-stroke: inherit;
+}
+
+.money {
+  display: block;
+}
+
+/* The unit is smaller than the digits, so a VND balance takes the space V3 gave to dollars. */
+.money .unit, .historic .unit, .sourceMoney .unit {
+  font-size: .46em;
+  letter-spacing: -.02em;
+}
+
+.money.quiet, .historic.quiet {
+  opacity: .8;
+  letter-spacing: -.05em;
+}
+
+.art.incoming {
+  animation: arrivePhoto .42s ease-out;
+}
+
+@keyframes arrivePhoto {
+  from {
+    opacity: 0;
+  }
+}
+
+.scrub input:disabled {
+  cursor: default;
+}
+
+.spark .split span:first-child {
+  white-space: pre;
+}

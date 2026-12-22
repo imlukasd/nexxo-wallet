@@ -1,0 +1,310 @@
+/* nexxo-fp: 5445e6ef */
+.app {
+  max-width: 2120px;
+  margin: auto;
+  padding: var(--gap);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap);
+}
+
+aside {
+  position: sticky;
+  top: var(--gap);
+  width: var(--nav);
+  height: calc(100dvh - 2 * var(--gap));
+  background: var(--side);
+  overflow: hidden;
+  flex: none;
+}
+
+.rail {
+  width: var(--nav);
+  padding: 19px 13px 13px;
+  flex-direction: column;
+  align-items: stretch;
+  height: 100%;
+  gap: 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.rail>.split {
+  padding: 0 6px 0 7px;
+}
+
+.search {
+  border-radius: 11px;
+  background: var(--tint);
+  padding: 0 12px;
+  height: 42px;
+  min-height: 42px;
+  color: var(--sub);
+  font-size: .9rem;
+}
+
+.search:hover {
+  background: var(--line);
+}
+
+kbd {
+  margin-left: auto;
+  font: inherit;
+  font-size: .78rem;
+  background: var(--side);
+  padding: 1px 7px;
+  border-radius: 5px;
+  box-shadow: 0 1px 2px var(--line);
+}
+
+.navbtn {
+  width: 100%;
+  padding: 0 13px;
+  border-radius: 11px;
+  justify-content: flex-start;
+  position: relative;
+  flex: none;
+}
+
+.navbtn.active,
+.segment button.current {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 2px 7px #00000007,0 0 1px #0001;
+}
+
+.navbtn.active:after {
+  content: '';
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  margin-left: auto;
+}
+
+nav {
+  display: grid;
+  gap: 3px;
+}
+
+.recent {
+  padding: 22px 10px 11px;
+  margin: 20px 3px 0;
+  border-top: 1px solid var(--line);
+  color: var(--sub);
+}
+
+.person {
+  padding: 0 12px;
+  gap: 11px;
+  height: 44px;
+}
+
+.spacer {
+  flex: 1;
+  min-height: 28px;
+}
+
+.segment {
+  display: flex;
+  gap: 2px;
+  background: var(--tint);
+  padding: 3px;
+  border-radius: 12px;
+}
+
+.segment button {
+  flex: 1;
+  color: var(--sub);
+  height: 35px;
+  border-radius: 9px;
+  font-size: .88rem;
+  padding: 0 12px;
+  gap: 7px;
+}
+
+.profile {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding: 16px 6px 3px;
+  gap: 10px;
+  font-size: .94rem;
+}
+
+.profile .avatar {
+  width: 37px;
+  height: 37px;
+  border-radius: 12px;
+}
+
+.profile small {
+  display: block;
+  font-size: .79rem;
+  margin-top: 1px;
+}
+
+main {
+  min-width: 0;
+  flex: 1;
+}
+
+.mobile,
+.expand,
+.veil {
+  display: none;
+}
+
+.closed aside {
+  width: 0;
+  transform: translateX(-30px);
+}
+
+.closed main {
+  margin-left: calc(-1 * var(--gap));
+}
+
+.closed .expand {
+  display: flex;
+  margin-right: 12px;
+}
+
+aside {
+  border-radius: 19px;
+  transition: width .36s var(--ease),transform .36s var(--ease);
+}
+
+.navbtn {
+  color: var(--sub);
+  font-size: .94rem;
+  gap: 12px;
+  height: 44px;
+}
+
+.navbtn.active:after {
+  display: none;
+}
+
+.navbtn.active {
+  box-shadow: 0 1px 5px #12131409,inset 0 0 0 1px var(--line);
+}
+
+.person {
+  color: var(--ink);
+  font-size: .905rem;
+}
+
+.person .avatar {
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+}
+
+.recent {
+  font-size: .83rem;
+  letter-spacing: -.01em;
+  padding-bottom: 10px;
+}
+
+.profile {
+  padding-bottom: 7px;
+}
+
+.rail {
+  padding-top: 20px;
+}
+
+.search {
+  margin: 29px 1px 17px;
+}
+
+@media (max-width: 930px) {
+  .mobile {
+    display: flex;
+    height: 58px;
+    margin: 0 5px 9px;
+  }
+  .mobile .avatar {
+    width: 34px;
+    height: 34px;
+  }
+  .expand,
+  .closed .expand {
+    display: none;
+  }
+  .closed main {
+    margin: 0;
+  }
+  aside,
+  .closed aside {
+    position: fixed;
+    width: var(--nav);
+    left: var(--gap);
+    z-index: 10;
+    transform: translateX(-112%);
+  }
+  .open aside {
+    transform: none;
+  }
+  .open .veil {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #02151766;
+    backdrop-filter: blur(5px);
+    z-index: 9;
+    animation: fade .2s;
+  }
+  body:has(.open) {
+    overflow: hidden;
+  }
+  .mobile .brand .mark {
+    width: 32px;
+    height: 32px;
+  }
+  .mobile .brand {
+    font-size: 1.36rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .mobile .row {
+    gap: 4px;
+  }
+}
+
+/* Nexxo additions */
+.mobile [aria-label=Account] {
+  border-radius: 50%;
+}
+
+.fineprint {
+  margin: 34px 5px 14px;
+  color: var(--sub);
+  font-size: .81rem;
+  line-height: 1.5;
+}
+
+.fineprint .demoLine {
+  margin: 0 0 4px;
+  text-align: left;
+  font-size: inherit;
+  color: var(--ink);
+}
+
+.fineprint p {
+  max-width: 78ch;
+}
+
+.page > .caveat, .hero ~ .caveat {
+  margin-top: 14px;
+}
+
+.icon.busy svg {
+  animation: turn .9s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
