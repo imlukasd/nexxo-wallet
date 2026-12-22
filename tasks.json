@@ -319,7 +319,7 @@
       "phase": 5,
       "title": "Prepare the release image, migration job and CI checks",
       "owner": "integrator",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["SETUP-003"],
       "scope": ["scripts/", "cmd/", "Dockerfile", "compose.yaml", ".github/workflows/"],
       "acceptanceTests": [],
@@ -327,7 +327,7 @@
       "learningDepth": "working",
       "learningObjectives": ["Explain readiness versus liveness and safe rollback."],
       "humanReview": "not_required",
-      "evidence": []
+      "evidence": [{"revision": "e536b9eed961a6732eaffe055bd9874217313231", "ref": "agent-log/20261222-100927-ops-001-postgres-pin.md", "passed": []}]
     },
     {
       "id": "RELEASE-001",
