@@ -3,6 +3,7 @@
 package money
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"regexp"
@@ -42,12 +43,19 @@ func readKey(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return keys[0], true
 }
 
-func fail(w http.ResponseWriter, err error) {
-	if !errors.Is(err, errUncertain) && (errors.Is(err, errIntegrity) || sqlState(err) == "XX001") {
-		edge.Fail(w, http.StatusInternalServerError, "internal")
-		return
+// fail logs the cause of a storage failure. An uncertain commit wins over every
+// other cause: it is the only 503 after which the money may have moved.
+func fail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, errUncertain):
+		edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", "commit_uncertain")
+	case errors.Is(err, errIntegrity) || sqlState(err) == "XX001":
+		edge.Reject(w, r, http.StatusInternalServerError, "internal", "integrity_error")
+	case errors.Is(err, context.Canceled):
+		edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", "canceled")
+	default:
+		edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", "store_error")
 	}
-	edge.Fail(w, http.StatusServiceUnavailable, "unavailable")
 }
 
 func (s service) transfer(w http.ResponseWriter, r *http.Request, user edge.User) {
@@ -76,7 +84,7 @@ func (s service) transfer(w http.ResponseWriter, r *http.Request, user edge.User
 	case errors.Is(err, errKeyReused):
 		edge.Fail(w, http.StatusConflict, "key_reused")
 	case err != nil:
-		fail(w, err)
+		fail(w, r, err)
 	case result.Outcome == "posted":
 		edge.JSON(w, http.StatusCreated, result)
 	default:

@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json/v2"
 	"io"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -34,8 +35,12 @@ func Middleware(origin string, next http.Handler) http.Handler {
 			return
 		}
 		if r.Method == http.MethodPost {
-			if origin == "" || origin == "null" || single(r, "Origin") != origin || single(r, "X-Wallet-Request") != "1" {
-				Fail(w, 403, "forbidden")
+			if origin == "" || origin == "null" || single(r, "Origin") != origin {
+				Reject(w, r, 403, "forbidden", "origin_rejected")
+				return
+			}
+			if single(r, "X-Wallet-Request") != "1" {
+				Reject(w, r, 403, "forbidden", "write_header_rejected")
 				return
 			}
 			if !jsonMedia(r) {
@@ -126,4 +131,21 @@ func Fail(w http.ResponseWriter, status int, code string) {
 	JSON(w, status, struct {
 		Error string `json:"error"`
 	}{code})
+}
+
+// Reject sends the public error once and logs its internal cause. Outcome must
+// be a constant, never error text. The mux may not have matched yet, so the
+// path is caller-controlled: log known routes only.
+func Reject(w http.ResponseWriter, r *http.Request, status int, code, outcome string) {
+	route := "other"
+	switch r.URL.Path {
+	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/me", "/v1/wallet", "/v1/transfers", "/v1/receipt":
+		route = r.URL.Path
+	}
+	slog.Warn("edge",
+		"request_id", w.Header().Get("X-Request-ID"),
+		"route", route,
+		"outcome", outcome,
+		"status", status)
+	Fail(w, status, code)
 }

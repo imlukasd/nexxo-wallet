@@ -46,7 +46,7 @@ func (s service) wallet(w http.ResponseWriter, r *http.Request, user edge.User) 
 	case errors.Is(err, errCursor):
 		edge.Fail(w, http.StatusBadRequest, "invalid_request")
 	case err != nil:
-		fail(w, err)
+		fail(w, r, err)
 	default:
 		edge.JSON(w, http.StatusOK, page)
 	}

@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -124,9 +124,12 @@ func run(ctx context.Context) error {
 }
 
 func main() {
+	// One JSON object per line. The platform collects and retains stderr.
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	if err := run(ctx); err != nil {
-		log.Fatal(err)
+		slog.Error("wallet stopped", "error", err.Error())
+		os.Exit(1)
 	}
 }

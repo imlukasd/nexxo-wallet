@@ -74,7 +74,7 @@ func (s service) receipt(w http.ResponseWriter, r *http.Request, user edge.User)
 	case errors.Is(err, pgx.ErrNoRows):
 		edge.Fail(w, http.StatusNotFound, "unresolved")
 	case err != nil:
-		fail(w, err)
+		fail(w, r, err)
 	default:
 		edge.JSON(w, http.StatusOK, result)
 	}

@@ -2,6 +2,7 @@
 package edge
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"regexp"
@@ -34,7 +35,11 @@ func NewGuard(resolve Resolve) Guard {
 				Fail(w, 401, "unauthorized")
 				return
 			case err != nil || !actorID.MatchString(user.ID):
-				Fail(w, 503, "unavailable")
+				outcome := "session_store_error"
+				if errors.Is(err, context.Canceled) {
+					outcome = "canceled"
+				}
+				Reject(w, r, 503, "unavailable", outcome)
 				return
 			}
 			expected := single(r, "X-Actor-ID")
@@ -43,13 +48,13 @@ func NewGuard(resolve Resolve) Guard {
 				return
 			}
 			if expected != user.ID {
-				Fail(w, 403, "forbidden")
+				Reject(w, r, 403, "forbidden", "actor_mismatch")
 				return
 			}
 			if r.Method == http.MethodPost {
 				if delay := limits.retryAfter(user.ID); delay > 0 {
 					w.Header().Set("Retry-After", strconv.Itoa(delay))
-					Fail(w, 429, "rate_limited")
+					Reject(w, r, 429, "rate_limited", "rate_limited")
 					return
 				}
 			}

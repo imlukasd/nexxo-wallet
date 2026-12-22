@@ -51,7 +51,7 @@ SQL
         if grep -q -- "--- SKIP:" results; then exit 1; fi
     }
     run_suite -test.skip "^TestID03Restart$"
-    for name in TestTransfer TestID02IntentScope TestID04LaterFunding TestID04OverlappingSignup; do
+    for name in TestTransfer TestID02IntentScope TestID04LaterFunding TestID04OverlappingSignup TestFailureLogs; do
         grep -q "^--- PASS: $name " results || exit 1
     done
     for name in changed_amount changed_target; do

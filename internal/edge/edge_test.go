@@ -2,8 +2,14 @@
 package edge_test
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -128,5 +134,78 @@ func TestGuard(t *testing.T) {
 		check(t, h, r, 400, "invalid_request")
 		r.Header.Set("X-Actor-ID", actor)
 		check(t, h, r, 200, "")
+	}
+}
+
+// One public body can have several causes, so only the log separates a stale
+// tab from a cross-origin attempt. Paths are caller-controlled before the mux.
+func TestRejectionLogs(t *testing.T) {
+	const other = "12345678-1234-1234-1234-123456789013"
+	stale := func(r *http.Request) { r.Header.Set("X-Actor-ID", other) }
+	keep := func(*http.Request) {}
+	for _, tc := range []struct {
+		name, method, path, route, outcome string
+		edit                               func(*http.Request)
+		failure                            error
+		status                             int
+		code                               string
+	}{
+		{"foreign origin", "POST", "/v1/transfers", "/v1/transfers", "origin_rejected", func(r *http.Request) { r.Header.Set("Origin", "https://secret.invalid") }, nil, 403, "forbidden"},
+		{"missing marker", "POST", "/v1/login", "/v1/login", "write_header_rejected", func(r *http.Request) { r.Header.Del("X-Wallet-Request") }, nil, 403, "forbidden"},
+		{"unknown path", "POST", "/secret-path", "other", "origin_rejected", func(r *http.Request) { r.Header.Del("Origin") }, nil, 403, "forbidden"},
+		{"stale send", "POST", "/v1/transfers", "/v1/transfers", "actor_mismatch", stale, nil, 403, "forbidden"},
+		{"stale receipt", "GET", "/v1/receipt", "/v1/receipt", "actor_mismatch", stale, nil, 403, "forbidden"},
+		{"stale wallet", "GET", "/v1/wallet", "/v1/wallet", "actor_mismatch", stale, nil, 403, "forbidden"},
+		{"session outage", "GET", "/v1/wallet", "/v1/wallet", "session_store_error", keep, errors.New("secret_dsn"), 503, "unavailable"},
+		{"client left", "GET", "/v1/wallet", "/v1/wallet", "canceled", keep, fmt.Errorf("secret_dsn: %w", context.Canceled), 503, "unavailable"},
+		{"throttled", "POST", "/v1/transfers", "/v1/transfers", "rate_limited", keep, nil, 429, "rate_limited"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			guard := edge.NewGuard(func(*http.Request) (edge.User, error) {
+				return edge.User{ID: actor, Handle: "secret_handle"}, tc.failure
+			})
+			reached := 0
+			h := edge.Middleware(origin, guard(func(w http.ResponseWriter, _ *http.Request, _ edge.User) {
+				reached++
+				edge.JSON(w, 200, nil)
+			}))
+			build := func() *http.Request {
+				r := request(`{"to":"secret_body"}`)
+				r.Method = tc.method
+				r.URL.Path = tc.path
+				r.URL.RawQuery = "before=secret_query"
+				r.Header.Set("Idempotency-Key", "secret_key")
+				r.Header.Set("Cookie", "wallet_dev=secret_cookie")
+				tc.edit(r)
+				return r
+			}
+			var buf bytes.Buffer
+			previous := slog.Default()
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+			t.Cleanup(func() { slog.SetDefault(previous) })
+			admitted := 0
+			if tc.status == 429 {
+				admitted = 20
+				for range admitted {
+					check(t, h, build(), 200, "")
+				}
+				if buf.Len() != 0 {
+					t.Fatal("logged an accepted request")
+				}
+			}
+			id := check(t, h, build(), tc.status, tc.code)
+			if reached != admitted {
+				t.Fatal("rejected request reached the money handler")
+			}
+			var got map[string]any
+			if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+				t.Fatal("expected exactly one JSON log record")
+			}
+			delete(got, "time")
+			want := map[string]any{"level": "WARN", "msg": "edge", "request_id": id, "route": tc.route, "outcome": tc.outcome, "status": float64(tc.status)}
+			if !maps.Equal(got, want) {
+				t.Fatalf("log fields differ from the allowlist, want outcome %s on %s", tc.outcome, tc.route)
+			}
+		})
 	}
 }
