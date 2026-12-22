@@ -304,7 +304,7 @@
       "phase": 4,
       "title": "Verify recovery and accessible interaction in the browser",
       "owner": "web",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["FLOW-001"],
       "scope": ["web/"],
       "acceptanceTests": ["UX-01", "UX-02"],
@@ -312,7 +312,7 @@
       "learningDepth": "working",
       "learningObjectives": ["Explain how a late response can corrupt the same user's screen."],
       "humanReview": "not_required",
-      "evidence": []
+      "evidence": [{"revision": "251a73c8893b2efd7b3fce37dc9f8af58a144026", "ref": "agent-log/20261222-053147-web-002-green.md", "passed": ["UX-01", "UX-02"]}]
     },
     {
       "id": "OPS-001",
