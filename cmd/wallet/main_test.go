@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -110,6 +111,41 @@ func TestFoundationRoutes(t *testing.T) {
 		}
 		if w.Code != 503 || strings.TrimSpace(w.Body.String()) != "{\"error\":\"unavailable\"}" || w.Header().Get("X-Request-ID") == "" || w.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("%s: expected unavailable with request ID and no-store, got %d", path, w.Code)
+		}
+	}
+}
+
+// A cached name must never change its bytes. Pages, unhashed files, errors and
+// wallet data must be fetched again.
+func TestAssetCaching(t *testing.T) {
+	const forever = "public, max-age=31536000, immutable"
+	file := &fstest.MapFile{Data: []byte("x")}
+	h := walletRoutes("http://localhost:8080", false, false, nil, fstest.MapFS{
+		"index.html":                  file,
+		"assets/index-D9cYa2J5.js":    file,
+		"assets/tide-DHM2_Q9z.webp":   file,
+		"assets/inter-BK-eev_w.woff2": file,
+		"assets/mark.svg":             file,
+		"assets/D9cYa2J5.js":          file,
+	})
+	for _, tc := range []struct {
+		path   string
+		status int
+		cache  string
+	}{
+		{"/assets/index-D9cYa2J5.js", 200, forever},
+		{"/assets/tide-DHM2_Q9z.webp", 200, forever},
+		{"/assets/inter-BK-eev_w.woff2", 200, forever},
+		{"/assets/mark.svg", 200, "no-store"},
+		{"/assets/D9cYa2J5.js", 200, "no-store"},
+		{"/assets/index-AAAAAAAA.js", 404, "no-store"},
+		{"/", 200, "no-store"},
+		{"/v1/wallet", 401, "no-store"},
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", tc.path, nil))
+		if got := w.Header().Get("Cache-Control"); w.Code != tc.status || got != tc.cache {
+			t.Errorf("%s: expected %d %q, got %d %q", tc.path, tc.status, tc.cache, w.Code, got)
 		}
 	}
 }

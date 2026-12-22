@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -47,6 +48,10 @@ func routes(origin string) http.Handler {
 	return edge.Middleware(origin, mux)
 }
 
+// Vite puts a hash of the content in these names, so new bytes get a new name.
+// Files copied from web/public keep a fixed name and must not match.
+var hashedAsset = regexp.MustCompile(`^.+-[A-Za-z0-9_-]{8}\.[a-z0-9]+$`)
+
 func walletRoutes(origin string, live, hold bool, pool *pgxpool.Pool, dist fs.FS) http.Handler {
 	mux := baseMux()
 	breaker := &edge.Breaker{Hold: hold}
@@ -66,6 +71,9 @@ func walletRoutes(origin string, live, hold bool, pool *pgxpool.Pool, dist fs.FS
 		if err != nil || !info.Mode().IsRegular() {
 			http.NotFound(w, r)
 			return
+		}
+		if hashedAsset.MatchString(r.PathValue("name")) {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
 		http.ServeFileFS(w, r, dist, name)
 	})
