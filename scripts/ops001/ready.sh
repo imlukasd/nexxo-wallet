@@ -22,8 +22,8 @@ unsafe() {
     pass "$1 stops traffic and writes"
 }
 unsafe "migration 4 missing" \
-    "CREATE TABLE migration.saved AS SELECT * FROM migration.goose_db_version WHERE version_id = 4;
-     DELETE FROM migration.goose_db_version WHERE version_id = 4" \
+    "CREATE TABLE migration.saved AS SELECT * FROM migration.goose_db_version WHERE version_id >= 4;
+     DELETE FROM migration.goose_db_version WHERE version_id >= 4" \
     "INSERT INTO migration.goose_db_version OVERRIDING SYSTEM VALUE SELECT * FROM migration.saved;
      DROP TABLE migration.saved"
 unsafe "provisioning trigger disabled" \
@@ -37,7 +37,7 @@ unsafe "runtime inherits the owner" \
     "REVOKE wallet_owner FROM wallet_app"
 
 # A later compatible migration must not take down the previous image.
-sql "INSERT INTO migration.goose_db_version (version_id, is_applied) VALUES (5, true)"
+sql "INSERT INTO migration.goose_db_version (version_id, is_applied) VALUES (6, true)"
 same "newer schema" 200 "$(status /readyz)"
 join alice
 same "ledger" "1|0" "$(ledger)"

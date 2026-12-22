@@ -37,6 +37,11 @@ func TestHistoryIndependentCost(t *testing.T) {
                     gen_random_uuid(),CASE g%2 WHEN 0 THEN 'binh' ELSE u.handle END,1,'posted'
                 FROM generate_series(1,$2::int+$3::int) g
                 JOIN app.users u ON u.handle=CASE WHEN g<=$2 THEN 'chi' ELSE 'alice' END ORDER BY g`, binh, old, history)
+			// Denials are stored but never shown. Alice cannot afford these, and
+			// Chi did not ask for them.
+			f.exec(t, `INSERT INTO app.decisions(kind,debit,credit,k,target,amount,outcome)
+                SELECT 'send',$1,$2,gen_random_uuid(),'chi',1000000,'insufficient_funds'
+                FROM generate_series(1,$3::int)`, alice, chi, history)
 			f.exec(t, "RESET session_replication_role")
 			f.exec(t, "VACUUM (ANALYZE) app.decisions")
 			read := func() (rows int) {
