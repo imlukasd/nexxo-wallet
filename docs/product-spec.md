@@ -15,7 +15,7 @@ Build a public signup-to-transfer demo in English for the Nexxo Wallet assignmen
 
 ## Wire contract
 
-Use the [OpenAPI contract](../api/openapi.yaml) for field names, headers, schemas and status codes. Read only the relevant paths and referenced components. All seven routes share the same origin. GET never moves funds. For each attempt issue a new X-Request-ID outside the receipt. Never reuse a per-attempt ID as an intent key.
+Use the [OpenAPI contract](../api/openapi.yaml) for field names, headers, schemas and status codes. Read only the relevant paths and referenced components. All seven routes share the same origin. GET never moves funds. The server issues a new X-Request-ID for each attempt, outside the receipt. Never reuse a per-attempt ID as an intent key.
 
 | Event | Required interpretation |
 |---|---|

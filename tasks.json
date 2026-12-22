@@ -334,7 +334,7 @@
       "phase": 5,
       "title": "Verify the integrated candidate and prepare the walkthrough",
       "owner": "integrator",
-      "status": "pending",
+      "status": "in_review",
       "dependsOn": ["MONEY-004", "MONEY-005", "EVAL-002", "EVAL-003", "EVAL-004", "AUTH-003", "EVAL-005", "WEB-002", "OPS-001"],
       "scope": ["README.md", "LICENSE.md", "scripts/"],
       "acceptanceTests": [],

@@ -1,7 +1,7 @@
 <!-- nexxo-fp: 2ce60c8d -->
 # Invariants and independent evaluations
 
-**Planned experiments.** Nothing here is a passing result. Freeze expectations before reviewing the implementation. Record command, environment, UTC, exact SHA, exit code, counts and a redacted artifact. Use disposable databases, synthetic data and independent cookie jars. No load tests or fault injection on the live URL.
+**Test specification.** This file defines what to check. Results are in the [README](../README.md) and the [task logs](../agent-log/). Freeze expectations before reviewing the implementation. Record command, environment, UTC, exact SHA, exit code, counts and a redacted artifact. Use disposable databases, synthetic data and independent cookie jars. No load tests or fault injection on the live URL.
 
 
 ## Verification record

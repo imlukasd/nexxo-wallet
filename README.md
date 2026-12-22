@@ -1,61 +1,103 @@
 <!-- nexxo-fp: e6b5c71c -->
 # Wallet · Demo VND
 
-**Implementation status · planned.** This is the reviewer outline. Replace it with verified instructions and evidence at release.
+A small wallet: sign up, receive 1,000,000 simulated VND, send money to another user and see both histories. Every movement is a double entry in PostgreSQL. No real money is involved.
 
-[Live app] · [Public repository] · [License] · [Evidence for tested revision]
+**Status.** It runs locally with one command. It is not deployed yet, so there is no live link.
 
-Replace every bracket with verified information. Remove drafting instructions before publication. Use English. Describe only what shipped.
-
-## Try it in two minutes
-
-1. Create two fresh demo handles in separate browser profiles. Use unique demo passphrases. Each starts with 1,000,000 simulated VND.
-2. From the first account, send 120,000 VND to the second. Review the recipient and amount, then confirm.
-3. Refresh the second profile. Expect 880,000 and 1,120,000 VND respectively. Match the same transfer ID in both histories. Sign out and sign back in.
-4. [Link to the actual response-loss test, including a command a reviewer can run.]
+[License: MIT](LICENSE.md) · [API contract](api/openapi.yaml) · [Architecture](docs/architecture.md) · [Security model](docs/security.md) · [Agent logs](agent-log/)
 
 ## Run locally
 
-[Prerequisites and versions tested, port and cold-start time.] From the cloned project root run
+You need Docker Compose and a free port 8080.
 
 ```bash
 docker compose up --build
 ```
 
-[URL, how to stop without deleting data, how to run tests using an isolated database.]
+Open `http://localhost:8080`. The command starts PostgreSQL, applies the migrations once and only then starts the app. `docker compose down` keeps the data. Adding `-v` deletes it.
+
+## Try it in two minutes
+
+1. Sign up as two users in separate browser profiles. Each starts with 1,000,000 VND.
+2. Send 120,000 VND from the first to the second. Review the recipient and amount, then confirm.
+3. Refresh the second profile. Expect 880,000 and 1,120,000 VND, with the same transfer ID in both histories.
+4. Sign out and back in. Restart with `docker compose down` and `up`. The balances stay.
 
 ## What I chose to build
 
-[Scope, explicit exclusions and why test funds are sufficient. Stack. Deployment boundary. One concrete design you rejected and the requirement that would change your decision.]
+A wallet, because it shows the hard part of a payment system in a small space: money must move exactly once, even when requests race or replies get lost.
+
+- **In scope:** signup, sign-in, balance, transfers, receipts, paged history and recovery after a lost reply.
+- **Left out:** top-ups, withdrawals, fees, currencies, reversals, email and password reset. Simulated funds are enough to test every rule about moving money.
+- **Stack:** Go and PostgreSQL behind a React and TypeScript page, served from one image and one origin.
+
+**A design I rejected: check the balance in the API before calling the database.** Alice has 1,000,000 and sends 600,000. The money moves but the reply is lost, so her browser asks again with the same key. An early check now sees 400,000 and answers "insufficient funds" for a transfer that succeeded. She may then pay a second time. The database therefore looks up the key first and checks funds second, under the wallet lock. I would add an early check only as a hint in the page, never as the decision.
 
 ## Where money can change
 
-[Link to the seed writer, send writer and schema. Explain the two legs, amount precision, actor trust boundary and database role. Explain what happens to simultaneous sends, a lost COMMIT response and a replay of a denial. Name the limits of browser recovery.]
+| Path | Code |
+|---|---|
+| Opening credit | Trigger on every new user in [002_money.sql](db/002_money.sql) |
+| Transfer | Function `app.send`, current version in [004_balances.sql](db/004_balances.sql) |
+| Request handling | [internal/money](internal/money) |
+
+- **Two legs.** Each posted entry debits one account and credits another by the same whole number of VND. No floating point is used.
+- **One writer.** The app logs in as a role that can run `app.send` and read views. It cannot write to the ledger or to balances directly.
+- **Who pays.** The sender always comes from the session, never from the request body.
+- **Races.** `app.send` locks both wallets in a fixed order, then reads the balance. Of two 600,000 sends from 1,000,000, one is posted and one is denied.
+- **Retries.** Each transfer has a key. The same key always returns the first result, including a denial, even after a restart. Keys never expire.
+- **Lost replies.** The page keeps the pending transfer and looks up its receipt. It never sends again by itself. This works within the same tab. Closing the tab loses the pending transfer, so check the history before paying again.
+- **Stored balances.** A trigger moves each wallet's balance with every entry. The ledger remains the source of truth.
 
 ## How sign-in works
 
-[Sign-in choice and UX. Actual algorithm and cost, salt, session randomness, digest, cookie flags, rotation, revocation, expiry, CSRF, throttles, secrets and TLS. Document what was tested and what you would add next.]
+A handle and a password, so the demo needs no email or third party.
+
+- **Passwords:** 15 to 128 characters, hashed with Argon2id (19 MiB, 2 passes, 1 lane) and a random 16-byte salt.
+- **Sessions:** a random 32-byte token in an HttpOnly, SameSite=Lax cookie. The database stores only its SHA-256. It expires after 12 hours, changes on every sign-in and stops working after logout.
+- **Live mode:** requires HTTPS, a Secure `__Host-` cookie and a verified database certificate. The app refuses to start otherwise.
+- **Forged requests:** every POST needs the exact origin and a custom header.
+- **Guessing:** limits per network and per handle, and one error message for a wrong password or an unknown user.
+- **Secrets:** they come from the environment. The passwords in `compose.yaml` are public demo values, and live mode refuses the app's demo password.
+
+Trade-offs: there is no password reset or second factor. Signup and transfers reveal whether a handle exists. The app role can read password hashes, which it needs for sign-in. Next I would add passkeys, recovery, a check against leaked passwords and a narrower way to read hashes.
 
 ## Evidence
 
-| Question | Reproduce | Observed on SHA | Limitation |
-|---|---|---|---|
-| Would we catch two swapped recipients with unchanged balances? | [command] | [intent mismatches] | [scope] |
-| Can two 600k sends spend 1M twice? | [command] | [counts, balances, blocking observation] | [scope] |
-| Can identical amounts hide swapped receipts? | [command] | [two distinct IDs matched to original actors and keys] | [scope] |
-| What if a 201 is lost? | [command] | [same receipt and journal count] | [scope] |
-| Can another session spend or read as me? | [command] | [statuses and final state] | [scope] |
+Tested on `350cec2`. Only documents changed after it. The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result.
 
-[Link to actual unit, integration, browser, black-box eval and CI checks. Explain sampling, failures and anything unrun.]
+| Question | Test | Observed | Limitation |
+|---|---|---|---|
+| Would we notice swapped recipients when all balances still match? | `TestIntentControls`, `TestIndependentIntent` | The comparison rejects the swap | The faulty result is synthetic |
+| Can two 600,000 sends spend 1,000,000 twice? | `DB02_wait_COMMIT`, `DB02_wait_ROLLBACK` | The second waits. It is denied after a commit and posted after a rollback | One database server |
+| Can two equal transfers hide a swapped receipt? | `equal_instructions` | Two IDs, each tied to its own key | A comparison outside the app |
+| What if the reply or the COMMIT answer is lost? | `TestCommitRecovery`, `test/evals/browser.sh` | One transfer, same receipt | Local fault injection |
+| Can another user read or spend as me? | `TestIdentityIsolation` | Refused, no money moved | Local only |
+| Does a long history slow a wallet down? | `TestHistoryIndependentCost` | At most 44 ledger rows read after 6,000 entries and 6,000 denials | Counts rows, not time |
+
+Run them with `sh scripts/check.sh go|db|ops|web|browser|api|secrets` on Linux or WSL. The [local guide](docs/local-development.md#checks) lists what each group needs. A database, container or browser suite that skips a test counts as failed. [CI](.github/workflows/ci.yml) runs the same groups.
 
 ## How I directed the agents
 
-[Link to agent-log/. Name actual tools and models, ownership, overlapping work intervals, base revision, integration strategy and how independent evals were designed. Include time spent on preparation and implementation, reused material and deviations.]
+Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evaluations. Claude Code with Claude Opus 5.5 and 5.6 did the abuse limits, isolation checks, containers, CI, stored balances and this release. Every task has a log in [agent-log](agent-log/), and [tasks.json](tasks.json) tracks the plan.
+
+- **Preparation:** the design documents and API contract were written with AI help before the first commit. The Git history covers 16 to 22 December 2026.
+- **Parallel work:** sign-in and the page were built at the same time on 16 December, in separate worktrees from one base commit, then merged through pull requests. The money tasks ran one after another, because they share a schema.
+- **Tests first:** for most features the failing tests were committed before the code. Commits marked "Lock" or "Red" show this.
+- **Independent checks:** the evaluations derive their expectations from the specification and keep their own record of what should happen. Reviewers wrote down expectations before they saw the code.
 
 ### Where I stepped in
 
-[One real observation. Which assumption did you challenge? What evidence changed or confirmed your decision? Which revision and rerun support it? Keep this short and link the proof.]
+- **All tests were green, but the change was wrong.** Balances had been stored to make long histories fast, and every suite passed. I had an independent agent review it. It found that refused transfers, which anyone can address to you, still slowed your history down. A wallet with one entry read at least 6,004 rows after 6,000 refusals. After the fix it reads 2. The test had only ever inserted successful transfers, so it now includes refused ones. [Log](agent-log/20261222-132821-posted-history-indexes.md)
+- **Green on my machine, broken elsewhere.** I ran CI on GitHub and it failed at once: the registry no longer served the pinned PostgreSQL image, while my machine still had a copy. The image was replaced and the suites were rerun. [Log](agent-log/20261222-100927-ops-001-postgres-pin.md)
 
 ## Limits and next steps
 
-[Known risks and measured bottlenecks. What would change for a larger or regulated product?]
+- **Reconciliation.** Requests do not compare stored balances with the ledger. Tests and the restore check do. A scheduled comparison comes first.
+- **One instance.** Request limits live in memory, and all visitors behind a proxy would share one limit. This must be settled before deployment.
+- **Refused transfers are stored.** They no longer slow reads but use space, up to 20 a minute per user.
+- **Busy recipients.** Everyone who pays the same wallet waits for its lock. A large product would post incoming credits separately.
+- **Migrations 004 and 005 block transfers while they run.** That took 0.8 s and 2.9 s on about 2 million entries. A live system would need an online migration.
+- **One currency, two legs.** Fees, splits or exchange rates need a richer journal.
+- **Not production ready.** A regulated product also needs identity checks, an audit trail, backups with point-in-time recovery, alerting and a way to reverse payments.
