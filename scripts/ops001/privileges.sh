@@ -1,0 +1,47 @@
+#!/bin/sh
+# nexxo-fp: e676aaa0
+# OPS-B3: any extra write privilege closes the app, and passwords stay out of logs.
+. scripts/ops001/lib.sh
+start
+join alice
+# extra <name> <grant> <revoke>
+extra() {
+    sql "$2" >/dev/null
+    ready=$(status /readyz)
+    write=$(send alice nobody 1 "$(uuid4)")
+    sql "$3" >/dev/null
+    same "$1: readiness" 503 "$ready"
+    same "$1: transfer" 503 "$write"
+    same "$1: repaired" 200 "$(status /readyz)"
+    pass "$1 closes the app"
+}
+# Control: the view grant is a real way to rewrite the ledger, not a harmless one.
+same "journal update reaches the ledger" 1 "$(sql "BEGIN; GRANT UPDATE ON app.journal TO wallet_app; SET LOCAL ROLE wallet_app;
+    WITH changed AS (UPDATE app.journal SET amount = amount RETURNING 1) SELECT count(*) FROM changed; ROLLBACK" | grep -E '^[0-9]+$')"
+extra "journal view update" "GRANT UPDATE ON app.journal TO wallet_app" "REVOKE UPDATE ON app.journal FROM wallet_app"
+extra "decision column update" "GRANT UPDATE (amount) ON app.decisions TO wallet_app" "REVOKE UPDATE (amount) ON app.decisions FROM wallet_app"
+extra "receipt view delete through PUBLIC" "GRANT DELETE ON app.receipts TO PUBLIC" "REVOKE DELETE ON app.receipts FROM PUBLIC"
+extra "user update" "GRANT UPDATE (handle) ON app.users TO wallet_app" "REVOKE UPDATE (handle) ON app.users FROM wallet_app"
+extra "version update" "GRANT UPDATE ON migration.goose_db_version TO wallet_app" "REVOKE UPDATE ON migration.goose_db_version FROM wallet_app"
+extra "create in public" "GRANT CREATE ON SCHEMA public TO wallet_app" "REVOKE CREATE ON SCHEMA public FROM wallet_app"
+extra "ledger trigger" "GRANT TRIGGER ON app.decisions TO wallet_app" "REVOKE TRIGGER ON app.decisions FROM wallet_app"
+# The privilege functions ignore rights that need an explicit SET ROLE.
+sql "CREATE ROLE helper; GRANT USAGE ON SCHEMA app TO helper; GRANT UPDATE ON app.decisions TO helper" >/dev/null
+extra "writer role behind SET ROLE" "GRANT helper TO wallet_app WITH INHERIT FALSE, SET TRUE" "REVOKE helper FROM wallet_app"
+extra "superuser runtime" "ALTER ROLE wallet_app SUPERUSER" "ALTER ROLE wallet_app NOSUPERUSER"
+extra "transfer function revoked" "REVOKE EXECUTE ON FUNCTION app.send(uuid,uuid,text,bigint) FROM wallet_app" \
+    "GRANT EXECUTE ON FUNCTION app.send(uuid,uuid,text,bigint) TO wallet_app"
+
+# A server that logs every statement must not record the role passwords.
+sql "ALTER SYSTEM SET log_statement = 'all'" >/dev/null
+sql "SELECT pg_reload_conf()" >/dev/null
+sleep 1
+sql "SELECT 'logging marker'" >/dev/null
+dc run --rm bootstrap bootstrap.sh >/dev/null 2>&1 || fail "bootstrap rerun"
+dc logs --no-color >"$tmp/all.log" 2>&1
+grep -q "statement: SELECT 'logging marker'" "$tmp/all.log" ||
+    fail "statement logging was not active"
+for secret in local-demo-app local-demo-migrator local-demo-superuser 'synthetic demo passphrase'; do
+    if grep -Fq "$secret" "$tmp/all.log"; then fail "a password appears in the logs"; fi
+done
+pass "no password in any container log"

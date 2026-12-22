@@ -8,9 +8,11 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -45,10 +47,11 @@ func routes(origin string) http.Handler {
 	return edge.Middleware(origin, mux)
 }
 
-func walletRoutes(origin string, pool *pgxpool.Pool, dist fs.FS) http.Handler {
+func walletRoutes(origin string, live, hold bool, pool *pgxpool.Pool, dist fs.FS) http.Handler {
 	mux := baseMux()
+	breaker := &edge.Breaker{Hold: hold}
 	mux.HandleFunc("GET /readyz", readiness(pool))
-	identity := auth.New(pool, false)
+	identity := auth.New(pool, live)
 	identity.Register(mux)
 	money.Register(mux, pool, edge.NewGuard(identity.Resolve))
 
@@ -66,10 +69,45 @@ func walletRoutes(origin string, pool *pgxpool.Pool, dist fs.FS) http.Handler {
 		}
 		http.ServeFileFS(w, r, dist, name)
 	})
-	return edge.Middleware(origin, mux)
+	return edge.Middleware(origin, breaker.Wrap(mux))
+}
+
+// publicOrigin returns the exact Origin header browsers send. Live mode needs
+// an explicit HTTPS origin and never derives one from a request.
+func publicOrigin(live bool, port string) (string, error) {
+	value := os.Getenv("WALLET_ORIGIN")
+	if !live {
+		if value != "" {
+			return "", errors.New("invalid WALLET_ORIGIN")
+		}
+		return "http://localhost:" + port, nil
+	}
+	u, err := url.Parse(value)
+	if err != nil || u.Hostname() == "" || u.Port() == "443" ||
+		value != "https://"+strings.ToLower(u.Host) {
+		return "", errors.New("invalid WALLET_ORIGIN")
+	}
+	return value, nil
 }
 
 func run(ctx context.Context) error {
+	var live bool
+	switch os.Getenv("WALLET_MODE") {
+	case "", "local":
+	case "live":
+		live = true
+	default:
+		return errors.New("invalid WALLET_MODE")
+	}
+	var hold bool
+	switch os.Getenv("WALLET_WRITES") {
+	case "":
+	case "stopped":
+		hold = true
+		slog.Warn("writes stopped by WALLET_WRITES")
+	default:
+		return errors.New("invalid WALLET_WRITES")
+	}
 	port := os.Getenv("WALLET_HTTP_PORT")
 	if port == "" {
 		port = "8080"
@@ -78,12 +116,29 @@ func run(ctx context.Context) error {
 	if err != nil || n == 0 || strconv.FormatUint(n, 10) != port {
 		return errors.New("invalid WALLET_HTTP_PORT")
 	}
-	origin := "http://localhost:" + port
+	// Loopback by default. A container needs 0.0.0.0, and its published port
+	// decides who can reach it.
+	host := os.Getenv("WALLET_HTTP_HOST")
+	switch host {
+	case "":
+		host = "127.0.0.1"
+	case "127.0.0.1", "0.0.0.0":
+	default:
+		return errors.New("invalid WALLET_HTTP_HOST")
+	}
+	origin, err := publicOrigin(live, port)
+	if err != nil {
+		return err
+	}
 	var handler http.Handler
-	if os.Getenv("PGUSER") == "" && os.Getenv("PGDATABASE") == "" {
+	if !live && os.Getenv("PGUSER") == "" && os.Getenv("PGDATABASE") == "" {
 		handler = routes(origin)
 	} else {
-		pool, err := localPool(ctx)
+		open := localPool
+		if live {
+			open = livePool
+		}
+		pool, err := open(ctx)
 		if err != nil {
 			return err
 		}
@@ -96,10 +151,10 @@ func run(ctx context.Context) error {
 		if info, err := dist.Stat("index.html"); err != nil || !info.Mode().IsRegular() {
 			return errors.New("missing web/dist/index.html")
 		}
-		handler = walletRoutes(origin, pool, dist.FS())
+		handler = walletRoutes(origin, live, hold, pool, dist.FS())
 	}
 	server := http.Server{
-		Addr:              "127.0.0.1:" + port,
+		Addr:              host + ":" + port,
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

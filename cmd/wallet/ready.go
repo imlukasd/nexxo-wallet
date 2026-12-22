@@ -3,25 +3,42 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"nexxo.local/wallet/internal/edge"
 )
 
 // Check the effective login and required objects without reading user data.
-// The runtime role deliberately cannot read the migration owner's tables.
+// The runtime role may only read the migration version. A newer version is
+// accepted so the previous image can run after a compatible migration.
 const runtimeSQL = `
 SELECT current_user = 'wallet_app' AND session_user = current_user
-   AND NOT pg_has_role(current_user, 'wallet_owner', 'MEMBER')
+   AND NOT (SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = current_user)
+   -- Any membership could hide rights behind SET ROLE.
+   AND NOT EXISTS (SELECT FROM pg_catalog.pg_auth_members WHERE member = current_user::regrole)
+   AND NOT has_database_privilege(current_database(), 'CREATE')
    AND NOT has_schema_privilege('app', 'CREATE')
-   AND NOT has_table_privilege('app.decisions', 'INSERT,UPDATE,DELETE,TRUNCATE')
-   AND NOT has_table_privilege('app.accounts', 'INSERT,UPDATE,DELETE,TRUNCATE')
+   AND NOT has_schema_privilege('public', 'CREATE')
+   AND NOT has_schema_privilege('migration', 'CREATE')
+   AND NOT EXISTS (
+       -- Views count: an updatable view writes to the ledger behind it.
+       SELECT FROM unnest(ARRAY['app.decisions', 'app.accounts', 'app.journal',
+           'app.postings', 'app.receipts', 'migration.goose_db_version']) AS t(name)
+       WHERE has_any_column_privilege(name, 'INSERT,UPDATE') OR has_table_privilege(name, 'DELETE,TRUNCATE,TRIGGER')
+   )
+   AND NOT has_any_column_privilege('app.users', 'UPDATE')
+   AND NOT has_table_privilege('app.users', 'DELETE,TRUNCATE,TRIGGER')
+   AND NOT has_any_column_privilege('app.sessions', 'UPDATE')
+   AND NOT has_table_privilege('app.sessions', 'TRUNCATE,TRIGGER')
    AND has_table_privilege('app.users', 'SELECT')
    AND has_table_privilege('app.users', 'INSERT')
    AND has_table_privilege('app.sessions', 'SELECT')
@@ -36,31 +53,78 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
        SELECT FROM pg_catalog.pg_trigger
        WHERE tgrelid = 'app.users'::regclass AND tgname = 'provision_wallet'
          AND tgfoid = 'app.provision_wallet()'::regprocedure AND tgenabled IN ('O','A')
-   )`
+   )
+   AND (SELECT max(version_id) >= 3 FROM migration.goose_db_version WHERE is_applied)`
+
+// errIncompatible means the database answered but its schema, version or
+// privileges are unsafe. Any other failure means it could not be asked.
+var errIncompatible = errors.New("wallet database is incompatible")
 
 // Validate each checkout, including idle connections opened before a trigger
 // or grant changed. A failing readiness probe alone cannot stop direct writes.
 func checkRuntime(ctx context.Context, conn *pgx.Conn) (bool, error) {
 	var ok bool
-	if err := conn.QueryRow(ctx, runtimeSQL).Scan(&ok); err != nil || !ok {
-		return false, errors.New("wallet database is unavailable or incompatible")
+	err := conn.QueryRow(ctx, runtimeSQL).Scan(&ok)
+	var rejected *pgconn.PgError
+	// Class 42 covers missing objects and privileges, 3F a missing schema. A
+	// server that is stopping or full also answers with an error code.
+	if errors.As(err, &rejected) && (strings.HasPrefix(rejected.Code, "42") || strings.HasPrefix(rejected.Code, "3F")) || err == nil && !ok {
+		return false, errIncompatible
+	}
+	if err != nil {
+		return false, errors.New("wallet database is unavailable")
 	}
 	return true, nil
 }
+
+// demoPasswords starts every password published in compose.yaml.
+const demoPasswords = "local-demo-"
 
 func localPool(ctx context.Context) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig("")
 	if err != nil || os.Getenv("PGDATABASE") == "" || cfg.ConnConfig.User != "wallet_app" {
 		return nil, errors.New("expected a local database and wallet_app login")
 	}
-	if cfg.ConnConfig.Host != "127.0.0.1" && cfg.ConnConfig.Host != "localhost" {
-		return nil, errors.New("expected a loopback PostgreSQL host")
+	// "db" is the Compose service on a private network.
+	if cfg.ConnConfig.Host != "127.0.0.1" && cfg.ConnConfig.Host != "localhost" && cfg.ConnConfig.Host != "db" {
+		return nil, errors.New("expected a local PostgreSQL host")
 	}
 	for _, fallback := range cfg.ConnConfig.Fallbacks {
 		if fallback.Host != cfg.ConnConfig.Host {
 			return nil, errors.New("unexpected PostgreSQL fallback host")
 		}
 	}
+	return openPool(ctx, cfg)
+}
+
+// livePool accepts only a verified server: the certificate must chain to a
+// trusted authority and name the configured host, on every fallback too.
+func livePool(ctx context.Context) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig("")
+	if err != nil {
+		return nil, errors.New("invalid wallet database configuration")
+	}
+	if os.Getenv("PGHOST") == "" || os.Getenv("PGDATABASE") == "" || cfg.ConnConfig.User != "wallet_app" {
+		return nil, errors.New("live mode needs a database host, name and wallet_app login")
+	}
+	if cfg.ConnConfig.Password == "" || strings.HasPrefix(cfg.ConnConfig.Password, demoPasswords) {
+		return nil, errors.New("live mode needs its own database password")
+	}
+	verified := verifies(cfg.ConnConfig.TLSConfig, cfg.ConnConfig.Host)
+	for _, fallback := range cfg.ConnConfig.Fallbacks {
+		verified = verified && verifies(fallback.TLSConfig, fallback.Host)
+	}
+	if !verified {
+		return nil, errors.New("live mode needs PGSSLMODE=verify-full")
+	}
+	return openPool(ctx, cfg)
+}
+
+func verifies(c *tls.Config, host string) bool {
+	return c != nil && !c.InsecureSkipVerify && c.ServerName == host
+}
+
+func openPool(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
 	cfg.ConnConfig.ConnectTimeout = 3 * time.Second
 	cfg.PrepareConn = checkRuntime
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -77,7 +141,11 @@ func readiness(pool *pgxpool.Pool) http.HandlerFunc {
 		// Acquire runs the same schema and privilege checks as application traffic.
 		conn, err := pool.Acquire(ctx)
 		if err != nil {
-			edge.Fail(w, http.StatusServiceUnavailable, "unavailable")
+			outcome := "database_unavailable"
+			if errors.Is(err, errIncompatible) {
+				outcome = "schema_incompatible"
+			}
+			edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", outcome)
 			return
 		}
 		conn.Release()
