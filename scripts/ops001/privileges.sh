@@ -21,6 +21,7 @@ same "journal update reaches the ledger" 1 "$(sql "BEGIN; GRANT UPDATE ON app.jo
 extra "journal view update" "GRANT UPDATE ON app.journal TO wallet_app" "REVOKE UPDATE ON app.journal FROM wallet_app"
 extra "decision column update" "GRANT UPDATE (amount) ON app.decisions TO wallet_app" "REVOKE UPDATE (amount) ON app.decisions FROM wallet_app"
 extra "receipt view delete through PUBLIC" "GRANT DELETE ON app.receipts TO PUBLIC" "REVOKE DELETE ON app.receipts FROM PUBLIC"
+extra "balance update" "GRANT UPDATE (balance) ON app.wallets TO wallet_app" "REVOKE UPDATE (balance) ON app.wallets FROM wallet_app"
 extra "user update" "GRANT UPDATE (handle) ON app.users TO wallet_app" "REVOKE UPDATE (handle) ON app.users FROM wallet_app"
 extra "version update" "GRANT UPDATE ON migration.goose_db_version TO wallet_app" "REVOKE UPDATE ON migration.goose_db_version FROM wallet_app"
 extra "create in public" "GRANT CREATE ON SCHEMA public TO wallet_app" "REVOKE CREATE ON SCHEMA public FROM wallet_app"

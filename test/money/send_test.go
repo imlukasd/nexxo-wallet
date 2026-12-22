@@ -97,6 +97,7 @@ func observe(t *testing.T, f fixture, want []expectedSend, a, b, c int64) {
             COALESCE(sum(amount) FILTER (WHERE side='credit'),0)
             - COALESCE(sum(amount) FILTER (WHERE side='debit'),0)=$2::bigint
             FROM app.postings WHERE account_id=$1`, id, []int64{a, b, c}[i])
+		check(t, f.app, "stored balance for "+id, `SELECT balance=$2::bigint FROM app.wallets WHERE id=$1`, id, []int64{a, b, c}[i])
 	}
 }
 

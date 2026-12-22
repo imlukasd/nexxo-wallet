@@ -32,7 +32,7 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
    AND NOT EXISTS (
        -- Views count: an updatable view writes to the ledger behind it.
        SELECT FROM unnest(ARRAY['app.decisions', 'app.accounts', 'app.journal',
-           'app.postings', 'app.receipts', 'migration.goose_db_version']) AS t(name)
+           'app.postings', 'app.receipts', 'app.wallets', 'migration.goose_db_version']) AS t(name)
        WHERE has_any_column_privilege(name, 'INSERT,UPDATE') OR has_table_privilege(name, 'DELETE,TRUNCATE,TRIGGER')
    )
    AND NOT has_any_column_privilege('app.users', 'UPDATE')
@@ -48,13 +48,20 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
    AND has_table_privilege('app.journal', 'SELECT')
    AND has_table_privilege('app.postings', 'SELECT')
    AND has_table_privilege('app.receipts', 'SELECT')
+   AND has_table_privilege('app.wallets', 'SELECT')
    AND has_function_privilege('app.send(uuid,uuid,text,bigint)', 'EXECUTE')
    AND EXISTS (
        SELECT FROM pg_catalog.pg_trigger
        WHERE tgrelid = 'app.users'::regclass AND tgname = 'provision_wallet'
          AND tgfoid = 'app.provision_wallet()'::regprocedure AND tgenabled IN ('O','A')
    )
-   AND (SELECT max(version_id) >= 3 FROM migration.goose_db_version WHERE is_applied)`
+   -- Without it, transfers post while balances stand still.
+   AND EXISTS (
+       SELECT FROM pg_catalog.pg_trigger
+       WHERE tgrelid = 'app.decisions'::regclass AND tgname = 'apply_posting'
+         AND tgfoid = 'app.apply_posting()'::regprocedure AND tgenabled IN ('O','A')
+   )
+   AND (SELECT max(version_id) >= 4 FROM migration.goose_db_version WHERE is_applied)`
 
 // errIncompatible means the database answered but its schema, version or
 // privileges are unsafe. Any other failure means it could not be asked.
