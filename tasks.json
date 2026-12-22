@@ -334,7 +334,7 @@
       "phase": 5,
       "title": "Verify the integrated candidate and prepare the walkthrough",
       "owner": "integrator",
-      "status": "in_review",
+      "status": "done",
       "dependsOn": ["MONEY-004", "MONEY-005", "EVAL-002", "EVAL-003", "EVAL-004", "AUTH-003", "EVAL-005", "WEB-002", "OPS-001"],
       "scope": ["README.md", "LICENSE.md", "scripts/"],
       "acceptanceTests": [],
@@ -342,7 +342,7 @@
       "learningDepth": "working",
       "learningObjectives": ["Defend one design trade-off with a reproducible counterexample."],
       "humanReview": "not_required",
-      "evidence": []
+      "evidence": [{"revision": "350cec252e322cdd33e973f438eccb4c4ff24959", "ref": "agent-log/20261222-133839-release-001.md", "passed": []}]
     },
     {
       "id": "RELEASE-002",

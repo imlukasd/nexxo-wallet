@@ -89,8 +89,10 @@ Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evalu
 
 ### Where I stepped in
 
+- **The history query was correct but slow.** The agent's first version of `readWallet` found a wallet's entries with `debit = me OR credit = me`. I asked for measurements before changing it: with a million entries, the first page took up to 730 ms. I looked for a better approach and chose `UNION ALL`, so each side reads its own index and stops after one page. The first page now takes 0.4 to 3.4 ms. A plain `UNION ALL` still read too much for idle wallets. A test that counts rows caught that, and the query was corrected. [Log](agent-log/20261222-125205-stored-balance-history-reads.md)
 - **All tests were green, but the change was wrong.** Balances had been stored to make long histories fast, and every suite passed. I had an independent agent review it. It found that refused transfers, which anyone can address to you, still slowed your history down. A wallet with one entry read at least 6,004 rows after 6,000 refusals. After the fix it reads 2. The test had only ever inserted successful transfers, so it now includes refused ones. [Log](agent-log/20261222-132821-posted-history-indexes.md)
-- **Green on my machine, broken elsewhere.** I ran CI on GitHub and it failed at once: the registry no longer served the pinned PostgreSQL image, while my machine still had a copy. The image was replaced and the suites were rerun. [Log](agent-log/20261222-100927-ops-001-postgres-pin.md)
+- **I asked for evidence before approving the tests.** For CI and restore, I asked the agent to back four behaviours with documentation. Two changed. CI no longer cancels runs on main, so no commit there goes unchecked. A restored wallet now starts with writes stopped, so the ledger can be compared first. [Log](agent-log/20261222-094127-ops-001-wave-c.md)
+- **Failures left no trace.** An isolation check showed that three causes of a 403 looked the same and logged nothing. I asked for that fix, then extended it to the silent 429, 500 and 503 errors and asked for JSON logs. Each now records its cause and a request ID, never the raw error text. [Log](agent-log/20261222-043958-rejection-logs.md)
 
 ## Limits and next steps
 
