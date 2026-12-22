@@ -91,3 +91,29 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: web
       - run: sh scripts/check.sh browser
+
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # The lock holds wheels for the runner's own Python 3.12.
+      - name: Install the locked OpenAPI validator
+        run: |
+          python3 -m venv "$RUNNER_TEMP/api"
+          "$RUNNER_TEMP/api/bin/pip" install --require-hashes --only-binary=:all: -r scripts/api/requirements.txt
+          echo "$RUNNER_TEMP/api/bin" >>"$GITHUB_PATH"
+      - run: sh scripts/check.sh api
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: sh scripts/check.sh secrets

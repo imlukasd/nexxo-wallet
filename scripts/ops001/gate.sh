@@ -21,6 +21,7 @@ test) cat "$GO_OUTPUT" ;;
 esac
 GO
 chmod +x "$tmp/bin/"*
+real=$PATH
 PATH=$tmp/bin:$PATH
 export PATH
 good='echo "--- PASS: TestStandIn (0.00s)"; echo "PASS stand-in"'
@@ -91,9 +92,43 @@ done
 if edges ""; then fail "an empty import graph is green"; fi
 pass "unexpected Go skips and forbidden imports are red"
 
+# A validator that accepts everything, rejects everything or crashes proves nothing.
+python() { printf '#!/bin/sh\n%s\n' "$1" >"$tmp/bin/python3"; chmod +x "$tmp/bin/python3"; }
+python 'for file; do :; done; if grep -n "#/components/missing-" "$file"; then exit 1; fi'
+check api || { cat "$tmp/out" >&2; fail "a valid contract is red"; }
+for verdict in 'exit 0' 'echo missing-; exit 1' 'for file; do :; done; ! grep -q "#/components/missing-" "$file"'; do
+    python "$verdict"
+    if check api; then fail "a useless contract validator is green: $verdict"; fi
+done
+rm "$tmp/bin/python3"
+pass "the contract check notices a validator that proves nothing"
+
+# The real scanner, on a repository whose secret was deleted in a later commit.
+mkdir -p "$tmp/leak/scripts"
+cp scripts/check.sh "$tmp/leak/scripts/"
+history() { git -C "$tmp/leak" -c user.name=test -c user.email=test@example.invalid "$@"; }
+scan() { (cd "$1" && PATH=$real sh scripts/check.sh secrets) >"$tmp/out" 2>&1; }
+history init -q
+history add .
+history commit -qm clean
+scan "$tmp/leak" || { cat "$tmp/out" >&2; fail "a clean history is red"; }
+# Built at run time, so this file holds nothing that looks like a secret.
+secret=ghp_$(head -c 400 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-36)
+echo "token = $secret" >"$tmp/leak/config"
+history add .
+history commit -qm add
+history rm -q config
+history commit -qm remove
+if scan "$tmp/leak"; then fail "a secret in the history is green"; fi
+grep -q 'leaks found' "$tmp/out" || fail "the scan failed for another reason"
+if grep -q "$secret" "$tmp/out"; then fail "the scan printed the secret"; fi
+git clone -q --depth 1 "file://$tmp/leak" "$tmp/shallow"
+if scan "$tmp/shallow"; then fail "a shallow clone hides the history and is green"; fi
+pass "a deleted secret is found and never printed"
+
 ci=.github/workflows/ci.yml
 [ -f "$ci" ] || fail "missing $ci"
-for group in go db ops web browser; do
+for group in go db ops web browser api secrets; do
     grep -Eq "run: sh scripts/check.sh $group\$" "$ci" || fail "CI does not run $group"
 done
 if grep -E '^ *-? *uses:' "$ci" | grep -Evq 'uses: actions/[a-z-]+@[0-9a-f]{40} # v[0-9.]+$'; then fail "an action is not pinned to a commit"; fi

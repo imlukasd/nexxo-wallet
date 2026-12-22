@@ -62,9 +62,9 @@ This is a rehearsal tool, not a production backup plan. Before a live release ch
 
 ## Checks
 
-`sh scripts/check.sh go|db|ops|web|browser` runs one group on Linux or WSL. `db` and `browser` need static Goose on PATH, `web` and `browser` need the locked web dependencies and a browser. A database, container or browser suite fails if it reports no pass or any skip. `go` also checks the module boundaries. `go` alone proves nothing about the database, because its database tests skip. CHECK_JOBS sets how many suites run at once, 3 by default.
+`sh scripts/check.sh go|db|ops|web|browser|api|secrets` runs one group on Linux or WSL. `db` and `browser` need static Goose on PATH, `web` and `browser` need the locked web dependencies and a browser. A database, container or browser suite fails if it reports no pass or any skip. `go` also checks the module boundaries. `api` validates the OpenAPI contract and needs the packages in [requirements.txt](../scripts/api/requirements.txt), locked for Python 3.12 on Linux x64. `secrets` scans every commit with a pinned Gitleaks image and refuses a shallow clone. `go` alone proves nothing about the database, because its database tests skip. CHECK_JOBS sets how many suites run at once, 3 by default.
 
-[CI](../.github/workflows/ci.yml) runs the same five groups for pull requests and for pushes to main, without secrets or deployment.
+[CI](../.github/workflows/ci.yml) runs the same seven groups for pull requests and for pushes to main, without secrets or deployment.
 
 ## Worktrees
 
