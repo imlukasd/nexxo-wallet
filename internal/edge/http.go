@@ -139,7 +139,7 @@ func Fail(w http.ResponseWriter, status int, code string) {
 func Reject(w http.ResponseWriter, r *http.Request, status int, code, outcome string) {
 	route := "other"
 	switch r.URL.Path {
-	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/me", "/v1/wallet", "/v1/transfers", "/v1/receipt":
+	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/me", "/v1/wallet", "/v1/transfers", "/v1/receipt", "/readyz":
 		route = r.URL.Path
 	}
 	slog.Warn("edge",

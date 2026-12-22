@@ -6,16 +6,19 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"nexxo.local/wallet/internal/edge"
 )
 
 // Check the effective login and required objects without reading user data.
-// The runtime role deliberately cannot read the migration owner's tables.
+// The runtime role may only read the migration version. A newer version is
+// accepted so the previous image can run after a compatible migration.
 const runtimeSQL = `
 SELECT current_user = 'wallet_app' AND session_user = current_user
    AND NOT pg_has_role(current_user, 'wallet_owner', 'MEMBER')
@@ -36,14 +39,26 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
        SELECT FROM pg_catalog.pg_trigger
        WHERE tgrelid = 'app.users'::regclass AND tgname = 'provision_wallet'
          AND tgfoid = 'app.provision_wallet()'::regprocedure AND tgenabled IN ('O','A')
-   )`
+   )
+   AND (SELECT max(version_id) >= 3 FROM migration.goose_db_version WHERE is_applied)`
+
+// errIncompatible means the database answered but its schema, version or
+// privileges are unsafe. Any other failure means it could not be asked.
+var errIncompatible = errors.New("wallet database is incompatible")
 
 // Validate each checkout, including idle connections opened before a trigger
 // or grant changed. A failing readiness probe alone cannot stop direct writes.
 func checkRuntime(ctx context.Context, conn *pgx.Conn) (bool, error) {
 	var ok bool
-	if err := conn.QueryRow(ctx, runtimeSQL).Scan(&ok); err != nil || !ok {
-		return false, errors.New("wallet database is unavailable or incompatible")
+	err := conn.QueryRow(ctx, runtimeSQL).Scan(&ok)
+	var rejected *pgconn.PgError
+	// Class 42 covers missing objects and privileges, 3F a missing schema. A
+	// server that is stopping or full also answers with an error code.
+	if errors.As(err, &rejected) && (strings.HasPrefix(rejected.Code, "42") || strings.HasPrefix(rejected.Code, "3F")) || err == nil && !ok {
+		return false, errIncompatible
+	}
+	if err != nil {
+		return false, errors.New("wallet database is unavailable")
 	}
 	return true, nil
 }
@@ -53,8 +68,9 @@ func localPool(ctx context.Context) (*pgxpool.Pool, error) {
 	if err != nil || os.Getenv("PGDATABASE") == "" || cfg.ConnConfig.User != "wallet_app" {
 		return nil, errors.New("expected a local database and wallet_app login")
 	}
-	if cfg.ConnConfig.Host != "127.0.0.1" && cfg.ConnConfig.Host != "localhost" {
-		return nil, errors.New("expected a loopback PostgreSQL host")
+	// "db" is the Compose service on a private network.
+	if cfg.ConnConfig.Host != "127.0.0.1" && cfg.ConnConfig.Host != "localhost" && cfg.ConnConfig.Host != "db" {
+		return nil, errors.New("expected a local PostgreSQL host")
 	}
 	for _, fallback := range cfg.ConnConfig.Fallbacks {
 		if fallback.Host != cfg.ConnConfig.Host {
@@ -77,7 +93,11 @@ func readiness(pool *pgxpool.Pool) http.HandlerFunc {
 		// Acquire runs the same schema and privilege checks as application traffic.
 		conn, err := pool.Acquire(ctx)
 		if err != nil {
-			edge.Fail(w, http.StatusServiceUnavailable, "unavailable")
+			outcome := "database_unavailable"
+			if errors.Is(err, errIncompatible) {
+				outcome = "schema_incompatible"
+			}
+			edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", outcome)
 			return
 		}
 		conn.Release()

@@ -1,5 +1,19 @@
 <!-- nexxo-fp: da531ae6 -->
-# Local worktrees
+# Local development
+
+## Run the whole wallet
+
+With Docker Compose and a free port 8080, run `docker compose up --build` and open `http://localhost:8080`. [compose.yaml](../compose.yaml) starts PostgreSQL, creates the roles, applies the migrations once and only then starts the app. If a migration fails, the command fails and the app does not start.
+
+- The passwords in that file are public demo values. The database publishes no port and the app listens only on this computer. Never reuse the file for a deployment.
+- `docker compose down` keeps the ledger in the `pgdata` volume. Adding `-v` deletes it permanently.
+- Set `WALLET_HTTP_PORT` to use another port. The browser origin follows it.
+- `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, provisioning trigger and migration version 3 or later. A failure is logged as `database_unavailable` or `schema_incompatible`.
+- Roll back by starting the previous image. It accepts a newer migration version, so every migration must stay compatible with the previous image. Never use `goose down` on a database with data: 002 down deletes the ledger.
+
+`scripts/ops001/start.sh`, `migrate.sh`, `ready.sh` and `stop.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
+
+## Worktrees
 
 Start each lane from the reviewed foundation commit recorded in the SETUP-003 verification log. Check `git status --short --branch` and `git rev-parse HEAD` in each worktree before starting. A worktree isolates checked-out files and the staging area. Git refs, the Docker daemon, host ports and browser cookie scope are still shared.
 
@@ -11,7 +25,7 @@ Start each lane from the reviewed foundation commit recorded in the SETUP-003 ve
 
 ## Disposable PostgreSQL
 
-Use the row for your current worktree. Set `WALLET_DB_PASSWORD` in the process environment to a fresh random value per lane. Keep it outside Git and logs. Reuse that value for the lifetime of its volume. The Compose secret supplies the initialization password to PostgreSQL. The initialization account is for database setup only. Phase 1 creates the restricted application roles.
+Use the row for your current worktree. Set `WALLET_DB_PASSWORD` in the process environment to a fresh random value per lane. Keep it outside Git and logs. Reuse that value for the lifetime of its volume. The Compose secret supplies the initialization password to PostgreSQL. The initialization account is for database setup only. [bootstrap.sh](../scripts/release/bootstrap.sh) creates the restricted application roles.
 
 For example, from the backend worktree in PowerShell with the secret already set, run
 

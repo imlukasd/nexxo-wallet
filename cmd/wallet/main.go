@@ -78,6 +78,16 @@ func run(ctx context.Context) error {
 	if err != nil || n == 0 || strconv.FormatUint(n, 10) != port {
 		return errors.New("invalid WALLET_HTTP_PORT")
 	}
+	// Loopback by default. A container needs 0.0.0.0, and its published port
+	// decides who can reach it.
+	host := os.Getenv("WALLET_HTTP_HOST")
+	switch host {
+	case "":
+		host = "127.0.0.1"
+	case "127.0.0.1", "0.0.0.0":
+	default:
+		return errors.New("invalid WALLET_HTTP_HOST")
+	}
 	origin := "http://localhost:" + port
 	var handler http.Handler
 	if os.Getenv("PGUSER") == "" && os.Getenv("PGDATABASE") == "" {
@@ -99,7 +109,7 @@ func run(ctx context.Context) error {
 		handler = walletRoutes(origin, pool, dist.FS())
 	}
 	server := http.Server{
-		Addr:              "127.0.0.1:" + port,
+		Addr:              host + ":" + port,
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
