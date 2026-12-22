@@ -1,0 +1,5 @@
+# nexxo-fp: 1de7cf21
+# Linux containers run these files. CRLF from a Windows clone breaks sh, and
+# would store carriage returns inside the database functions.
+*.sh text eol=lf
+*.sql text eol=lf

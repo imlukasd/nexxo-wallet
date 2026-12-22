@@ -46,10 +46,14 @@ func readKey(w http.ResponseWriter, r *http.Request) (string, bool) {
 // fail logs the cause of a storage failure. An uncertain commit wins over every
 // other cause: it is the only 503 after which the money may have moved.
 func fail(w http.ResponseWriter, r *http.Request, err error) {
+	integrity := errors.Is(err, errIntegrity) || sqlState(err) == "XX001"
 	switch {
 	case errors.Is(err, errUncertain):
+		if integrity {
+			edge.Alarm(w, r)
+		}
 		edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", "commit_uncertain")
-	case errors.Is(err, errIntegrity) || sqlState(err) == "XX001":
+	case integrity:
 		edge.Reject(w, r, http.StatusInternalServerError, "internal", "integrity_error")
 	case errors.Is(err, context.Canceled):
 		edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", "canceled")

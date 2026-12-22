@@ -31,6 +31,9 @@ func Middleware(origin string, next http.Handler) http.Handler {
 		h.Set("Cache-Control", "no-store")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		if strings.HasPrefix(origin, "https://") {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		if !admitBody(w, r) {
 			return
 		}
@@ -137,15 +140,21 @@ func Fail(w http.ResponseWriter, status int, code string) {
 // be a constant, never error text. The mux may not have matched yet, so the
 // path is caller-controlled: log known routes only.
 func Reject(w http.ResponseWriter, r *http.Request, status int, code, outcome string) {
-	route := "other"
-	switch r.URL.Path {
-	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/me", "/v1/wallet", "/v1/transfers", "/v1/receipt", "/readyz":
-		route = r.URL.Path
-	}
 	slog.Warn("edge",
 		"request_id", w.Header().Get("X-Request-ID"),
-		"route", route,
+		"route", knownRoute(r),
 		"outcome", outcome,
 		"status", status)
+	if outcome == "integrity_error" {
+		Alarm(w, r)
+	}
 	Fail(w, status, code)
+}
+
+func knownRoute(r *http.Request) string {
+	switch r.URL.Path {
+	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/me", "/v1/wallet", "/v1/transfers", "/v1/receipt", "/readyz":
+		return r.URL.Path
+	}
+	return "other"
 }

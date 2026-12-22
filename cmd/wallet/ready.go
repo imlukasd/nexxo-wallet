@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net/http"
 	"os"
@@ -21,10 +22,23 @@ import (
 // accepted so the previous image can run after a compatible migration.
 const runtimeSQL = `
 SELECT current_user = 'wallet_app' AND session_user = current_user
-   AND NOT pg_has_role(current_user, 'wallet_owner', 'MEMBER')
+   AND NOT (SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = current_user)
+   -- Any membership could hide rights behind SET ROLE.
+   AND NOT EXISTS (SELECT FROM pg_catalog.pg_auth_members WHERE member = current_user::regrole)
+   AND NOT has_database_privilege(current_database(), 'CREATE')
    AND NOT has_schema_privilege('app', 'CREATE')
-   AND NOT has_table_privilege('app.decisions', 'INSERT,UPDATE,DELETE,TRUNCATE')
-   AND NOT has_table_privilege('app.accounts', 'INSERT,UPDATE,DELETE,TRUNCATE')
+   AND NOT has_schema_privilege('public', 'CREATE')
+   AND NOT has_schema_privilege('migration', 'CREATE')
+   AND NOT EXISTS (
+       -- Views count: an updatable view writes to the ledger behind it.
+       SELECT FROM unnest(ARRAY['app.decisions', 'app.accounts', 'app.journal',
+           'app.postings', 'app.receipts', 'migration.goose_db_version']) AS t(name)
+       WHERE has_any_column_privilege(name, 'INSERT,UPDATE') OR has_table_privilege(name, 'DELETE,TRUNCATE,TRIGGER')
+   )
+   AND NOT has_any_column_privilege('app.users', 'UPDATE')
+   AND NOT has_table_privilege('app.users', 'DELETE,TRUNCATE,TRIGGER')
+   AND NOT has_any_column_privilege('app.sessions', 'UPDATE')
+   AND NOT has_table_privilege('app.sessions', 'TRUNCATE,TRIGGER')
    AND has_table_privilege('app.users', 'SELECT')
    AND has_table_privilege('app.users', 'INSERT')
    AND has_table_privilege('app.sessions', 'SELECT')
@@ -63,6 +77,9 @@ func checkRuntime(ctx context.Context, conn *pgx.Conn) (bool, error) {
 	return true, nil
 }
 
+// demoPasswords starts every password published in compose.yaml.
+const demoPasswords = "local-demo-"
+
 func localPool(ctx context.Context) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig("")
 	if err != nil || os.Getenv("PGDATABASE") == "" || cfg.ConnConfig.User != "wallet_app" {
@@ -77,6 +94,37 @@ func localPool(ctx context.Context) (*pgxpool.Pool, error) {
 			return nil, errors.New("unexpected PostgreSQL fallback host")
 		}
 	}
+	return openPool(ctx, cfg)
+}
+
+// livePool accepts only a verified server: the certificate must chain to a
+// trusted authority and name the configured host, on every fallback too.
+func livePool(ctx context.Context) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig("")
+	if err != nil {
+		return nil, errors.New("invalid wallet database configuration")
+	}
+	if os.Getenv("PGHOST") == "" || os.Getenv("PGDATABASE") == "" || cfg.ConnConfig.User != "wallet_app" {
+		return nil, errors.New("live mode needs a database host, name and wallet_app login")
+	}
+	if cfg.ConnConfig.Password == "" || strings.HasPrefix(cfg.ConnConfig.Password, demoPasswords) {
+		return nil, errors.New("live mode needs its own database password")
+	}
+	verified := verifies(cfg.ConnConfig.TLSConfig, cfg.ConnConfig.Host)
+	for _, fallback := range cfg.ConnConfig.Fallbacks {
+		verified = verified && verifies(fallback.TLSConfig, fallback.Host)
+	}
+	if !verified {
+		return nil, errors.New("live mode needs PGSSLMODE=verify-full")
+	}
+	return openPool(ctx, cfg)
+}
+
+func verifies(c *tls.Config, host string) bool {
+	return c != nil && !c.InsecureSkipVerify && c.ServerName == host
+}
+
+func openPool(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
 	cfg.ConnConfig.ConnectTimeout = 3 * time.Second
 	cfg.PrepareConn = checkRuntime
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)

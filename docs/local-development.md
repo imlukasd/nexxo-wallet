@@ -11,7 +11,31 @@ With Docker Compose and a free port 8080, run `docker compose up --build` and op
 - `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, provisioning trigger and migration version 3 or later. A failure is logged as `database_unavailable` or `schema_incompatible`.
 - Roll back by starting the previous image. It accepts a newer migration version, so every migration must stay compatible with the previous image. Never use `goose down` on a database with data: 002 down deletes the ledger.
 
-`scripts/ops001/start.sh`, `migrate.sh`, `ready.sh` and `stop.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
+`scripts/ops001/start.sh`, `migrate.sh`, `ready.sh`, `stop.sh`, `tls.sh`, `breaker.sh`, `hold.sh` and `privileges.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
+
+## Live settings
+
+`WALLET_MODE=live` refuses to start unless every setting below is safe. The log names the setting at fault, never its value.
+
+| Setting | Requirement |
+|---|---|
+| WALLET_ORIGIN | Exact browser origin, for example `https://wallet.example.com`: HTTPS, lower case, no path and no `:443` |
+| PGHOST, PGDATABASE, PGUSER | Set explicitly, with the `wallet_app` login |
+| PGPASSWORD | Its own secret. The published demo password is refused |
+| PGSSLMODE | `verify-full`. Point PGSSLROOTCERT at the provider's authority if it is not publicly trusted |
+| WALLET_HTTP_HOST | `0.0.0.0` in a container, behind an ingress that ends HTTPS |
+
+`scripts/release/bootstrap.sh` and `migrate.sh` read the same PG variables. Set PGSSLMODE=verify-full for them as well: neither script enforces it, and their logins are more powerful than the app's. Bootstrap needs a superuser.
+
+Readiness proves the login, privileges, version, trigger binding and function signatures. It does not compare function bodies, trigger timing or trigger conditions, which only the owner can change.
+
+Run one instance: request limits live in memory. Client addresses behind an ingress are not resolved yet, so all visitors would share one signup and sign-in budget. Settle that for the chosen host before deploying.
+
+## When writes stop
+
+If a wallet read or transfer finds a missing opening entry or a negative balance, the process logs `writes stopped` once, answers 503 to every signup and transfer and fails readiness. Reads, receipts, login and logout keep working inside the app. Only faults that a request touches are found.
+
+A restart alone forgets the stop until the damaged wallet is used again. Restart with `WALLET_WRITES=stopped` instead: signup and transfers stay off across restarts, reads continue and readiness stays green. A green readiness check therefore does not prove that writes are on: confirm a release with a real signup and transfer. The alarm is logged once per process, so during a hold also watch for `integrity_error`. Use the same setting when a fault is found outside the app. Take a snapshot, reconcile it offline and correct the cause, then remove the setting. Never edit balances directly.
 
 ## Worktrees
 

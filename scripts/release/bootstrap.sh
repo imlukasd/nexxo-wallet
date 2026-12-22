@@ -5,6 +5,10 @@
 set -eu
 : "${WALLET_APP_PASSWORD:?}" "${WALLET_MIGRATOR_PASSWORD:?}"
 psql -Xq -v ON_ERROR_STOP=1 <<'SQL'
+-- ALTER ROLE carries a password in its text. Keep it out of the server log.
+SET log_statement = 'none';
+SET log_min_duration_statement = -1;
+SET log_min_error_statement = 'panic';
 \getenv app_password WALLET_APP_PASSWORD
 \getenv migrator_password WALLET_MIGRATOR_PASSWORD
 SELECT 'CREATE ROLE wallet_owner NOLOGIN'
