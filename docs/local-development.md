@@ -8,7 +8,7 @@ With Docker Compose and a free port 8080, run `docker compose up --build` and op
 - The passwords in that file are public demo values. The database publishes no port and the app listens only on this computer. Never reuse the file for a deployment.
 - `docker compose down` keeps the ledger in the `pgdata` volume. Adding `-v` deletes it permanently.
 - Set `WALLET_HTTP_PORT` to use another port. The browser origin follows it.
-- `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, provisioning trigger and migration version 3 or later. A failure is logged as `database_unavailable` or `schema_incompatible`.
+- `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, the provisioning and balance triggers and migration version 4 or later. A failure is logged as `database_unavailable` or `schema_incompatible`.
 - Roll back by starting the previous image. It accepts a newer migration version, so every migration must stay compatible with the previous image. Never use `goose down` on a database with data: 002 down deletes the ledger.
 
 `scripts/ops001/start.sh`, `migrate.sh`, `ready.sh`, `stop.sh`, `tls.sh`, `breaker.sh`, `hold.sh`, `privileges.sh` and `restore.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
@@ -50,7 +50,7 @@ Restore only files you trust: a dump runs as the superuser. The rename keeps the
 
 Use a shell that passes bytes unchanged, such as sh or bash. PowerShell redirection can corrupt the file. The restore needs an empty database after `bootstrap.sh` and before `migrate.sh`. It refuses a database that already holds a wallet, and applies the whole ledger or nothing. To rehearse without touching your wallet, use another project: take the backup as above, then run `docker compose -p wallet-rehearsal` with `up -d --wait db`, `run --rm bootstrap` and the restore. Set `WALLET_HTTP_PORT` to a free port before starting that app.
 
-It also refuses a damaged ledger, such as one with a missing opening entry. To investigate one, load the file with `pg_restore` into an isolated database that no app uses.
+It also refuses a damaged ledger, such as one with a missing opening entry or a stored balance that differs from its entries. To investigate one, load the file with `pg_restore` into an isolated database that no app uses.
 
 1. Restore, then start with `WALLET_WRITES=stopped`.
 2. Compare the ledger with what users and receipts report. Transfers made after the backup are missing.

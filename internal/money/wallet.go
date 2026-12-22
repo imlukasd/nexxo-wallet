@@ -4,9 +4,9 @@ package money
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -59,7 +59,9 @@ func (s service) readWallet(ctx context.Context, actor, before string) (page wal
 		return walletPage{}, err
 	}
 	defer rollback(tx, &err)
-	var limit *int64
+	// The first page starts above every entry. A separate "no cursor" condition
+	// would stop PostgreSQL from seeking to the cursor in a shared plan.
+	limit := int64(math.MaxInt64)
 	if before != "" {
 		err = tx.QueryRow(ctx, `SELECT seq FROM app.journal
             WHERE id=$1 AND (debit=$2 OR credit=$2)`, before, actor).Scan(&limit)
@@ -74,27 +76,36 @@ func (s service) readWallet(ctx context.Context, actor, before string) (page wal
 	// A valid seed references an existing account whose non-cash ID is
 	// constrained to equal its owner. The runtime cannot read app.accounts.
 	var opened bool
+	var balance *string
 	err = tx.QueryRow(ctx, `
         SELECT (SELECT count(*)=1 AND bool_and(amount=1000000 AND debit='00000000-0000-0000-0000-000000000000')
                 FROM app.journal WHERE kind='seed' AND credit=$1),
-               (COALESCE(sum(amount) FILTER (WHERE side='credit'),0)
-              - COALESCE(sum(amount) FILTER (WHERE side='debit'),0))::text
-        FROM app.postings WHERE account_id=$1`, actor).Scan(&opened, &page.Balance)
+               (SELECT balance::text FROM app.wallets WHERE id=$1)`, actor).Scan(&opened, &balance)
 	if err != nil {
 		return walletPage{}, err
 	}
-	if !opened || strings.HasPrefix(page.Balance, "-") {
+	if !opened || balance == nil {
 		return walletPage{}, errIntegrity
 	}
 
-	page.Currency = "VND"
+	page.Balance, page.Currency = *balance, "VND"
+	// Each branch walks its own (wallet, seq DESC) index and stops after one
+	// page. A single OR condition reads the wallet's or the table's history
+	// instead. An entry never has the same wallet on both sides, so no row repeats.
+	// Keep "= ANY" and the wallet in ORDER BY. With "=" PostgreSQL may walk the
+	// index on seq alone, through everybody's entries, to reach an idle wallet.
 	rows, err := tx.Query(ctx, `
         SELECT j.id::text,
                CASE WHEN j.kind='seed' THEN 'seed' WHEN j.debit=$1 THEN 'out' ELSE 'in' END,
                u.handle,j.amount::text,j.recorded_at
-        FROM app.journal AS j
+        FROM (
+            (SELECT id,seq,kind,debit,credit,amount,recorded_at FROM app.journal
+             WHERE debit=ANY(ARRAY[$1::uuid]) AND seq<$2 ORDER BY debit,seq DESC LIMIT $3)
+            UNION ALL
+            (SELECT id,seq,kind,debit,credit,amount,recorded_at FROM app.journal
+             WHERE credit=ANY(ARRAY[$1::uuid]) AND seq<$2 ORDER BY credit,seq DESC LIMIT $3)
+        ) AS j
         LEFT JOIN app.users AS u ON u.id=CASE WHEN j.debit=$1 THEN j.credit ELSE j.debit END
-        WHERE (j.debit=$1 OR j.credit=$1) AND ($2::bigint IS NULL OR j.seq<$2)
         ORDER BY j.seq DESC LIMIT $3`, actor, limit, pageSize+1)
 	if err != nil {
 		return walletPage{}, err

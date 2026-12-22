@@ -43,6 +43,11 @@ pass "restore refuses a database that already holds a wallet"
 # A complete archive of a damaged ledger, for the refusal below.
 sql "DELETE FROM app.decisions WHERE kind = 'seed' AND credit = '$(cat "$tmp/binh.id")'" >/dev/null
 job backup.sh >"$tmp/damaged.dump" 2>/dev/null || fail "damaged backup"
+# The ledger is whole here and only a stored balance is wrong.
+sql "INSERT INTO app.decisions (kind, debit, credit, amount, outcome)
+    SELECT 'seed', '00000000-0000-0000-0000-000000000000', id, 1000000, 'posted' FROM app.users WHERE handle = 'binh';
+    UPDATE app.accounts SET balance = balance - 999999 WHERE id = '$(cat "$tmp/binh.id")'" >/dev/null
+job backup.sh >"$tmp/drifted.dump" 2>/dev/null || fail "drifted backup"
 
 # The volume belongs to this random test project.
 empty() {
@@ -62,6 +67,8 @@ for keep in $((size * 2 / 3)) $((size - 100)); do
         "$(sql "SELECT count(*) FROM pg_class WHERE relnamespace = to_regnamespace('app')")"
 done
 if job restore.sh <"$tmp/damaged.dump" >/dev/null 2>&1; then fail "a ledger without a seed was accepted"; fi
+if job restore.sh <"$tmp/drifted.dump" >"$tmp/job.log" 2>&1; then fail "a balance that differs from the ledger was accepted"; fi
+grep -q 'restored balances differ from the ledger' "$tmp/job.log" || fail "drift was refused for another reason"
 same "objects after a damaged ledger" 0 "$(sql "SELECT count(*) FROM pg_class WHERE relnamespace = to_regnamespace('app')")"
 
 # The database can gain a wallet between the first check and the last statement.
@@ -116,3 +123,17 @@ join chi
 same "ledger in use" "3|3" "$(ledger)"
 same "new balance" 900000 "$(balance alice)"
 pass "the restored wallet serves, replays and accepts new transfers"
+
+# A backup taken before stored balances existed restores first and migrates after.
+empty
+dc run --rm -T --entrypoint sh migrate -c 'GOOSE_DRIVER=postgres GOOSE_DBSTRING=role=wallet_owner \
+    goose -dir db -table migration.goose_db_version up-to 3' >/dev/null 2>&1 || fail "old schema"
+sql "INSERT INTO app.users (handle, password_phc) VALUES ('minh', 'synthetic'), ('lan', 'synthetic')" >/dev/null
+sql "SELECT app.send(id, gen_random_uuid(), 'lan', 250000) FROM app.users WHERE handle = 'minh'" >/dev/null
+job backup.sh >"$tmp/old.dump" 2>/dev/null || fail "old backup"
+empty
+job restore.sh <"$tmp/old.dump" >"$tmp/job.log" 2>&1 || { tail -20 "$tmp/job.log" >&2; fail "restore of an old backup"; }
+dc run --rm -T migrate >/dev/null 2>&1 || fail "migration after an old backup"
+same "balances after an old backup" "lan 1250000,minh 750000" \
+    "$(sql "SELECT string_agg(handle || ' ' || balance, ',' ORDER BY handle) FROM app.wallets JOIN app.users USING (id)")"
+pass "a backup from before stored balances restores and migrates"

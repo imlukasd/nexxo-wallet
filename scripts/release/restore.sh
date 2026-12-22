@@ -31,6 +31,20 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'restored ledger is inconsistent';
     END IF;
+    -- A backup from before migration 004 has no stored balances yet. Keep the
+    -- IFs nested: one condition would fail on the missing view.
+    IF to_regclass('app.wallets') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT FROM app.wallets AS w
+            LEFT JOIN (
+                SELECT account_id, sum(CASE side WHEN 'credit' THEN amount ELSE -amount END) AS total
+                FROM app.postings GROUP BY account_id
+            ) AS p ON p.account_id = w.id
+            WHERE w.balance IS DISTINCT FROM p.total
+        ) THEN
+            RAISE EXCEPTION 'restored balances differ from the ledger';
+        END IF;
+    END IF;
 END $$;
 SQL
 psql -Xq -v ON_ERROR_STOP=1 --single-transaction -f "$tmp/restore.sql" >/dev/null

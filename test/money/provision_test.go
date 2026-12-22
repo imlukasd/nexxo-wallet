@@ -60,12 +60,16 @@ func state(t *testing.T, err error, code string) *pgconn.PgError {
 
 func migrate(t *testing.T, args ...string) {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "./goose", append([]string{"-dir", "db", "-table", "migration.goose_db_version"}, args...)...)
-	cmd.Env = append(os.Environ(), "GOOSE_DRIVER=postgres",
-		"GOOSE_DBSTRING=host=/tmp sslmode=disable dbname=wallet user=wallet_migrator role=wallet_owner")
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := goose(t, "wallet", args...).CombinedOutput(); err != nil {
 		t.Fatalf("goose %v: %v: %s", args, err, out)
 	}
+}
+
+func goose(t *testing.T, db string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(t.Context(), "./goose", append([]string{"-dir", "db", "-table", "migration.goose_db_version"}, args...)...)
+	cmd.Env = append(os.Environ(), "GOOSE_DRIVER=postgres",
+		"GOOSE_DBSTRING=host=/tmp sslmode=disable dbname="+db+" user=wallet_migrator role=wallet_owner")
+	return cmd
 }
 
 func TestProvision(t *testing.T) {
@@ -148,6 +152,10 @@ func TestProvision(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	t.Run("BAL_upgrade", func(t *testing.T) { testUpgrade(t, admin) })
+	// The writer cases below run on the current schema.
+	migrate(t, "up")
+	t.Run("BAL_projection", func(t *testing.T) { testProjection(t, admin) })
 	t.Run("DB01_send", func(t *testing.T) { testWriter(t, admin) })
 }
 
