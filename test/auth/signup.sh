@@ -35,7 +35,7 @@ CREATE SCHEMA migration AUTHORIZATION wallet_owner;
 SQL
     export GOOSE_DRIVER=postgres
     export GOOSE_DBSTRING="host=/tmp sslmode=disable dbname=signup_base user=wallet_migrator role=wallet_owner"
-    ./goose -dir db -table migration.goose_db_version up-to 4
+    ./goose -dir db -table migration.goose_db_version up-to 5
     SIGNUP_ISOLATED_PG=1 ./signup.test -test.v -test.timeout=60s -test.run="$1" >results 2>&1 || {
         cat results
         exit 1

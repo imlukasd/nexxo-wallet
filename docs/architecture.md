@@ -56,9 +56,10 @@ Integrator creates schema `app` and 001. Use a separate owner for migrations. Ru
 
 - **001 · integrator** — `app.users(id uuid primary key, handle text unique not null, password_phc text not null)`. ID cannot equal zero UUID. Enforce the Handle pattern from the [OpenAPI contract](../api/openapi.yaml). No rename or deletion. Runtime SELECT and INSERT only. Client never receives password_phc.
 - **002 · money** — `app.accounts(id uuid primary key, owner_id uuid unique references app.users)`. CHECK exactly one of (id is all-zero UUID and owner_id IS NULL) or (id is nonzero, owner_id IS NOT NULL and id = owner_id). Insert the single demo cash row in migration. Wallet ID equals user ID.
-- **002 · money** — `app.decisions(id uuid primary key, seq bigint generated always as identity (CACHE 1) unique, kind text, debit uuid, credit uuid, amount bigint, k uuid, target text, outcome text, recorded_at timestamptz)`. Both account IDs reference accounts. All columns NOT NULL except credit, k and target. Generate id in DB, use clock_timestamp() for display. No sequence number exposed as a global transaction count. Index (debit,seq DESC) and (credit,seq DESC). Use a fixed VND unit throughout.
+- **002 · money** — `app.decisions(id uuid primary key, seq bigint generated always as identity (CACHE 1) unique, kind text, debit uuid, credit uuid, amount bigint, k uuid, target text, outcome text, recorded_at timestamptz)`. Both account IDs reference accounts. All columns NOT NULL except credit, k and target. Generate id in DB, use clock_timestamp() for display. No sequence number exposed as a global transaction count. Index (debit,seq DESC) and (credit,seq DESC), narrowed to posted rows by 005. Use a fixed VND unit throughout.
 - **003 · auth** — sessions keyed by token digest, with user FK and absolute expiry. Only the auth module uses session access. No session privileges required for money functions.
 - **004 · money** — `app.accounts.balance bigint`, never negative for a wallet and NULL for demo cash. Every signup debits cash, so one stored cash balance would make all signups wait for each other. Forward only: the previous image runs on this schema unchanged.
+- **005 · money** — Both history indexes hold posted rows only. Building them blocks transfers and signups until 005 commits.
 
 | Decision shape | debit | credit | k / target | outcome | amount |
 |---|---|---|---|---|---|
@@ -83,7 +84,7 @@ The opening credit has no debit. Default each aggregate separately. Cash uses th
 
 **Balances** — The trigger `app.apply_posting` runs after each posted insert, in the same transaction, and requires every wallet of the entry to exist. app.send already holds both wallet locks, so it adds no lock and no new order. It does not follow an UPDATE or DELETE of a decision, which only the owner can do and nothing in the application does. Requests do not compare balance and journal, so drift is found only by reconciliation.
 
-**History reads** — One branch per side, each on its own (wallet, seq DESC) index and limited to one page, merged with UNION ALL. The number of ledger rows read does not grow with history. TestHistoryIndependentCost counts them.
+**History reads** — One branch per side, each on its own (wallet, seq DESC) index of posted rows and limited to one page, merged with UNION ALL. The number of ledger rows read does not grow with history or with denied transfers, which anyone can address to a wallet. TestHistoryIndependentCost counts them.
 
 Read balance and first page in a single SQL statement or a short read-only repeatable-read transaction. A single requested page is consistent. Separate requests can see newer activity.
 

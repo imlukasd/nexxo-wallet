@@ -33,9 +33,18 @@ Run one instance: request limits live in memory. Client addresses behind an ingr
 
 ## When writes stop
 
-If a wallet read or transfer finds a missing opening entry or a negative balance, the process logs `writes stopped` once, answers 503 to every signup and transfer and fails readiness. Reads, receipts, login and logout keep working inside the app. Only faults that a request touches are found.
+If a wallet read or transfer finds a missing wallet or opening entry, the process logs `writes stopped` once, answers 503 to every signup and transfer and fails readiness. Reads, receipts, login and logout keep working inside the app. Only faults that a request touches are found, and no request compares a stored balance with the ledger.
 
-A restart alone forgets the stop until the damaged wallet is used again. Restart with `WALLET_WRITES=stopped` instead: signup and transfers stay off across restarts, reads continue and readiness stays green. A green readiness check therefore does not prove that writes are on: confirm a release with a real signup and transfer. The alarm is logged once per process, so during a hold also watch for `integrity_error`. Use the same setting when a fault is found outside the app. Take a snapshot, reconcile it offline and correct the cause, then remove the setting. Never edit balances directly.
+A restart alone forgets the stop until the damaged wallet is used again. Restart with `WALLET_WRITES=stopped` instead: signup and transfers stay off across restarts, reads continue and readiness stays green. A green readiness check therefore does not prove that writes are on: confirm a release with a real signup and transfer. The alarm is logged once per process, so during a hold also watch for `integrity_error`. Use the same setting when a fault is found outside the app. Take a snapshot, reconcile it offline and correct the cause, then remove the setting. Never invent a balance: recompute it from the ledger.
+
+Inserting a posted entry also moves the stored balance, but deleting one does not. Putting back a lost opening entry therefore credits the wallet twice. After any repair of `app.decisions`, run this as the owner in the same transaction, with writes stopped:
+
+```sql
+UPDATE app.accounts AS a SET balance = (
+    SELECT sum(CASE side WHEN 'credit' THEN amount ELSE -amount END)
+    FROM app.postings WHERE account_id = a.id
+) WHERE a.owner_id IS NOT NULL;
+```
 
 ## Back up and restore
 
