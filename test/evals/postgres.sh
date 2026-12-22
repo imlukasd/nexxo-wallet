@@ -38,7 +38,7 @@ SQL
     EVAL_DISPOSABLE_PG=1 ./eval.test -test.v -test.timeout=120s >results 2>&1 || result=$?
     cat results
     if grep -q -- "--- SKIP:" results; then exit 1; fi
-    for name in TestIndependentIntent TestCommitRecovery TestBlockedCancellation TestAdmission TestByteLimits TestCompleteHistory; do
+    for name in TestIndependentIntent TestCommitRecovery TestBlockedCancellation TestAdmission TestByteLimits TestCompleteHistory TestIdentityIsolation; do
         grep -q "^--- PASS: $name " results || exit 1
     done
     exit "$result"
