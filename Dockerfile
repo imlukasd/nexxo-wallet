@@ -20,7 +20,7 @@ COPY internal ./internal
 RUN go build -mod=readonly -trimpath -o /out/wallet ./cmd/wallet
 
 # One-shot database jobs. Never deployed as the serving image.
-FROM postgres:18.6-alpine3.24@sha256:cc826de7a446b6585bd70af231450808a2e24edd9c5ba55d46ac0f5269e643cc AS migrate
+FROM postgres:18.6-alpine3.24@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b AS migrate
 WORKDIR /migrate
 COPY --from=build /out/goose /usr/local/bin/goose
 COPY db ./db
