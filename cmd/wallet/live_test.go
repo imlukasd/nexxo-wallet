@@ -38,6 +38,7 @@ func startLive(t *testing.T, changes map[string]string) (*exec.Cmd, *strings.Bui
 		"WALLET_MODE": "live", "WALLET_ORIGIN": "https://wallet.example.com",
 		"PGHOST": "db.example.com", "PGDATABASE": "wallet", "PGUSER": "wallet_app",
 		"PGPASSWORD": livePassword, "PGSSLMODE": "verify-full",
+		"WALLET_TRUSTED_PROXIES": "10.20.0.0/16,2001:db8:ffff::/48",
 	}
 	maps.Copy(env, changes)
 	cmd := command(t, port)
@@ -64,13 +65,14 @@ func TestLiveConfigurationRejected(t *testing.T) {
 		database = "live mode needs a database host, name and wallet_app login"
 		password = "live mode needs its own database password"
 		tls      = "live mode needs PGSSLMODE=verify-full"
+		proxies  = "invalid WALLET_TRUSTED_PROXIES"
 	)
 	for name, c := range map[string]struct {
 		changes map[string]string
 		reason  string
 	}{
 		"unknown mode":          {map[string]string{"WALLET_MODE": "production"}, mode},
-		"origin without mode":   {map[string]string{"WALLET_MODE": "", "PGHOST": "127.0.0.1", "PGSSLMODE": "disable"}, origin},
+		"origin without mode":   {map[string]string{"WALLET_MODE": "", "PGHOST": "127.0.0.1", "PGSSLMODE": "disable", "WALLET_TRUSTED_PROXIES": ""}, origin},
 		"missing origin":        {map[string]string{"WALLET_ORIGIN": ""}, origin},
 		"plain HTTP origin":     {map[string]string{"WALLET_ORIGIN": "http://wallet.example.com"}, origin},
 		"origin with path":      {map[string]string{"WALLET_ORIGIN": "https://wallet.example.com/"}, origin},
@@ -87,6 +89,15 @@ func TestLiveConfigurationRejected(t *testing.T) {
 		"TLS preferred":         {map[string]string{"PGSSLMODE": "prefer"}, tls},
 		"TLS required only":     {map[string]string{"PGSSLMODE": "require"}, tls},
 		"TLS authority only":    {map[string]string{"PGSSLMODE": "verify-ca"}, tls},
+		// PROXY-04
+		"no trusted proxy":    {map[string]string{"WALLET_TRUSTED_PROXIES": ""}, proxies},
+		"proxy without range": {map[string]string{"WALLET_TRUSTED_PROXIES": "10.20.0.5"}, proxies},
+		"malformed proxy":     {map[string]string{"WALLET_TRUSTED_PROXIES": "10.20.0.0/16,ingress"}, proxies},
+		"trailing comma":      {map[string]string{"WALLET_TRUSTED_PROXIES": "10.20.0.0/16,"}, proxies},
+		"every IPv4 address":  {map[string]string{"WALLET_TRUSTED_PROXIES": "10.20.0.0/16,0.0.0.0/0"}, proxies},
+		"every IPv6 address":  {map[string]string{"WALLET_TRUSTED_PROXIES": "::/0"}, proxies},
+		"proxies without mode": {map[string]string{"WALLET_MODE": "", "WALLET_ORIGIN": "", "PGHOST": "127.0.0.1",
+			"PGSSLMODE": "disable"}, proxies},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -99,6 +110,9 @@ func TestLiveConfigurationRejected(t *testing.T) {
 			}
 			if strings.Contains(stderr.String(), livePassword) {
 				t.Fatal("password in the log")
+			}
+			if value := c.changes["WALLET_TRUSTED_PROXIES"]; value != "" && strings.Contains(stderr.String(), value) {
+				t.Fatal("proxy range in the log")
 			}
 			if !strings.Contains(stderr.String(), `"error":"`+c.reason+`"`) {
 				t.Fatalf("expected the reason %q", c.reason)
@@ -133,7 +147,7 @@ func TestLiveConfigurationAccepted(t *testing.T) {
 // HSTS on localhost would break every other local HTTP project.
 func TestLocalHasNoHSTS(t *testing.T) {
 	cmd, _, base := startLive(t, map[string]string{"WALLET_MODE": "", "WALLET_ORIGIN": "",
-		"PGHOST": "127.0.0.1", "PGSSLMODE": "disable"})
+		"PGHOST": "127.0.0.1", "PGSSLMODE": "disable", "WALLET_TRUSTED_PROXIES": ""})
 	defer func() { cmd.Process.Kill(); cmd.Wait() }()
 	client := &http.Client{Timeout: 2 * time.Second}
 	for range 60 {

@@ -2,10 +2,17 @@
 // Package auth verifies credentials and resolves opaque wallet sessions.
 package auth
 
-import "github.com/jackc/pgx/v5/pgxpool"
+import (
+	"net/netip"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
 
 // Service owns the per-instance limits. Share one instance across all auth routes.
 type Service struct {
+	// TrustedProxies is set once before serving. Red checkpoint: not used yet.
+	TrustedProxies []netip.Prefix
+
 	pool            *pgxpool.Pool
 	live            bool
 	slots           chan struct{}

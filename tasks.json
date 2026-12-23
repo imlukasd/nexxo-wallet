@@ -345,12 +345,27 @@
       "evidence": [{"revision": "350cec252e322cdd33e973f438eccb4c4ff24959", "ref": "agent-log/20261222-133839-release-001.md", "passed": []}]
     },
     {
+      "id": "OPS-002",
+      "phase": 5,
+      "title": "Resolve client addresses behind a trusted proxy",
+      "owner": "integrator",
+      "status": "in_progress",
+      "dependsOn": ["OPS-001", "AUTH-003"],
+      "scope": ["internal/edge/", "internal/auth/", "cmd/wallet/", "scripts/ops001/tls.sh", "README.md", "docs/security.md", "docs/local-development.md"],
+      "acceptanceTests": [],
+      "acceptance": "Behind a configured proxy, signup and login limits follow the real client network, forged addresses do not help, and unsafe or missing proxy settings fail visibly.",
+      "learningDepth": "deep",
+      "learningObjectives": ["Explain which part of X-Forwarded-For is evidence and which part is the client's claim."],
+      "humanReview": "pending",
+      "evidence": []
+    },
+    {
       "id": "RELEASE-002",
       "phase": 5,
       "title": "Verify the authorized live release and public source",
       "owner": "integrator",
       "status": "pending",
-      "dependsOn": ["RELEASE-001"],
+      "dependsOn": ["RELEASE-001", "OPS-002"],
       "scope": ["README.md"],
       "acceptanceTests": ["SHIP-01"],
       "acceptance": "Only after separate publication and deployment approval, verify the released revision, signed-out links, license, HTTPS signup, send, refresh and sign-in.",

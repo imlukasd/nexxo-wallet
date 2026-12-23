@@ -1,6 +1,7 @@
 #!/bin/sh
 # nexxo-fp: df565848
 # OPS-B1: the release image in live mode trusts only the right certificate and host name.
+# PROXY-06: it limits the client the ingress saw, not the ingress.
 . scripts/ops001/lib.sh
 mkdir "$tmp/pki"
 (
@@ -37,6 +38,7 @@ services:
     environment:
       WALLET_MODE: live
       WALLET_ORIGIN: https://wallet.test
+      WALLET_TRUSTED_PROXIES: ${LIVE_PROXIES}
       PGHOST: ${LIVE_DB}
       PGPASSWORD: ${LIVE_PASSWORD}
       PGSSLMODE: verify-full
@@ -44,6 +46,8 @@ services:
     volumes: ["${PKI}/${LIVE_CA}.crt:/ca.crt:ro"]
 YAML
 export PKI="$tmp/pki" DB_SSL=on LIVE_CA=good LIVE_DB=db.wallet.test
+# This script plays the ingress. Docker forwards it from a private gateway address.
+export LIVE_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 LIVE_PASSWORD=$(openssl rand -hex 24)
 export LIVE_PASSWORD
 dc() { docker compose -p "$project" -f "$tmp/src/compose.yaml" -f "$tmp/live.yaml" "$@"; }
@@ -58,7 +62,7 @@ pass "verified TLS connection"
 live() {
     curl --noproxy '*' -s --max-time 10 -D "$tmp/headers" -o "$tmp/body" -w '%{http_code}' \
         -H "Origin: $1" -H 'X-Wallet-Request: 1' -H 'Content-Type: application/json' \
-        -d '{"handle":"alice","password":"synthetic demo passphrase"}' "$origin/v1/signup"
+        -H 'X-Forwarded-For: 203.0.113.1' -d '{"handle":"alice","password":"synthetic demo passphrase"}' "$origin/v1/signup"
 }
 same "HTTP origin" 403 "$(live http://wallet.test)"
 same "local origin" 403 "$(live "$origin")"
@@ -72,6 +76,28 @@ if printf '%s' "$cookie" | grep -iq domain; then fail "live cookie has a domain"
 me=$(curl --noproxy '*' -s --max-time 5 -o /dev/null -w '%{http_code}' -H "Cookie: ${cookie%%;*}" "$origin/v1/me")
 same "live session" 200 "$me"
 pass "HTTPS origin and __Host- cookie"
+
+# knock [X-Forwarded-For] sends an empty object: 400 means the limit admitted it.
+knock() {
+    curl --noproxy '*' -s --max-time 10 -o /dev/null -w '%{http_code}' \
+        -H 'Origin: https://wallet.test' -H 'X-Wallet-Request: 1' -H 'Content-Type: application/json' \
+        ${1:+-H "X-Forwarded-For: $1"} -d '{}' "$origin/v1/signup"
+}
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    same "client A, attempt $i" 400 "$(knock "198.51.100.$i, 203.0.113.9")"
+done
+same "client A, attempt 11 with a new forged address" 429 "$(knock '198.51.100.99, 203.0.113.9')"
+same "client B" 400 "$(knock 203.0.113.10)"
+same "no forwarded address" 503 "$(knock)"
+pass "limits per forwarded client"
+
+LIVE_PROXIES=192.0.2.0/24
+dc up -d --no-deps app >/dev/null 2>&1 || fail "app start with another proxy range"
+await /readyz 200
+same "peer outside the proxy range" 503 "$(knock 203.0.113.11)"
+dc logs --no-color --no-log-prefix app | grep -q '"outcome":"untrusted_peer"' || fail "no untrusted peer log"
+LIVE_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+pass "untrusted peer refused"
 
 # refused <name>: the process lives, serves nothing and logs why.
 refused() {
