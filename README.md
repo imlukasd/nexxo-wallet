@@ -65,7 +65,7 @@ Trade-offs: there is no password reset or second factor. Signup and transfers re
 
 ## Evidence
 
-Tested on `350cec2`. Only documents changed after it. The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result.
+The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The web page, file caching and client addresses changed after it. The [latest log](agent-log/20261223-102926-ops-002-green.md) repeats every group except the API contract check on the current code.
 
 | Question | Test | Observed | Limitation |
 |---|---|---|---|
@@ -82,7 +82,7 @@ Run them with `sh scripts/check.sh go|db|ops|web|browser|api|secrets` on Linux o
 
 Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evaluations. Claude Code with Claude Opus 5.5 and 5.6 did the abuse limits, isolation checks, containers, CI, stored balances and this release. Every task has a log in [agent-log](agent-log/), and [tasks.json](tasks.json) tracks the plan.
 
-- **Preparation:** the design documents and API contract were written with AI help before the first commit. The Git history covers 16 to 22 December 2026.
+- **Preparation:** the design documents and API contract were written with AI help before the first commit. The Git history covers 16 to 23 December 2026.
 - **Parallel work:** sign-in and the page were built at the same time on 16 December, in separate worktrees from one base commit, then merged through pull requests. The money tasks ran one after another, because they share a schema.
 - **Tests first:** for most features the failing tests were committed before the code. Commits marked "Lock" or "Red" show this.
 - **Independent checks:** the evaluations derive their expectations from the specification and keep their own record of what should happen. Reviewers wrote down expectations before they saw the code.
@@ -97,7 +97,7 @@ Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evalu
 ## Limits and next steps
 
 - **Reconciliation.** Requests do not compare stored balances with the ledger. Tests and the restore check do. A scheduled comparison comes first.
-- **One instance.** Request limits live in memory, and all visitors behind a proxy would share one limit. This must be settled before deployment.
+- **One instance.** Request limits live in memory, so a restart clears them and a second instance would double them. Behind a proxy they follow the client address the proxy reports. That still has to be measured on the chosen host.
 - **Refused transfers are stored.** They no longer slow reads but use space, up to 20 a minute per user.
 - **Busy recipients.** Everyone who pays the same wallet waits for its lock. A large product would post incoming credits separately.
 - **Migrations 004 and 005 block transfers while they run.** That took 0.8 s and 2.9 s on about 2 million entries. A live system would need an online migration.

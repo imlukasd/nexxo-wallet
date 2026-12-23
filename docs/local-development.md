@@ -23,13 +23,18 @@ With Docker Compose and a free port 8080, run `docker compose up --build` and op
 | PGHOST, PGDATABASE, PGUSER | Set explicitly, with the `wallet_app` login |
 | PGPASSWORD | Its own secret. The published demo password is refused |
 | PGSSLMODE | `verify-full`. Point PGSSLROOTCERT at the provider's authority if it is not publicly trusted |
+| WALLET_TRUSTED_PROXIES | Comma-separated address ranges of every proxy between the browser and the app, for example `10.20.0.0/16`. Only a literal `/0` is refused, so list the narrowest ranges that contain your proxies and no clients |
 | WALLET_HTTP_HOST | `0.0.0.0` in a container, behind an ingress that ends HTTPS |
 
 `scripts/release/bootstrap.sh` and `migrate.sh` read the same PG variables. Set PGSSLMODE=verify-full for them as well: neither script enforces it, and their logins are more powerful than the app's. Bootstrap needs a superuser.
 
 Readiness proves the login, privileges, version, trigger binding and function signatures. It does not compare function bodies, trigger timing or trigger conditions, which only the owner can change.
 
-Run one instance: request limits live in memory. Client addresses behind an ingress are not resolved yet, so all visitors would share one signup and sign-in budget. Settle that for the chosen host before deploying.
+Run one instance: request limits live in memory.
+
+The ingress must append the address it saw to `X-Forwarded-For`. The app reads that header from the right and stops at the first address outside `WALLET_TRUSTED_PROXIES`. Signup and login answer 503 and log `untrusted_peer` when the connection comes from elsewhere, or `client_address_unknown` when the header gives no usable address. Readiness does not check this, so confirm a release with a real signup.
+
+Two mistakes stay silent. Anyone inside a listed range can claim any address. A proxy that is not listed, such as a CDN in front of the ingress, counts as one client, and all its visitors share one limit. Before release, measure the headers of the chosen host, including a request that sends its own `X-Forwarded-For` lines, and confirm that two different networks get separate limits.
 
 ## When writes stop
 

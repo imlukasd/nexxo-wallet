@@ -14,8 +14,7 @@ import (
 // login or signup limiter with empty requests and lock out every network not
 // already tracked; about 3,334 /64s can fill the handle limiters the same way.
 // While the attacker keeps refreshing keys, Retry-After points at a sweep
-// that frees nothing. Client network aggregation is revisited with trusted
-// ingress (OPS-001).
+// that frees nothing.
 const limiterCapacity = 100000
 
 type attemptWindow struct {

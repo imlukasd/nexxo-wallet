@@ -349,7 +349,7 @@
       "phase": 5,
       "title": "Resolve client addresses behind a trusted proxy",
       "owner": "integrator",
-      "status": "in_progress",
+      "status": "in_review",
       "dependsOn": ["OPS-001", "AUTH-003"],
       "scope": ["internal/edge/", "internal/auth/", "cmd/wallet/", "scripts/ops001/tls.sh", "README.md", "docs/security.md", "docs/local-development.md"],
       "acceptanceTests": [],

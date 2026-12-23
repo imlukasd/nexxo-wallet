@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -52,11 +53,12 @@ func routes(origin string) http.Handler {
 // Files copied from web/public keep a fixed name and must not match.
 var hashedAsset = regexp.MustCompile(`^.+-[A-Za-z0-9_-]{8}\.[a-z0-9]+$`)
 
-func walletRoutes(origin string, live, hold bool, pool *pgxpool.Pool, dist fs.FS) http.Handler {
+func walletRoutes(origin string, live, hold bool, pool *pgxpool.Pool, dist fs.FS, proxies ...netip.Prefix) http.Handler {
 	mux := baseMux()
 	breaker := &edge.Breaker{Hold: hold}
 	mux.HandleFunc("GET /readyz", readiness(pool))
 	identity := auth.New(pool, live)
+	identity.TrustedProxies = proxies
 	identity.Register(mux)
 	money.Register(mux, pool, edge.NewGuard(identity.Resolve))
 
@@ -96,6 +98,28 @@ func publicOrigin(live bool, port string) (string, error) {
 		return "", errors.New("invalid WALLET_ORIGIN")
 	}
 	return value, nil
+}
+
+// trustedProxies reads the ingress ranges. Live mode always sits behind an
+// ingress, so a missing list would put every visitor under one shared limit.
+func trustedProxies(live bool) ([]netip.Prefix, error) {
+	invalid := errors.New("invalid WALLET_TRUSTED_PROXIES")
+	value := os.Getenv("WALLET_TRUSTED_PROXIES")
+	if !live {
+		if value != "" {
+			return nil, invalid
+		}
+		return nil, nil
+	}
+	var ranges []netip.Prefix
+	for item := range strings.SplitSeq(value, ",") {
+		prefix, err := netip.ParsePrefix(item)
+		if err != nil || prefix.Bits() == 0 {
+			return nil, invalid
+		}
+		ranges = append(ranges, prefix)
+	}
+	return ranges, nil
 }
 
 func run(ctx context.Context) error {
@@ -138,6 +162,10 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	proxies, err := trustedProxies(live)
+	if err != nil {
+		return err
+	}
 	var handler http.Handler
 	if !live && os.Getenv("PGUSER") == "" && os.Getenv("PGDATABASE") == "" {
 		handler = routes(origin)
@@ -159,7 +187,7 @@ func run(ctx context.Context) error {
 		if info, err := dist.Stat("index.html"); err != nil || !info.Mode().IsRegular() {
 			return errors.New("missing web/dist/index.html")
 		}
-		handler = walletRoutes(origin, live, hold, pool, dist.FS())
+		handler = walletRoutes(origin, live, hold, pool, dist.FS(), proxies...)
 	}
 	server := http.Server{
 		Addr:              host + ":" + port,

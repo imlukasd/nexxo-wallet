@@ -10,7 +10,8 @@ import (
 
 // Service owns the per-instance limits. Share one instance across all auth routes.
 type Service struct {
-	// TrustedProxies is set once before serving. Red checkpoint: not used yet.
+	// TrustedProxies are the ingress ranges whose X-Forwarded-For is believed.
+	// Set it before serving. Empty means clients connect directly.
 	TrustedProxies []netip.Prefix
 
 	pool            *pgxpool.Pool

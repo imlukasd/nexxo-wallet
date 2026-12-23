@@ -15,7 +15,7 @@ import (
 var errHandleTaken = errors.New("handle already in use")
 
 func (s *Service) signup(w http.ResponseWriter, r *http.Request) {
-	body, _, ok := readCredentials(w, r, &s.signupAddresses, 10)
+	body, _, ok := s.readCredentials(w, r, &s.signupAddresses, 10)
 	if !ok {
 		return
 	}

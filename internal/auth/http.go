@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/netip"
 	"regexp"
 	"strconv"
 	"time"
@@ -75,14 +74,20 @@ type credentials struct {
 
 // readCredentials applies the per-network limit, then validates the body.
 // It returns the client network key used for login pair limits.
-func readCredentials(w http.ResponseWriter, r *http.Request, addresses *attemptLimiter, limit int) (credentials, string, bool) {
-	// Only the immediate peer is trusted. A proxy needs explicit ingress configuration.
-	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+func (s *Service) readCredentials(w http.ResponseWriter, r *http.Request, addresses *attemptLimiter, limit int) (credentials, string, bool) {
+	addr, err := edge.ClientAddr(r, s.TrustedProxies)
 	if err != nil {
-		edge.Fail(w, 400, "invalid_request")
+		// A deployment fault, not a client error. Counting it under the proxy
+		// would silently put every client back under one limit.
+		outcome := "client_address_unknown"
+		if errors.Is(err, edge.ErrUntrustedPeer) {
+			outcome = "untrusted_peer"
+		}
+		event(w, r, outcome, http.StatusServiceUnavailable)
+		edge.Fail(w, http.StatusServiceUnavailable, "unavailable")
 		return credentials{}, "", false
 	}
-	network := clientNetwork(peer.Addr())
+	network := clientNetwork(addr)
 	if delay := addresses.retryAfter(network, limit, time.Now()); delay > 0 {
 		rateLimited(w, r, "rate_limited", delay)
 		return credentials{}, "", false
@@ -99,10 +104,8 @@ func readCredentials(w http.ResponseWriter, r *http.Request, addresses *attemptL
 }
 
 const (
-	// Attempts per handle from one client network. With direct client
-	// connections, fewer than about 10 other networks cannot exhaust the
-	// window of the network the owner signs in from. Behind a proxy every
-	// client shares one RemoteAddr until trusted ingress exists (OPS-001).
+	// Attempts per handle from one client network. Fewer than about 10 other
+	// networks cannot exhaust the window of the network the owner signs in from.
 	pairLimit = 10
 	// Attempts per handle across all networks per one-minute fixed window:
 	// up to 200 across a window boundary and about 144,000 a day. This is a
@@ -111,7 +114,7 @@ const (
 )
 
 func (s *Service) login(w http.ResponseWriter, r *http.Request) {
-	body, network, ok := readCredentials(w, r, &s.loginAddresses, 30)
+	body, network, ok := s.readCredentials(w, r, &s.loginAddresses, 30)
 	if !ok {
 		return
 	}
