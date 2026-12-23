@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"nexxo.local/wallet/internal/edge"
 )
 
@@ -35,7 +36,10 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		rateLimited(w, r, "busy", 1)
 	default:
 		outcome := "store_error"
-		if errors.Is(err, context.Canceled) {
+		var dbErr *pgconn.PgError
+		if errors.As(err, &dbErr) && dbErr.Code == edge.WritesStopped {
+			outcome = "writes_stopped"
+		} else if errors.Is(err, context.Canceled) {
 			outcome = "canceled"
 		}
 		event(w, r, outcome, http.StatusServiceUnavailable)

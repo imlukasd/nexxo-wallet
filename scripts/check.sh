@@ -71,7 +71,7 @@ db)
 ops)
     # Listed by name, so a deleted suite fails. A new one must be added here.
     set --
-    for name in breaker gate hold migrate privileges ready reconcile restore start stop tls; do
+    for name in breaker gate hold migrate privileges ready reconcile restore resume start stop tls; do
         set -- "$@" "scripts/ops001/$name.sh"
     done
     for file in scripts/ops001/*.sh; do

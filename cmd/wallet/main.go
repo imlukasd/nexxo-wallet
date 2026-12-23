@@ -55,7 +55,17 @@ var hashedAsset = regexp.MustCompile(`^.+-[A-Za-z0-9_-]{8}\.[a-z0-9]+$`)
 
 func walletRoutes(origin string, live, hold bool, pool *pgxpool.Pool, dist fs.FS, proxies ...netip.Prefix) http.Handler {
 	mux := baseMux()
-	breaker := &edge.Breaker{Hold: hold}
+	breaker := &edge.Breaker{
+		Hold: hold,
+		Save: func(ctx context.Context) error {
+			_, err := pool.Exec(ctx, "SELECT app.stop_writes('integrity')")
+			return err
+		},
+		Saved: func(ctx context.Context) (stopped bool, err error) {
+			err = pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM app.write_stops WHERE cleared_at IS NULL)").Scan(&stopped)
+			return stopped, err
+		},
+	}
 	mux.HandleFunc("GET /readyz", readiness(pool))
 	identity := auth.New(pool, live)
 	identity.TrustedProxies = proxies

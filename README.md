@@ -96,7 +96,7 @@ Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evalu
 
 ## Limits and next steps
 
-- **Reconciliation.** Requests do not compare stored balances with the ledger. Tests and the restore check do. A scheduled comparison comes first.
+- **Reconciliation runs outside requests.** A [command](docs/local-development.md#when-writes-stop) compares every wallet with the ledger and stops writes on a mismatch. It took about 7 s for 2 million entries. The live host still has to schedule it and send the alert. A payment rewritten consistently in every table needs a record outside this database.
 - **One instance.** Request limits live in memory, so a restart clears them and a second instance would double them. Behind a proxy they follow the client address the proxy reports. That still has to be measured on the chosen host.
 - **Refused transfers are stored.** They no longer slow reads but use space, up to 20 a minute per user.
 - **Busy recipients.** Everyone who pays the same wallet waits for its lock. A large product would post incoming credits separately.

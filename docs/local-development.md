@@ -8,10 +8,10 @@ With Docker Compose and a free port 8080, run `docker compose up --build` and op
 - The passwords in that file are public demo values. The database publishes no port and the app listens only on this computer. Never reuse the file for a deployment.
 - `docker compose down` keeps the ledger in the `pgdata` volume. Adding `-v` deletes it permanently.
 - Set `WALLET_HTTP_PORT` to use another port. The browser origin follows it.
-- `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, the provisioning and balance triggers and migration version 4 or later. A failure is logged as `database_unavailable` or `schema_incompatible`.
+- `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, the provisioning and balance triggers and migration version 6 or later. A failure is logged as `database_unavailable` or `schema_incompatible`. It also answers 503 with `writes_stopped` [while writes are stopped](#when-writes-stop).
 - Roll back by starting the previous image. It accepts a newer migration version, so every migration must stay compatible with the previous image. Never use `goose down` on a database with data: 002 down deletes the ledger.
 
-`scripts/ops001/start.sh`, `migrate.sh`, `ready.sh`, `stop.sh`, `tls.sh`, `breaker.sh`, `hold.sh`, `privileges.sh` and `restore.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
+`scripts/ops001/start.sh`, `migrate.sh`, `ready.sh`, `stop.sh`, `tls.sh`, `breaker.sh`, `hold.sh`, `privileges.sh`, `reconcile.sh`, `restore.sh` and `resume.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
 
 ## Live settings
 
@@ -38,9 +38,35 @@ Two mistakes stay silent. Anyone inside a listed range can claim any address. A 
 
 ## When writes stop
 
-If a wallet read or transfer finds a missing wallet or opening entry, the process logs `writes stopped` once, answers 503 to every signup and transfer and fails readiness. Reads, receipts, login and logout keep working inside the app. Only faults that a request touches are found, and no request compares a stored balance with the ledger.
+If a wallet read or transfer finds a missing wallet or opening entry, the process logs `writes stopped` once, answers 503 to every signup and transfer and fails readiness. Reads, receipts, login and logout keep working inside the app. It also saves the stop in `app.write_stops`, so the database refuses writes from every process and after a restart. If the log says `write stop not saved`, only that process refuses writes for now. It tries again on refused requests, at most every 5 seconds. Until `write stop saved` appears, restart only with `WALLET_WRITES=stopped`.
 
-A restart alone forgets the stop until the damaged wallet is used again. Restart with `WALLET_WRITES=stopped` instead: signup and transfers stay off across restarts, reads continue and readiness stays green. A green readiness check therefore does not prove that writes are on: confirm a release with a real signup and transfer. The alarm is logged once per process, so during a hold also watch for `integrity_error`. Use the same setting when a fault is found outside the app. Take a snapshot, reconcile it offline and correct the cause, then remove the setting. Never invent a balance: recompute it from the ledger.
+A request finds only the faults it touches and never compares a stored balance with the ledger. The ledger check does, for every wallet. Run it before opening writes and then on a schedule, such as hourly:
+
+```sh
+docker compose run --rm -T --no-deps migrate reconcile.sh
+```
+
+| Exit | Meaning | What to do |
+|---|---|---|
+| 0 | Every wallet agrees with its entries | Nothing |
+| 1 | Damage found, writes are stopped | Follow the steps below |
+| 2 | The check could not finish. It proves nothing and stops nothing | Fix the cause and run it again |
+| 3 | Damage found, but the stop could not be saved. Writes may still be on | Restart with `WALLET_WRITES=stopped` at once |
+
+Alert on every exit except 0, and also when no 0 arrived for two hours: a scheduler that died reports nothing. On a local machine 2 million entries took about 7 seconds. The check gives up after 5 seconds of waiting for a lock or 5 minutes in one statement.
+
+The output counts faults and names nobody: `ownership` (user without wallet or the reverse), `opening` (not exactly one valid opening credit), `balance` (stored balance differs from the entries), `recipient` (credited wallet is not the named one) and `overdraft` (a balance below zero at any point). It takes no wallet lock, so transfers continue. It reads the tables, not the views that serve receipts and history, and it cannot see a payment that was rewritten consistently, such as a changed amount with matching balances: that needs a record kept outside this database.
+
+To reopen writes:
+
+1. Restart with `WALLET_WRITES=stopped`. Reads continue and readiness is green again, so users can still see their money. A green readiness check therefore does not prove that writes are on.
+2. Take a backup, find the cause and repair it as the owner. Never invent a balance: recompute it from the ledger.
+3. Run `docker compose run --rm -T --no-deps migrate resume.sh`. It repeats the check and reopens writes only if the ledger is clean. The app login cannot do this.
+4. Restart without the setting, because a process that found the fault also remembers it. Confirm with a real signup and transfer.
+
+The alarm is logged once per process, so during a hold also watch for `integrity_error`.
+
+Put a lost entry back with its original `id`, `seq` and time from a backup, using `OVERRIDING SYSTEM VALUE`. A new `seq` would place it after the payments it funded, and the check would report an overdraft.
 
 Inserting a posted entry also moves the stored balance, but deleting one does not. Putting back a lost opening entry therefore credits the wallet twice. After any repair of `app.decisions`, run this as the owner in the same transaction, with writes stopped:
 
@@ -64,7 +90,7 @@ Restore only files you trust: a dump runs as the superuser. The rename keeps the
 
 Use a shell that passes bytes unchanged, such as sh or bash. PowerShell redirection can corrupt the file. The restore needs an empty database after `bootstrap.sh` and before `migrate.sh`. It refuses a database that already holds a wallet, and applies the whole ledger or nothing. To rehearse without touching your wallet, use another project: take the backup as above, then run `docker compose -p wallet-rehearsal` with `up -d --wait db`, `run --rm bootstrap` and the restore. Set `WALLET_HTTP_PORT` to a free port before starting that app.
 
-It also refuses a damaged ledger, such as one with a missing opening entry or a stored balance that differs from its entries. To investigate one, load the file with `pg_restore` into an isolated database that no app uses.
+It also runs the ledger check and refuses a damaged ledger. A stop that was open during the backup is still open after the restore. To investigate one, load the file with `pg_restore` into an isolated database that no app uses.
 
 1. Restore, then start with `WALLET_WRITES=stopped`.
 2. Compare the ledger with what users and receipts report. Transfers made after the backup are missing.

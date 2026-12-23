@@ -55,6 +55,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", "commit_uncertain")
 	case integrity:
 		edge.Reject(w, r, http.StatusInternalServerError, "internal", "integrity_error")
+	case sqlState(err) == edge.WritesStopped:
+		edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", "writes_stopped")
 	case errors.Is(err, context.Canceled):
 		edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", "canceled")
 	default:
