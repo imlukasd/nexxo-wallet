@@ -39,6 +39,13 @@ export function amount(value: unknown): value is string {
   return typeof value === 'string' && /^([1-9][0-9]{0,5}|1000000)$/.test(value)
 }
 
+// The month the wallet was opened, and whether this user has paid it before.
+export type Recipient = { handle: string; since: string; paidBefore: boolean }
+export function recipient(value: unknown, name: string): value is Recipient {
+  return fields(value, 'handle since paidBefore') && value.handle === name && typeof value.paidBefore === 'boolean' &&
+    typeof value.since === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value.since)
+}
+
 export function identity(value: unknown): Identity {
   if (fields(value, 'user') && fields(value.user, 'id handle') &&
       uuid(value.user.id) && handle(value.user.handle)) {

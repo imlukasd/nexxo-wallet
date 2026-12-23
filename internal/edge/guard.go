@@ -23,10 +23,23 @@ type Guard func(Endpoint) http.HandlerFunc
 var ErrUnauthorized = errors.New("invalid or missing session")
 var actorID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// NewGuard creates a single shared limiter for the protected money routes.
-// The actor header detects stale clients. Only the session supplies authority.
+// NewGuard adds a single limiter for POST, shared by the protected money routes.
 func NewGuard(resolve Resolve) Guard {
-	limits := sendLimits{actors: make(map[string]window)}
+	authorize := Authorize(resolve)
+	limits := actorLimits{perMinute: 20, actors: make(map[string]window)}
+	return func(next Endpoint) http.HandlerFunc {
+		return authorize(func(w http.ResponseWriter, r *http.Request, user User) {
+			if r.Method == http.MethodPost && !limits.admit(w, r, user) {
+				return
+			}
+			next(w, r, user)
+		})
+	}
+}
+
+// Authorize checks the session and the actor header, without any limit.
+// The actor header detects stale clients. Only the session supplies authority.
+func Authorize(resolve Resolve) Guard {
 	return func(next Endpoint) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			user, err := resolve(r)
@@ -51,13 +64,6 @@ func NewGuard(resolve Resolve) Guard {
 				Reject(w, r, 403, "forbidden", "actor_mismatch")
 				return
 			}
-			if r.Method == http.MethodPost {
-				if delay := limits.retryAfter(user.ID); delay > 0 {
-					w.Header().Set("Retry-After", strconv.Itoa(delay))
-					Reject(w, r, 429, "rate_limited", "rate_limited")
-					return
-				}
-			}
 			next(w, r, user)
 		}
 	}
@@ -68,15 +74,36 @@ type window struct {
 	count int
 }
 
-type sendLimits struct {
+// Limit adds a budget of its own to one endpoint. The guard counts only POST.
+func Limit(perMinute int, next Endpoint) Endpoint {
+	limits := actorLimits{perMinute: perMinute, actors: make(map[string]window)}
+	return func(w http.ResponseWriter, r *http.Request, user User) {
+		if limits.admit(w, r, user) {
+			next(w, r, user)
+		}
+	}
+}
+
+type actorLimits struct {
+	perMinute int
+
 	mu     sync.Mutex
 	actors map[string]window
 	sweep  time.Time
 }
 
+func (l *actorLimits) admit(w http.ResponseWriter, r *http.Request, user User) bool {
+	delay := l.retryAfter(user.ID)
+	if delay > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(delay))
+		Reject(w, r, 429, "rate_limited", "rate_limited")
+	}
+	return delay == 0
+}
+
 // Fixed one-minute windows are local to this process. At capacity, refuse
 // new actors briefly instead of evicting an existing actor's active limit.
-func (l *sendLimits) retryAfter(actor string) int {
+func (l *actorLimits) retryAfter(actor string) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
@@ -95,7 +122,7 @@ func (l *sendLimits) retryAfter(actor string) int {
 	if !now.Before(w.until) {
 		w = window{until: now.Add(time.Minute)}
 	}
-	if w.count >= 20 {
+	if w.count >= l.perMinute {
 		return int((w.until.Sub(now) + time.Second - 1) / time.Second)
 	}
 	w.count++

@@ -19,6 +19,10 @@ func (s *Service) signup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if reservedHandle(body.Handle) {
+		edge.Fail(w, http.StatusConflict, "handle_taken")
+		return
+	}
 	// Argon2 shares the login budget and must finish before acquiring a connection.
 	phc, err := s.hashPassword(r.Context(), *body.Password)
 	if errors.Is(err, errInvalidPassword) {
@@ -68,9 +72,10 @@ func (s *Service) createUser(ctx context.Context, handle, phc string, old []byte
 	}
 
 	// The AFTER INSERT trigger provisions the wallet and its single opening credit.
+	var version int
 	err = tx.QueryRow(ctx, `
         INSERT INTO app.users(handle, password_phc) VALUES ($1, $2)
-        RETURNING id::text, handle`, handle, phc).Scan(&user.ID, &user.Handle)
+        RETURNING id::text, handle, auth_version`, handle, phc).Scan(&user.ID, &user.Handle, &version)
 	if err != nil {
 		var dbErr *pgconn.PgError
 		if errors.As(err, &dbErr) && dbErr.Code == "23505" && dbErr.SchemaName == "app" &&
@@ -79,7 +84,7 @@ func (s *Service) createUser(ctx context.Context, handle, phc string, old []byte
 		}
 		return edge.User{}, "", err
 	}
-	token, err = rotate(ctx, tx, old, user.ID)
+	token, err = rotate(ctx, tx, old, user.ID, version)
 	if err != nil {
 		return edge.User{}, "", err
 	}

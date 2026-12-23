@@ -62,7 +62,7 @@ func setup(t *testing.T, name string) fixture {
 	mux := http.NewServeMux()
 	auth.New(pool, false).Register(mux)
 	f := fixture{observer, pool, edge.Middleware(origin, mux)}
-	f.check(t, "ordered migrations", `SELECT array_agg(version_id ORDER BY id)=ARRAY[1,2,3,4,5,6]::bigint[]
+	f.check(t, "ordered migrations", `SELECT array_agg(version_id ORDER BY id)=ARRAY[1,2,3,4,5,6,7,8]::bigint[]
         FROM migration.goose_db_version WHERE version_id>0 AND is_applied`)
 	f.counts(t, 0, 0)
 	return f

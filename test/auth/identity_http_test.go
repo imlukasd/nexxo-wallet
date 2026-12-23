@@ -38,11 +38,7 @@ func TestIdentityHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	_, err = db.Exec(ctx, `CREATE SCHEMA app;
-		CREATE TABLE app.users(id uuid, handle text, password_phc text);
-		CREATE TABLE app.sessions(token_digest bytea, user_id uuid,
-			expires_at timestamptz DEFAULT clock_timestamp() + interval '12 hours')`)
-	if err != nil {
+	if _, err = db.Exec(ctx, standIn+authSchema(t)); err != nil {
 		t.Fatal(err)
 	}
 

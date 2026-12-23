@@ -152,7 +152,9 @@ async function payment(alice) {
   await page.getByLabel('Recipient handle').press('Enter')
   await page.getByLabel('Amount in VND').fill('120000')
   await button(page, 'Review transfer').click()
-  await expect(page.locator('dd')).toHaveText(['alice', 'binh', '880,000 VND'])
+  await expect(page.locator('dd')).toHaveText(['alice', 'binh',
+    new Date().toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }), '880,000 VND'])
+  await expect(page.getByText('This is your first transfer to binh')).toBeVisible()
   await expect(page.locator('.reviewSum > span')).toHaveText('120,000 VND')
   expect(posts).toBe(0)
   const response = await clickFor(page, 'Send 120,000 VND', '/v1/transfers', 201)

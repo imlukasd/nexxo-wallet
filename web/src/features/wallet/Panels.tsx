@@ -1,5 +1,5 @@
 // nexxo-fp: cb8ccf91
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Wallet } from '../../api/contract.ts'
 import { covers, coverKeys, type Appearance } from '../../appearance.ts'
 import { Avatar, Disclosure, IconButton } from '../../components.tsx'
@@ -74,13 +74,56 @@ export function Receive({ handle }: { handle: string }) {
   </>
 }
 
-export function Account({ handle, signOut }: { handle: string; signOut: () => void }) {
+export function Account({ handle, signOut, signOutAll, password }: {
+  handle: string; signOut: () => void; signOutAll: () => void; password: () => void
+}) {
   return <>
     <div className="row"><Avatar handle={handle} /><div>{handle}<small className="block">Demo account</small></div></div>
     <p>Tabs share your sign-in. Signing out affects the current session across tabs.</p>
     <button type="button" className="submit" onClick={signOut}>Sign out</button>
+    <button type="button" className="naked" onClick={password}>Change password</button>
+    <button type="button" className="naked" onClick={signOutAll}>Sign out on all devices</button>
     <Disclosure />
   </>
+}
+
+export function Password({ handle, change }: {
+  handle: string; change: (current: string, password: string) => Promise<string>
+}) {
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState({ text: '', failed: false })
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const form = event.currentTarget
+    const values = new FormData(form)
+    const current = String(values.get('current')).normalize('NFC')
+    const next = String(values.get('next')).normalize('NFC')
+    const size = Array.from(next).length
+    if (!current || size < 15 || size > 128 || next === current) {
+      setStatus({ text: current ? 'Choose a different password with 15–128 characters.' : 'Enter your current password.', failed: true })
+      form.querySelector<HTMLElement>(current ? '[name=next]' : '[name=current]')?.focus()
+      return
+    }
+    setBusy(true)
+    setStatus({ text: '', failed: false })
+    const problem = await change(current, next)
+    setBusy(false)
+    setStatus({ text: problem || 'Password changed. Other devices are signed out.', failed: problem !== '' })
+    if (!problem) form.reset()
+  }
+  return <form className="secret" onSubmit={event => void submit(event)} noValidate>
+    <input hidden readOnly name="username" autoComplete="username" value={handle} />
+    <label htmlFor="current">Current password</label>
+    <div className="field"><Icon name="key" />
+      <input id="current" name="current" type="password" autoComplete="current-password" required /></div>
+    <label htmlFor="next">New password</label>
+    <div className="field"><Icon name="key" />
+      <input id="next" name="next" type="password" autoComplete="new-password" required aria-describedby="next-help" /></div>
+    <p id="next-help" className="hint">15–128 characters. This signs out every other device.</p>
+    <p role={status.failed ? 'alert' : 'status'} className={status.failed ? 'hint error' : 'hint'}>{status.text}</p>
+    <button className="submit" aria-disabled={busy}>{busy ? 'Please wait…' : 'Change password'}</button>
+  </form>
 }
 
 export function Covers({ look, done }: { look: Appearance; done: () => void }) {

@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { amount, handle, identity, vnd, wallet } from '../src/api/contract.ts'
+import { amount, handle, identity, recipient, vnd, wallet } from '../src/api/contract.ts'
+import { sessionSeconds } from '../src/api/http.ts'
 
 test('only canonical integer strings in the transfer range are admitted', () => {
   for (const invalid of ['0', '01', ' 1', '1 ', '1\n', '-1', '1.0', '1e3', '1,000', '1000001', '１２', 1, null]) {
@@ -22,6 +23,22 @@ test('handles and identity match the wire contract', () => {
   assert.deepEqual(identity({ user }), user)
   assert.throws(() => identity({ ...user }))
   assert.throws(() => identity({ user: { ...user, extra: 1 } }))
+})
+
+test('a recipient must be the one that was asked for, with an exact month', () => {
+  const found = { handle: 'binh', since: '2026-01', paidBefore: false }
+  assert.equal(recipient(found, 'binh'), true)
+  for (const bad of [{ ...found, handle: 'bihn' }, { ...found, since: '2026-13' }, { ...found, since: '2026-01-02' },
+    { ...found, paidBefore: 'no' }, { ...found, balance: '1' }, { handle: 'binh' }, null]) {
+    assert.equal(recipient(bad, 'binh'), false)
+  }
+})
+
+test('a missing or malformed session time gives no deadline', () => {
+  const read = (value?: string) => sessionSeconds(new Response(null, { headers: value === undefined ? {} : { 'X-Session-Seconds': value } }))
+  assert.equal(read('900'), 900)
+  assert.equal(read('0'), 0)
+  for (const value of [undefined, '', '-1', '1.5', 'soon', '1234567']) assert.equal(read(value), null)
 })
 
 test('reject inconsistent activity, cursors, seed and calendar dates', () => {

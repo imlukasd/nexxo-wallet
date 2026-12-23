@@ -4,11 +4,13 @@ import { fields } from './contract.ts'
 export function request(origin: string, path: string, options: {
   actor?: string
   key?: string
+  recipient?: string
   body?: object
 } = {}) {
   const headers = new Headers({ Accept: 'application/json' })
   if (options.actor) headers.set('X-Actor-ID', options.actor)
   if (options.key) headers.set('Idempotency-Key', options.key)
+  if (options.recipient) headers.set('X-Recipient', options.recipient)
   if (options.body) {
     headers.set('Content-Type', 'application/json')
     headers.set('X-Wallet-Request', '1')
@@ -61,6 +63,12 @@ export async function readJSON(response: Response): Promise<unknown> {
 export function clockSkew(response: Response) {
   const skew = Date.parse(response.headers.get('Date') ?? '') - Date.now()
   return Number.isNaN(skew) ? 0 : skew
+}
+
+// Seconds until the server ends an unused session. Asking does not extend it.
+export function sessionSeconds(response: Response) {
+  const value = response.headers.get('X-Session-Seconds') ?? ''
+  return /^\d{1,5}$/.test(value) ? Number(value) : null
 }
 
 export function apiError(value: unknown, error: string) {

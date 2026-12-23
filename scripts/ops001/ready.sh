@@ -37,12 +37,17 @@ unsafe "migration 6 missing" \
      DELETE FROM migration.goose_db_version WHERE version_id >= 6" \
     "INSERT INTO migration.goose_db_version OVERRIDING SYSTEM VALUE SELECT * FROM migration.saved;
      DROP TABLE migration.saved"
+unsafe "migration 8 missing" \
+    "CREATE TABLE migration.saved AS SELECT * FROM migration.goose_db_version WHERE version_id >= 8;
+     DELETE FROM migration.goose_db_version WHERE version_id >= 8" \
+    "INSERT INTO migration.goose_db_version OVERRIDING SYSTEM VALUE SELECT * FROM migration.saved;
+     DROP TABLE migration.saved"
 unsafe "runtime inherits the owner" \
     "GRANT wallet_owner TO wallet_app" \
     "REVOKE wallet_owner FROM wallet_app"
 
 # A later compatible migration must not take down the previous image.
-sql "INSERT INTO migration.goose_db_version (version_id, is_applied) VALUES (7, true)"
+sql "INSERT INTO migration.goose_db_version (version_id, is_applied) VALUES (9, true)"
 same "newer schema" 200 "$(status /readyz)"
 join alice
 same "ledger" "1|0" "$(ledger)"

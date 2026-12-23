@@ -16,7 +16,7 @@ import { Status } from '../transfer/Status.tsx'
 import { Activity } from './Activity.tsx'
 import { append, contacts, entries, type Entry } from './ledger.ts'
 import { Overview } from './Overview.tsx'
-import { Account, Covers, Panel, Receive, Search } from './Panels.tsx'
+import { Account, Covers, Panel, Password, Receive, Search } from './Panels.tsx'
 import { People, Thread } from './People.tsx'
 import { MobileBar, pageNames, Sidebar, type Page } from './Shell.tsx'
 
@@ -29,18 +29,20 @@ type Props = {
   isVerified: (generation: number) => boolean
   verify: () => Promise<void>
   logout: () => Promise<void>
+  logoutAll: () => Promise<void>
+  changePassword: (current: string, password: string) => Promise<string>
   notice: string
   look: Appearance
 }
 type View =
-  | { kind: 'send' | 'result' | 'search' | 'receive' | 'account' | 'covers' }
+  | { kind: 'send' | 'result' | 'search' | 'receive' | 'account' | 'password' | 'covers' }
   | { kind: 'thread'; handle: string }
   | { kind: 'receipt'; entry: Entry; from?: string }
   | { kind: 'export'; entry: Entry; back: View }
 type Screen = { label: string; className: string; stage: string; body: ReactNode }
 
 const blank: Draft = { to: '', amount: '' }
-const names = { search: 'Search activity', receive: 'Receive money', account: 'Your account', covers: 'Wallet cover' }
+const names = { search: 'Search activity', receive: 'Receive money', account: 'Your account', password: 'Change password', covers: 'Wallet cover' }
 
 // Accessing sessionStorage itself can throw under browser privacy policies.
 const storage = {
@@ -49,7 +51,7 @@ const storage = {
   removeItem: (name: string) => sessionStorage.removeItem(name),
 }
 
-export function WalletScreen({ user, ready, suspended, generation, isVerified, verify, logout, notice, look }: Props) {
+export function WalletScreen({ user, ready, suspended, generation, isVerified, verify, logout, logoutAll, changePassword, notice, look }: Props) {
   const active = useRef<number | null>(null)
   const needsRecovery = useRef(true)
   const sequence = useRef(0)
@@ -278,12 +280,15 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   const canThread = (handle: string) => list.some(item => item.counterparty === handle)
 
   function screen(current: View): Screen {
-    const panel = (kind: keyof typeof names, body: ReactNode): Screen =>
-      ({ label: names[kind], className: '', stage: kind, body: <Panel key={kind} title={names[kind]} close={dismiss}>{body}</Panel> })
+    const panel = (kind: keyof typeof names, body: ReactNode, back?: () => void): Screen =>
+      ({ label: names[kind], className: '', stage: kind, body: <Panel key={kind} title={names[kind]} close={dismiss} back={back}>{body}</Panel> })
     switch (current.kind) {
       case 'search': return panel('search', <Search data={data} list={list} hidden={hidden} open={openEntry} />)
       case 'receive': return panel('receive', <Receive handle={user.handle} />)
-      case 'account': return panel('account', <Account handle={user.handle} signOut={() => void logout()} />)
+      case 'account': return panel('account', <Account handle={user.handle} signOut={() => void logout()}
+        signOutAll={() => void logoutAll()} password={() => show({ kind: 'password' })} />)
+      case 'password': return panel('password', <Password handle={user.handle} change={changePassword} />,
+        () => show({ kind: 'account' }))
       case 'covers': return panel('covers', <Covers look={look} done={dismiss} />)
       case 'thread': return {
         label: current.handle, className: '', stage: 'thread',
@@ -306,7 +311,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
       }
       case 'send': return {
         label: 'Send money', className: 'transfer', stage: 'send' + step + leaving,
-        body: <Send key="send" funds={funds} list={list} skew={skew} draft={draft} step={step} leaving={leaving} change={setDraft} go={setStep}
+        body: <Send key="send" actorId={user.id} funds={funds} list={list} skew={skew} draft={draft} step={step} leaving={leaving} change={setDraft} go={setStep}
           leave={dismiss} resume={() => setLeaving(false)} discard={home}
           confirm={() => void run(() => session.confirm({ actorId: user.id, ...draft }))} />,
       }

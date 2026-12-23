@@ -28,8 +28,8 @@ Open `http://localhost:8080`. The command starts PostgreSQL, applies the migrati
 
 A wallet, because it shows the hard part of a payment system in a small space: money must move exactly once, even when requests race or replies get lost.
 
-- **In scope:** signup, sign-in, balance, transfers, receipts, paged history and recovery after a lost reply.
-- **Left out:** top-ups, withdrawals, fees, currencies, reversals, email and password reset. Simulated funds are enough to test every rule about moving money.
+- **In scope:** signup, sign-in, password change, balance, transfers, receipts, paged history and recovery after a lost reply.
+- **Left out:** top-ups, withdrawals, fees, currencies, reversals, email and recovery of a forgotten password. Simulated funds are enough to test every rule about moving money.
 - **Stack:** Go and PostgreSQL behind a React and TypeScript page, served from one image and one origin.
 
 **A design I rejected: check the balance in the API before calling the database.** Alice has 1,000,000 and sends 600,000. The money moves but the reply is lost, so her browser asks again with the same key. An early check now sees 400,000 and answers "insufficient funds" for a transfer that succeeded. She may then pay a second time. The database therefore looks up the key first and checks funds second, under the wallet lock. I would add an early check only as a hint in the page, never as the decision.
@@ -44,6 +44,7 @@ A wallet, because it shows the hard part of a payment system in a small space: m
 
 - **Two legs.** Each posted entry debits one account and credits another by the same whole number of VND. No floating point is used.
 - **One writer.** The app logs in as a role that can run `app.send` and read views. It cannot write to the ledger or to balances directly.
+- **Who gets it.** Before paying, the page asks whether the recipient exists, since when, and whether you have paid them before. This catches a handle nobody has. It cannot catch a typing error that is someone else's handle.
 - **Who pays.** The sender always comes from the session, never from the request body.
 - **Races.** `app.send` locks both wallets in a fixed order, then reads the balance. Of two 600,000 sends from 1,000,000, one is posted and one is denied.
 - **Retries.** Each transfer has a key. The same key always returns the first result, including a denial, even after a restart. Keys never expire.
@@ -55,17 +56,19 @@ A wallet, because it shows the hard part of a payment system in a small space: m
 A handle and a password, so the demo needs no email or third party.
 
 - **Passwords:** 15 to 128 characters, hashed with Argon2id (19 MiB, 2 passes, 1 lane) and a random 16-byte salt.
-- **Sessions:** a random 32-byte token in an HttpOnly, SameSite=Lax cookie. The database stores only its SHA-256. It expires after 12 hours, changes on every sign-in and stops working after logout.
+- **Sessions:** a random 32-byte token in an HttpOnly, SameSite=Lax cookie. The database stores only its SHA-256. It ends after 15 minutes without use or 12 hours in total, changes on every sign-in and stops working after logout. The page warns about a minute before an unused session ends, and never extends it on its own.
+- **Lost device:** changing the password signs out every other device. "Sign out on all devices" ends every session. A sign-in with the old password that is still running at that moment gets no valid session.
 - **Live mode:** requires HTTPS, a Secure `__Host-` cookie and a verified database certificate. The app refuses to start otherwise.
 - **Forged requests:** every POST needs the exact origin and a custom header.
-- **Guessing:** limits per network and per handle, and one error message for a wrong password or an unknown user.
+- **Guessing:** limits per network and per handle, and one error message for a wrong password or an unknown user. Guesses at the password change count too.
+- **Names:** new users cannot take handles such as `support` or `nexxo_help`. Lookalike spellings and words outside the [list](internal/auth/reserved.go) are not caught.
 - **Secrets:** they come from the environment. The passwords in `compose.yaml` are public demo values, and live mode refuses the app's demo password.
 
-Trade-offs: there is no password reset or second factor. Signup and transfers reveal whether a handle exists. The app role can read password hashes, which it needs for sign-in. Next I would add passkeys, recovery, a check against leaked passwords and a narrower way to read hashes.
+Trade-offs: there is no second factor, and a forgotten password cannot be recovered. Signup, transfers and the recipient check reveal whether a handle exists. The check is limited to 30 a minute per user. The app role can read password hashes, which it needs for sign-in. Next I would add passkeys, recovery, a check against leaked passwords and a narrower way to read hashes.
 
 ## Evidence
 
-The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The web page, file caching and client addresses changed after it. The [latest log](agent-log/20261223-102926-ops-002-green.md) repeats every group except the API contract check on the current code.
+The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [latest log](agent-log/20261223-151127-auth-004.md) repeats every group on the current code, except the API contract check, which CI runs.
 
 | Question | Test | Observed | Limitation |
 |---|---|---|---|
@@ -100,6 +103,6 @@ Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evalu
 - **One instance.** Request limits live in memory, so a restart clears them and a second instance would double them. Behind a proxy they follow the client address the proxy reports. That still has to be measured on the chosen host.
 - **Refused transfers are stored.** They no longer slow reads but use space, up to 20 a minute per user.
 - **Busy recipients.** Everyone who pays the same wallet waits for its lock. A large product would post incoming credits separately.
-- **Migrations 004 and 005 block transfers while they run.** That took 0.8 s and 2.9 s on about 2 million entries. A live system would need an online migration.
+- **Migrations 004, 005 and 008 block transfers while they run.** 004 and 005 took 0.8 s and 2.9 s on about 2 million entries. 008 took 1.7 s. 007 briefly blocks sign-in too. A live system would need an online migration.
 - **One currency, two legs.** Fees, splits or exchange rates need a richer journal.
 - **Not production ready.** A regulated product also needs identity checks, an audit trail, backups with point-in-time recovery, alerting and a way to reverse payments.

@@ -85,7 +85,7 @@ export function Auth({ authenticate, notice, look, resetNotice }: Props) {
             <IconButton icon={hidden ? 'eye' : 'hide'} size={18} label={hidden ? 'Show password' : 'Hide password'}
               onClick={() => setHidden(!hidden)} /></div>
           <div id="password-help" className={error === 'password' ? 'hint error' : 'hint'}>
-            {signup ? '15–128 characters. Spaces are welcome.' : error === 'password' ? 'Enter your password.' : ''}</div>
+            {signup ? '15–128 characters. Spaces are welcome. A lost password cannot be reset.' : error === 'password' ? 'Enter your password.' : ''}</div>
           {notice && <p className="caveat" role="alert"><Icon name="warning" /><span>{notice}</span></p>}
           <button className="submit" aria-disabled={busy}>{busy ? 'Please wait…' : signup ? 'Create wallet' : 'Sign in'}</button>
           <div className="alternate">{signup ? 'Already have a wallet?' : 'New to Nexxo?'}{' '}

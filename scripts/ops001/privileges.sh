@@ -27,6 +27,9 @@ extra "version update" "GRANT UPDATE ON migration.goose_db_version TO wallet_app
 extra "clearing a write stop" "GRANT UPDATE (cleared_at) ON app.write_stops TO wallet_app" "REVOKE UPDATE (cleared_at) ON app.write_stops FROM wallet_app"
 extra "stop function revoked" "REVOKE EXECUTE ON FUNCTION app.stop_writes(text) FROM wallet_app" \
     "GRANT EXECUTE ON FUNCTION app.stop_writes(text) TO wallet_app"
+extra "session update" "GRANT UPDATE (last_seen_at) ON app.sessions TO wallet_app" "REVOKE UPDATE (last_seen_at) ON app.sessions FROM wallet_app"
+extra "password function revoked" "REVOKE EXECUTE ON FUNCTION app.change_password(bytea,integer,text,bytea) FROM wallet_app" \
+    "GRANT EXECUTE ON FUNCTION app.change_password(bytea,integer,text,bytea) TO wallet_app"
 extra "create in public" "GRANT CREATE ON SCHEMA public TO wallet_app" "REVOKE CREATE ON SCHEMA public FROM wallet_app"
 extra "ledger trigger" "GRANT TRIGGER ON app.decisions TO wallet_app" "REVOKE TRIGGER ON app.decisions FROM wallet_app"
 # The privilege functions ignore rights that need an explicit SET ROLE.

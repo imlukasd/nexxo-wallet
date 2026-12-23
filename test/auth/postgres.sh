@@ -7,7 +7,7 @@ case "$image" in postgres:*@sha256:*) ;; *) echo "Expected pinned PostgreSQL ima
 tmp=$(mktemp -d)
 trap 'rm -f "$tmp/auth.test"; rmdir "$tmp"' EXIT
 CGO_ENABLED=0 go test -mod=readonly -c -o "$tmp/auth.test" ./test/auth
-tar -cf - db/003_auth.sql -C "$tmp" auth.test |
+tar -cf - db/003_auth.sql db/007_sessions.sql -C "$tmp" auth.test |
 docker run --rm -i --network none --user postgres --entrypoint sh "$image" -ec '
     cd "$(mktemp -d)"
     tar -xf -

@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: Wallet sandbox
-  version: 2.0.0
+  version: 2.1.0
   description: Same-origin contract for demo VND. Reject duplicate JSON fields, duplicate security
     headers, trailing JSON values and bodies over 8192 bytes before accepting a request. Strict parsing,
     authorization and retry semantics require implementation tests. The session scheme names the live
@@ -14,6 +14,7 @@ paths:
     post:
       operationId: signUp
       description: Create one account, one opening credit of 1000000 demo VND and a session in one transaction.
+        Handles that could pose as the service are refused like a taken handle.
       security: []
       parameters:
       - $ref: '#/components/parameters/Origin'
@@ -137,14 +138,140 @@ paths:
           $ref: '#/components/responses/Error500'
         '503':
           $ref: '#/components/responses/Error503'
+  /v1/password:
+    post:
+      operationId: changePassword
+      description: >-
+        Replace the password after checking the current one, end every session of this user and
+        start a new one for the caller. A wrong current password counts toward the sign-in limits.
+        After a lost reply, sign in with the new password to find out.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      - $ref: '#/components/parameters/Actor'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+      responses:
+        '204':
+          description: Password changed. Every earlier session is invalid.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Session'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/ErrorWrongPassword'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/logout-all:
+    post:
+      operationId: logOutEverywhere
+      description: >-
+        End every session of this user, including this one, and clear the cookie.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      - $ref: '#/components/parameters/Actor'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Empty'
+      responses:
+        '204':
+          description: Every session of this user is invalid.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              $ref: '#/components/headers/Session'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/recipient:
+    get:
+      operationId: getRecipient
+      description: Check a handle before paying. This is a hint only. A transfer resolves the handle again.
+        Limited to 30 a minute per user.
+      parameters:
+      - $ref: '#/components/parameters/Actor'
+      - in: header
+        name: X-Recipient
+        required: true
+        description: The handle to check. It is a header because proxies often log the URL.
+        schema:
+          $ref: '#/components/schemas/Handle'
+      responses:
+        '200':
+          description: This wallet exists.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Recipient'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/ErrorNoRecipient'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /v1/me:
     get:
       operationId: getMe
-      description: Read the current session identity. Ambiguous duplicate session cookies give 401.
+      description: Read the current session identity. Ambiguous duplicate session cookies give 401. Unlike
+        the wallet, transfer, receipt and recipient routes, this does not extend the idle limit.
       responses:
         '200':
           description: Authenticated user.
           headers:
+            X-Session-Seconds:
+              $ref: '#/components/headers/SessionSeconds'
             X-Request-ID:
               $ref: '#/components/headers/RequestID'
             Cache-Control:
@@ -348,6 +475,14 @@ components:
         with Secure, HttpOnly, Path=/, SameSite=Lax and no Domain. Local HTTP uses wallet_dev.
       schema:
         type: string
+    SessionSeconds:
+      required: true
+      description: Seconds until this session ends without further use. At most 900 since the last use and
+        never past 12 hours since sign-in.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 900
     RetryAfter:
       required: true
       description: Delay before retrying a rate-limited request.
@@ -406,6 +541,39 @@ components:
           writeOnly: true
           description: Apply NFC first. New passwords must contain 15 to 128 Unicode code points after
             normalization. Check these limits in application code.
+    PasswordChange:
+      type: object
+      additionalProperties: false
+      required:
+      - current
+      - password
+      properties:
+        current:
+          type: string
+          format: password
+          writeOnly: true
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          description: The rules for new passwords apply. It must differ from the current one.
+    Recipient:
+      type: object
+      additionalProperties: false
+      required:
+      - handle
+      - since
+      - paidBefore
+      properties:
+        handle:
+          $ref: '#/components/schemas/Handle'
+        since:
+          type: string
+          pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+          description: UTC month in which the wallet was opened.
+        paidBefore:
+          type: boolean
+          description: Whether the caller has a posted transfer to this wallet.
     Identity:
       type: object
       additionalProperties: false
@@ -764,8 +932,46 @@ components:
                 type: string
                 enum:
                 - unavailable
+    ErrorWrongPassword:
+      description: The current password is wrong. Nothing changed.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - wrong_password
+    ErrorNoRecipient:
+      description: No wallet has this handle.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - recipient_not_found
     ErrorHandleTaken:
-      description: That handle is already in use.
+      description: That handle is already in use or reserved.
       headers:
         X-Request-ID:
           $ref: '#/components/headers/RequestID'

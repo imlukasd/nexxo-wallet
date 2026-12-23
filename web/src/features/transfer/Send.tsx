@@ -1,6 +1,7 @@
 // nexxo-fp: f002b624
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
-import { amount, grouped, handle, vnd } from '../../api/contract.ts'
+import { amount, grouped, handle, recipient, vnd, type Recipient } from '../../api/contract.ts'
+import { apiError, readJSON, request } from '../../api/http.ts'
 import { Disclosure, Fact, IconButton, Title } from '../../components.tsx'
 import { Icon } from '../../icons.tsx'
 import { useMobile } from '../../media.ts'
@@ -16,6 +17,7 @@ const handleRule = 'Use 3–20 lowercase letters, numbers or underscores.'
 const amountRule = 'Enter 1 to 1,000,000 VND. Digits only, no leading zeros or separators.'
 
 type Props = {
+  actorId: string
   funds: Funds
   list: readonly Entry[]
   skew: number
@@ -30,11 +32,38 @@ type Props = {
   confirm: () => void
 }
 
+type Lookup = 'checking' | 'missing' | 'unavailable' | Recipient
+
+// Ask once per choice. This is a hint: the transfer resolves the handle again,
+// so a failed or slow lookup never blocks one.
+function useLookup(actor: string, to: string, chosen: boolean): Lookup {
+  const [found, setFound] = useState<{ to: string; result: Lookup } | null>(null)
+  useEffect(() => {
+    if (!chosen) return
+    let current = true
+    async function look(): Promise<Lookup> {
+      const response = await fetch(request(location.origin, 'recipient', { actor, recipient: to }), { signal: AbortSignal.timeout(3000) })
+      const body = await readJSON(response)
+      if (response.status === 404 && apiError(body, 'recipient_not_found')) return 'missing'
+      return response.status === 200 && recipient(body, to) ? body : 'unavailable'
+    }
+    look().catch((): Lookup => 'unavailable').then(result => { if (current) setFound({ to, result }) })
+    return () => {
+      current = false
+      setFound(null)
+    }
+  }, [actor, to, chosen])
+  return found?.to === to ? found.result : 'checking'
+}
+
+const month = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
 export function Send(props: Props) {
-  const { funds, list, skew, draft, step, leaving, change, go, leave, resume, discard, confirm } = props
+  const { actorId, funds, list, skew, draft, step, leaving, change, go, leave, resume, discard, confirm } = props
   const body = useRef<HTMLDivElement>(null)
   const previous = useRef<Step | null>(null)
   const mobile = useMobile()
+  const lookup = useLookup(actorId, draft.to, step > 0)
 
   useLayoutEffect(() => {
     const from = previous.current
@@ -75,8 +104,8 @@ export function Send(props: Props) {
       change({ ...draft, to })
       go(1)
     }} />}
-    {step === 1 && <Amount key="amount" funds={funds} list={list} draft={draft} change={change} go={go} />}
-    {step === 2 && <Review key="review" funds={funds} list={list} skew={skew} draft={draft} go={go} confirm={confirm} />}
+    {step === 1 && <Amount key="amount" funds={funds} list={list} draft={draft} lookup={lookup} change={change} go={go} />}
+    {step === 2 && <Review key="review" funds={funds} list={list} skew={skew} draft={draft} lookup={lookup} go={go} confirm={confirm} />}
   </Flow>
 }
 
@@ -140,8 +169,12 @@ function Recipient({ funds, list, choose }: { funds: Funds; list: readonly Entry
   </form>
 }
 
-function Amount({ funds, list, draft, change, go }: {
-  funds: Funds; list: readonly Entry[]; draft: Draft; change: (draft: Draft) => void; go: (step: Step) => void
+function Missing({ to }: { to: string }) {
+  return <p className="hint error" role="alert">No wallet is named {to}. Check the spelling.</p>
+}
+
+function Amount({ funds, list, draft, lookup, change, go }: {
+  funds: Funds; list: readonly Entry[]; draft: Draft; lookup: Lookup; change: (draft: Draft) => void; go: (step: Step) => void
 }) {
   const [checked, setChecked] = useState(false)
   const field = useRef<HTMLInputElement>(null)
@@ -156,7 +189,7 @@ function Amount({ funds, list, draft, change, go }: {
   function submit(event: FormEvent) {
     event.preventDefault()
     setChecked(true)
-    if (valid) go(2)
+    if (valid && lookup !== 'missing') go(2)
     else field.current?.focus()
   }
   // Only a hint from the last loaded balance. The server decides when the transfer is sent.
@@ -165,6 +198,7 @@ function Amount({ funds, list, draft, change, go }: {
 
   return <form onSubmit={submit} noValidate>
     <Payee handle={draft.to} note="Recipient" change={() => go(0)} />
+    {lookup === 'missing' && <Missing to={draft.to} />}
     <label className={'amountField' + (value ? ' filled' : '') + (value.length > 10 ? ' tiny' : value.length > 7 ? ' compact' : '')}>
       <input ref={field} aria-label="Amount in VND" aria-describedby="amount-info" aria-invalid={invalid} required
         inputMode="numeric" autoComplete="off" placeholder="0" value={value}
@@ -185,19 +219,19 @@ function Amount({ funds, list, draft, change, go }: {
           field.current?.focus({ preventScroll: true })
         }}>{digits === last && !funds.hidden ? 'Last · ' : ''}{grouped(digits)}</button>)}</div>
     <div className="end"><Disclosure />
-      <button className={valid ? 'submit' : 'submit unready'}>Review transfer</button></div>
+      <button className={valid && lookup !== 'missing' ? 'submit' : 'submit unready'}>Review transfer</button></div>
   </form>
 }
 
-function Review({ funds, list, skew, draft, go, confirm }: {
-  funds: Funds; list: readonly Entry[]; skew: number; draft: Draft; go: (step: Step) => void; confirm: () => void
+function Review({ funds, list, skew, draft, lookup, go, confirm }: {
+  funds: Funds; list: readonly Entry[]; skew: number; draft: Draft; lookup: Lookup; go: (step: Step) => void; confirm: () => void
 }) {
   const [settled, setSettled] = useState(false)
   // History can arrive while this step is open, so only the time is frozen.
   const [opened] = useState(() => Date.now())
   const repeated = sentRecently(list, draft.to, draft.amount, opened + skew)
   const [accepted, setAccepted] = useState(false)
-  const ready = settled && (!repeated || accepted)
+  const ready = settled && (!repeated || accepted) && lookup !== 'missing' && lookup !== 'checking'
   // This button replaces the previous one in place. A second tap must not cross steps.
   useEffect(() => {
     const timer = setTimeout(() => setSettled(true), 420)
@@ -212,9 +246,15 @@ function Review({ funds, list, skew, draft, go, confirm }: {
     <dl className="facts">
       <Fact name="From">{funds.handle}</Fact>
       <Fact name="To">{draft.to}</Fact>
+      {typeof lookup === 'object' && <Fact name="Wallet opened">{month.format(new Date(lookup.since + '-01T00:00:00Z'))}</Fact>}
       <Fact name="Estimated balance after">{funds.hidden ? 'Hidden' : after === null ? 'Unavailable' :
         after < 0n ? 'Not enough at last refresh' : vnd(after.toString())}</Fact>
     </dl>
+    {lookup === 'missing' && <Missing to={draft.to} />}
+    {lookup === 'checking' && <p className="hint" role="status">Checking this recipient…</p>}
+    {lookup === 'unavailable' && <p className="hint caution" role="status">Could not check this recipient. Make sure the handle is right.</p>}
+    {typeof lookup === 'object' && !lookup.paidBefore && <p className="hint caution" role="status">
+      This is your first transfer to {draft.to}. Confirm the handle with them first.</p>}
     <p className="hint">Check the handle carefully. A confirmed transfer cannot be undone.</p>
     {!funds.data && !funds.busy && <p className="hint caution" role="status">Could not check your recent transfers. Make sure you have not sent this already.</p>}
     {repeated && <label className="repeat"><input type="checkbox" checked={accepted}

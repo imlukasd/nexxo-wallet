@@ -6,7 +6,7 @@
 
 ## Verification record
 
-The 19 distinct case IDs in this catalogue define the expected set. The [task board](../tasks.json) assigns each case to its primary verification task. Supporting lanes supply evidence as needed. Each ID includes its named subcases and edge cases. The evaluator maps runner output to those cases and compares the expected set with the actual results on the same revision. Count distinct IDs separately from subcases. A repeated pass cannot cover a missing case.
+The 22 distinct case IDs in this catalogue define the expected set. The [task board](../tasks.json) assigns each case to its primary verification task. Supporting lanes supply evidence as needed. Each ID includes its named subcases and edge cases. The evaluator maps runner output to those cases and compares the expected set with the actual results on the same revision. Count distinct IDs separately from subcases. A repeated pass cannot cover a missing case.
 
 | Status | Evidence required |
 |---|---|
@@ -88,6 +88,9 @@ Intercept the first response on a local test client after upstream commit. Verif
 | AUTH-01 | Wrong password, missing user, repeated passwords for different users, expired token, fixed-cookie login, logout then replay original cookie | Generic login errors, distinct salted digests, fresh session, expired and revoked tokens fail. Inspect live cookie flags |
 | AUTH-02 | Missing or foreign Origin on each POST, missing custom header, wrong content type, burst bad logins, review captured logs | Deny as specified. Bounded 429 with Retry-After. No secret or body in logs |
 | AUTH-03 | A pays B. Use unrelated C with A's key and C's own header. Try forged sender. Switch cookie to B while confirming A's draft | C sees unresolved and only own history. Reject unknown sender with 400 and stale actor with 403. No extra send |
+| AUTH-04 | Leave a session unused for 15 minutes while asking /v1/me. Use one that is over a minute old. Touch it again after it ended. Use a second tab before and after the warning. Leave the page open and untouched past the end | Only real use extends it, never past 12 hours, and nothing revives it. The page warns only when no tab was used |
+| AUTH-05 | Change the password with a wrong, equal or short one. Finish an old-password sign-in after the change, once with its insert already running and once before it starts. Run two changes at once. Spend the guess limit from another network, then act as the owner | One change wins, every earlier session fails and the slow sign-in gets no valid session. The owner is not locked out |
+| SEND-01 | Look up an unknown, new, paid and damaged recipient. Fail and delay the lookup. Repeat it past the limit | Unknown blocks before any send, first transfer is stated, failure only warns. The limit is apart from sends |
 | UX-01 | Double click, lose response, reload, 404 while first transaction in flight, then check again. Disable storage in separate run | Single original K, no automatic resubmit, visible uncertainty, safe same-key retry. Storage failure blocks send |
 | UX-02 | While pending, expire session then login as C. Return as A. Delay a previous fetch. Test small viewport and keyboard | No cross-actor data or resend. A can recover. Stale response ignored. Labels, focus, errors and direction accessible |
 | SHIP-01 | Fresh clone, one-command startup and restart. Live test with two new profiles. Check the deployed revision and public license | Same flow works locally and over HTTPS, balances persist, public repo visible signed out |

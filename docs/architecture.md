@@ -23,7 +23,7 @@ The domain packages will supply these entry points when their tasks land.
 // money.Register(mux *http.ServeMux, pool *pgxpool.Pool, guard edge.Guard)
 ```
 
-Resolve returns edge.ErrUnauthorized for absent or invalid sessions and a distinct internal error for database failure. Guard runs Resolve and checks X-Actor-ID on wallet, transfers and receipt, including both GETs. Apply actor send limits on POST transfers. The amount handler receives only the resolved user as authority. Global middleware owns request ID, size, origin, required header, JSON media type on POSTs, headers and safe logs. StrictJSON writes the failure once and returns false. Auth owns auth throttling. Integrator wires all routes, including /healthz (liveness) and /readyz (check DB and schema without user data). The Go router uses method-qualified patterns. Do not serve the SPA as a 200 response for /v1 errors.
+Resolve returns edge.ErrUnauthorized for absent or invalid sessions and a distinct internal error for database failure. Authorize runs Resolve and checks X-Actor-ID on every route that needs a user, except /v1/me and logout. NewGuard adds the actor send limit on POST transfers. The recipient check has a limit of its own. The amount handler receives only the resolved user as authority. Global middleware owns request ID, size, origin, required header, JSON media type on POSTs, headers and safe logs. StrictJSON writes the failure once and returns false. Auth owns auth throttling. Integrator wires all routes, including /healthz (liveness) and /readyz (check DB and schema without user data). The Go router uses method-qualified patterns. Do not serve the SPA as a 200 response for /v1 errors.
 
 ## Decisions and revisit conditions
 
@@ -35,7 +35,7 @@ Resolve returns edge.ErrUnauthorized for absent or invalid sessions and a distin
 | Store each wallet's balance beside the journal, moved by a trigger on every posted entry | The journal stays the authority. Summing it on every send took about 0.4 to 0.6 s for a wallet with a million entries, while its lock held up everyone paying that wallet. The cost is a second value that could drift | One wallet receives more payments than its row lock can serve. Then post incoming credits without locking the recipient |
 | Single-currency paired entries | Exactly two legs per movement. One constraint surface, no pending batch to seal | Fees, splits or FX require a different journal with closed multi-leg entries and currency rules |
 | Atomic final decisions, no key expiry in this demo | A lost response can be retried even after restart. Denials also stay final | Define retention, tombstones, privacy policy and archival strategy before production |
-| Passwords and opaque sessions | No email or provider dependency. Logout revokes future requests server-side | Add passkeys, verified recovery and step-up authorization before higher-risk use |
+| Passwords and opaque sessions | No email or provider dependency. Logout revokes future requests server-side. A version per user ends all sessions at once | Add passkeys, verified recovery and step-up authorization before higher-risk use |
 
 ## A worked example
 
@@ -61,6 +61,8 @@ Integrator creates schema `app` and 001. Use a separate owner for migrations. Ru
 - **004 · money** — `app.accounts.balance bigint`, never negative for a wallet and NULL for demo cash. Every signup debits cash, so one stored cash balance would make all signups wait for each other. Forward only: the previous image runs on this schema unchanged.
 - **005 · money** — Both history indexes hold posted rows only. Building them blocks transfers and signups until 005 commits.
 - **006 · money** — `app.write_stops` holds at most one open stop. While it is open, `app.send` and `app.provision_wallet` raise WS001. The runtime may read it and call `app.stop_writes(reason)`, which can only stop. Forward only: the previous image runs on this schema and its writes stop too, but its readiness does not show it.
+- **007 · auth** — `users.auth_version`, `sessions.auth_version` and `sessions.last_seen_at`. The view `app.live_sessions` defines a valid session. The runtime still has no UPDATE on users or sessions. It calls `app.touch_session`, `app.end_sessions` and `app.change_password`, and each acts only on the user of a live session. Forward only: the previous image runs on this schema, but it applies neither the idle limit, the version nor the reserved handles. Deleted sessions stay deleted there, but a sign-in that lost the race with a password change could work there until its 12 hours end. It locks users and sessions until it commits, which blocks sign-in as well. Its index covers only sessions.
+- **008 · money** — An index on posted sender and recipient pairs answers "paid before" without reading the history. Building it blocks transfers and signups until 008 commits.
 
 | Decision shape | debit | credit | k / target | outcome | amount |
 |---|---|---|---|---|---|

@@ -53,7 +53,9 @@ func TestIsolatedSessions(t *testing.T) {
 			t.Fatalf("fixture SQL failed (%T)", err)
 		}
 	}
-	exec(t, `CREATE ROLE wallet_app LOGIN;
+	exec(t, `DO $$ BEGIN
+            IF to_regrole('wallet_app') IS NULL THEN CREATE ROLE wallet_app LOGIN; END IF;
+        END $$;
         CREATE ROLE fixture_owner NOLOGIN;
         CREATE SCHEMA app AUTHORIZATION fixture_owner;
         SET ROLE fixture_owner;
@@ -61,15 +63,7 @@ func TestIsolatedSessions(t *testing.T) {
         GRANT USAGE ON SCHEMA app TO wallet_app;
         GRANT SELECT, INSERT ON app.users TO wallet_app;
         RESET ROLE;`)
-	migration, err := os.ReadFile("db/003_auth.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	up, _, ok := strings.Cut(string(migration), "-- +goose Down")
-	if !ok || !strings.Contains(up, "-- +goose Up") {
-		t.Fatal("missing Goose markers")
-	}
-	exec(t, "BEGIN; SET LOCAL ROLE fixture_owner;\n"+up+"\nCOMMIT;")
+	exec(t, "BEGIN; SET LOCAL ROLE fixture_owner;\n"+authSchema(t)+"\nCOMMIT;")
 	// Seed a canonical PHC without calling the production encoder.
 	raw := strings.Repeat("\u00e9", 15)
 	salt := make([]byte, 16)
@@ -214,9 +208,9 @@ func TestIsolatedSessions(t *testing.T) {
 
 	t.Run("absolute_expiry_and_store_failure", func(t *testing.T) {
 		c := issue(t, login, nil, userID)
-		exec(t, "REVOKE SELECT ON app.sessions FROM wallet_app")
+		exec(t, "REVOKE SELECT ON app.live_sessions FROM wallet_app")
 		expect(t, request("me", "", c, ""), 503)
-		exec(t, "GRANT SELECT ON app.sessions TO wallet_app")
+		exec(t, "GRANT SELECT ON app.live_sessions TO wallet_app")
 		exec(t, "UPDATE app.sessions SET expires_at=clock_timestamp()")
 		expect(t, request("me", "", c, ""), 401)
 		expect(t, request("logout", "{}", c, ""), 204)

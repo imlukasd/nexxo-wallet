@@ -149,7 +149,7 @@ func testWriter(t *testing.T, admin *pgx.Conn) {
 }
 
 func testWriterBoundary(t *testing.T, f fixture) {
-	check(t, f.app, "only send and stop_writes are callable", `SELECT
+	check(t, f.app, "only send and the named narrow functions are callable", `SELECT
         p.prosecdef AND p.provolatile='v' AND NOT r.rolsuper AND NOT r.rolcanlogin
         AND p.proowner='wallet_owner'::regrole AND l.lanname='plpgsql'
         AND COALESCE('search_path=pg_catalog, pg_temp'=ANY(p.proconfig),false)
@@ -158,7 +158,12 @@ func testWriterBoundary(t *testing.T, f fixture) {
         AND NOT EXISTS (SELECT FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
             WHERE a.grantee=0 AND a.privilege_type='EXECUTE')
         AND NOT EXISTS (SELECT FROM pg_proc x WHERE x.pronamespace=p.pronamespace
-            AND x.oid NOT IN (p.oid,'app.stop_writes(text)'::regprocedure) AND has_function_privilege(x.oid,'EXECUTE'))
+            AND x.oid NOT IN (p.oid,'app.stop_writes(text)'::regprocedure,
+                'app.touch_session(bytea)'::regprocedure,'app.end_sessions(bytea,integer)'::regprocedure,
+                'app.change_password(bytea,integer,text,bytea)'::regprocedure) AND has_function_privilege(x.oid,'EXECUTE'))
+        AND NOT EXISTS (SELECT FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND has_function_privilege(x.oid,'EXECUTE')
+            AND (NOT x.prosecdef OR x.proowner<>p.proowner OR 'search_path=pg_catalog, pg_temp'<>ALL(COALESCE(x.proconfig,'{}'))
+                OR EXISTS (SELECT FROM aclexplode(COALESCE(x.proacl,acldefault('f',x.proowner))) a WHERE a.grantee=0)))
         FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner JOIN pg_language l ON l.oid=p.prolang
         WHERE p.oid='app.send(uuid,uuid,text,bigint)'::regprocedure`)
 

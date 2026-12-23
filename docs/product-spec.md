@@ -12,10 +12,12 @@ Build a public signup-to-transfer demo in English for the Nexxo Wallet assignmen
 3. A sends B 120,000. Show the receipt with copyable ID. A sees 880,000 and B sees 1,120,000 after refresh. Each sees the same transfer ID, correct counterparty, amount and opposite direction. An unrelated C gets no private data.
 4. History shows posted entries only, newest first. Display seed, in and out explicitly. Fetch 20 at a time, request 21 to determine whether there is another page. Return the last visible posted UUID as next only when a lookahead row exists. Resolve before to a sequence under the same ownership filter. Use strictly smaller sequences. Reject duplicate, malformed, absent-from-history or unrelated cursors with the same 400. An omitted parameter starts page one. New movements appear on refresh.
 5. A denial moves no money. Persist the original denial for a new command passing all admission checks. A different intent can use a fresh key. An uncertain response requires recovery, never a success banner. Logout revokes the current session.
+6. Before the review, check that the recipient exists. A missing recipient blocks the transfer. A first transfer to someone and the month their wallet was opened are shown. Hold the transfer while the check runs, for at most three seconds. If it fails, say so and let the user go on, because the transfer resolves the handle again.
+7. A session ends after 15 minutes without use. The page asks the server about a minute before, since another tab may be in use, and then offers to stay signed in. Only the user can extend a session: a check by the page must never do it. Changing the password keeps this device signed in and signs out all others.
 
 ## Wire contract
 
-Use the [OpenAPI contract](../api/openapi.yaml) for field names, headers, schemas and status codes. Read only the relevant paths and referenced components. All seven routes share the same origin. GET never moves funds. The server issues a new X-Request-ID for each attempt, outside the receipt. Never reuse a per-attempt ID as an intent key.
+Use the [OpenAPI contract](../api/openapi.yaml) for field names, headers, schemas and status codes. Read only the relevant paths and referenced components. All ten routes share the same origin. GET never moves funds. The server issues a new X-Request-ID for each attempt, outside the receipt. Never reuse a per-attempt ID as an intent key.
 
 | Event | Required interpretation |
 |---|---|

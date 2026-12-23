@@ -38,6 +38,9 @@ export async function mockApi(page: Page) {
     posts: 0, reads: 0, badRequests: 0,
     decision: null as null | { id: ReturnType<typeof randomUUID>; actorId: string; key: string; outcome: string; to: string; amount: string; currency: string },
     outcome: 'posted',
+    // Seconds until the session ends, as GET /v1/me reports it. A wallet read extends it.
+    seconds: null as number | null, extended: 0,
+    recipient: null as null | 'missing' | 'unavailable' | { since: string; paidBefore: boolean },
     loseReply: false, inFlight: false, failRefresh: false, failLogout: false,
     wallet: { balance: '1000000', currency: 'VND', items: [seed] as (typeof seed | typeof outgoing)[], next: null as string | null },
   }
@@ -46,7 +49,8 @@ export async function mockApi(page: Page) {
     const url = new URL(request.url())
     const headers = request.headers()
     const reply = (status: number, body?: object) => route.fulfill({
-      status, json: body, headers: { 'Cache-Control': 'no-store', 'X-Request-ID': randomUUID(), Date: new Date().toUTCString() },
+      status, json: body, headers: { 'Cache-Control': 'no-store', 'X-Request-ID': randomUUID(), Date: new Date().toUTCString(),
+        ...(url.pathname === '/v1/me' && model.seconds !== null ? { 'X-Session-Seconds': String(model.seconds) } : {}) },
     })
     if (request.method() === 'POST' && (headers['x-wallet-request'] !== '1' ||
         headers.origin !== 'http://localhost:8082' || !headers['content-type']?.startsWith('application/json'))) {
@@ -66,7 +70,14 @@ export async function mockApi(page: Page) {
     if (!model.user) return reply(401, { error: 'unauthorized' })
     if (endpoint === 'GET /v1/me') return reply(200, { user: model.user })
     if (headers['x-actor-id'] !== model.user.id) return reply(403, { error: 'forbidden' })
+    if (request.method() === 'GET' && url.pathname === '/v1/recipient') {
+      const handle = headers['x-recipient']
+      if (model.recipient === 'missing') return reply(404, { error: 'recipient_not_found' })
+      if (model.recipient === 'unavailable') return reply(429, { error: 'rate_limited' })
+      return reply(200, { handle, since: '2026-01', paidBefore: true, ...model.recipient })
+    }
     if (endpoint === 'GET /v1/wallet') {
+      if (model.extended) model.seconds = model.extended
       if (model.failRefresh) return reply(503, { error: 'unavailable' })
       const before = url.searchParams.get('before')
       const index = model.wallet.items.findIndex(row => row.id === before)

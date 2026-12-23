@@ -32,6 +32,7 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, guard edge.Guard) {
 	mux.HandleFunc("POST /v1/transfers", guard(s.transfer))
 	mux.HandleFunc("GET /v1/receipt", guard(s.receipt))
 	mux.HandleFunc("GET /v1/wallet", guard(s.wallet))
+	mux.HandleFunc("GET /v1/recipient", guard(edge.Limit(30, s.recipient)))
 }
 
 func readKey(w http.ResponseWriter, r *http.Request) (string, bool) {
