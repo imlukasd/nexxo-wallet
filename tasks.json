@@ -365,7 +365,7 @@
       "phase": 5,
       "title": "Warn before repeating or losing track of a transfer",
       "owner": "web",
-      "status": "in_review",
+      "status": "done",
       "dependsOn": ["WEB-002"],
       "scope": ["web/", "README.md"],
       "acceptanceTests": [],
@@ -373,7 +373,7 @@
       "learningDepth": "working",
       "learningObjectives": ["Explain why a repeat is a question for the user and not a reason for the server to refuse."],
       "humanReview": "not_required",
-      "evidence": []
+      "evidence": [{"revision": "0e4e2ceaa8e5553a3fdd1b7639d9e4a8080143fe", "ref": "agent-log/20261223-135701-web-003.md", "passed": []}]
     },
     {
       "id": "RELEASE-002",
