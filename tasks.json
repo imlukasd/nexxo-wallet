@@ -361,12 +361,27 @@
       "evidence": [{"revision": "f601d2bf264978fcb8fa2c85ea7c31c3bdc618d6", "ref": "agent-log/20261223-102926-ops-002-green.md", "passed": []}]
     },
     {
+      "id": "WEB-003",
+      "phase": 5,
+      "title": "Warn before repeating or losing track of a transfer",
+      "owner": "web",
+      "status": "in_review",
+      "dependsOn": ["WEB-002"],
+      "scope": ["web/", "README.md"],
+      "acceptanceTests": [],
+      "acceptance": "The repeat warning works with a wrong device clock and says when it cannot check. Closing the tab asks first while a transfer has no final answer. A busy server is not reported as too many attempts.",
+      "learningDepth": "working",
+      "learningObjectives": ["Explain why a repeat is a question for the user and not a reason for the server to refuse."],
+      "humanReview": "not_required",
+      "evidence": []
+    },
+    {
       "id": "RELEASE-002",
       "phase": 5,
       "title": "Verify the authorized live release and public source",
       "owner": "integrator",
       "status": "pending",
-      "dependsOn": ["RELEASE-001", "OPS-002"],
+      "dependsOn": ["RELEASE-001", "OPS-002", "WEB-003"],
       "scope": ["README.md"],
       "acceptanceTests": ["SHIP-01"],
       "acceptance": "Only after separate publication and deployment approval, verify the released revision, signed-out links, license, HTTPS signup, send, refresh and sign-in.",

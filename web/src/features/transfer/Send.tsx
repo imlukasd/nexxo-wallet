@@ -18,6 +18,7 @@ const amountRule = 'Enter 1 to 1,000,000 VND. Digits only, no leading zeros or s
 type Props = {
   funds: Funds
   list: readonly Entry[]
+  skew: number
   draft: Draft
   step: Step
   leaving: boolean
@@ -30,7 +31,7 @@ type Props = {
 }
 
 export function Send(props: Props) {
-  const { funds, list, draft, step, leaving, change, go, leave, resume, discard, confirm } = props
+  const { funds, list, skew, draft, step, leaving, change, go, leave, resume, discard, confirm } = props
   const body = useRef<HTMLDivElement>(null)
   const previous = useRef<Step | null>(null)
   const mobile = useMobile()
@@ -75,7 +76,7 @@ export function Send(props: Props) {
       go(1)
     }} />}
     {step === 1 && <Amount key="amount" funds={funds} list={list} draft={draft} change={change} go={go} />}
-    {step === 2 && <Review key="review" funds={funds} list={list} draft={draft} go={go} confirm={confirm} />}
+    {step === 2 && <Review key="review" funds={funds} list={list} skew={skew} draft={draft} go={go} confirm={confirm} />}
   </Flow>
 }
 
@@ -188,11 +189,13 @@ function Amount({ funds, list, draft, change, go }: {
   </form>
 }
 
-function Review({ funds, list, draft, go, confirm }: {
-  funds: Funds; list: readonly Entry[]; draft: Draft; go: (step: Step) => void; confirm: () => void
+function Review({ funds, list, skew, draft, go, confirm }: {
+  funds: Funds; list: readonly Entry[]; skew: number; draft: Draft; go: (step: Step) => void; confirm: () => void
 }) {
   const [settled, setSettled] = useState(false)
-  const [repeated] = useState(() => sentRecently(list, draft.to, draft.amount))
+  // History can arrive while this step is open, so only the time is frozen.
+  const [opened] = useState(() => Date.now())
+  const repeated = sentRecently(list, draft.to, draft.amount, opened + skew)
   const [accepted, setAccepted] = useState(false)
   const ready = settled && (!repeated || accepted)
   // This button replaces the previous one in place. A second tap must not cross steps.
@@ -213,9 +216,10 @@ function Review({ funds, list, draft, go, confirm }: {
         after < 0n ? 'Not enough at last refresh' : vnd(after.toString())}</Fact>
     </dl>
     <p className="hint">Check the handle carefully. A confirmed transfer cannot be undone.</p>
+    {!funds.data && !funds.busy && <p className="hint caution" role="status">Could not check your recent transfers. Make sure you have not sent this already.</p>}
     {repeated && <label className="repeat"><input type="checkbox" checked={accepted}
       onChange={event => setAccepted(event.target.checked)} />
-      <span>You sent {vnd(draft.amount)} to {draft.to} in the last two minutes. I want to send it again.</span></label>}
+      <span>You sent {vnd(draft.amount)} to {draft.to} in the last 10 minutes. I want to send it again.</span></label>}
     <div className="end"><Disclosure />
       <button type="button" className="submit" aria-disabled={!ready}
         onClick={() => { if (ready) confirm() }}>Send {vnd(draft.amount)}</button></div>

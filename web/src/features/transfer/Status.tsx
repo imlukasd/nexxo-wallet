@@ -30,7 +30,7 @@ export function Status({ state, funds, check, retry, edit, close, activity }: {
       'Looking for the original receipt. Nothing is sent again.'}</p>}
     {state.phase === 'unknown' && <>
       <p className="caveat" role="status"><Icon name="warning" />
-        <span>This transfer may already have been recorded. {state.note}</span></p>
+        <span>This transfer may already have been recorded. Keep this tab open so it can check again. {state.note}</span></p>
       <div className="end">
         <button type="button" className="submit" onClick={check}>Check again</button>
         <p className="hint">Retrying uses the same instructions and may send the money for the first time.</p>

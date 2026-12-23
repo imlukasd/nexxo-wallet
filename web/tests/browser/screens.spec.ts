@@ -71,7 +71,7 @@ test('a quick repeat of the same payment needs an explicit second consent', asyn
   await fillTransfer(page)
   await button(page, 'Review transfer').click()
   const send = button(page, 'Send 120,000 VND')
-  await expect(page.getByText(/in the last two minutes/)).toBeVisible()
+  await expect(page.getByText(/in the last 10 minutes/)).toBeVisible()
   await page.waitForTimeout(500)
   await expect(send).toBeDisabled()
   await send.click({ force: true })
@@ -81,6 +81,77 @@ test('a quick repeat of the same payment needs an explicit second consent', asyn
   await expect(heading(page, 'Transfer recorded')).toBeVisible()
   expect(api.posts).toBe(1)
 })
+
+for (const [name, minutes] of [['fast', 15], ['slow', -15]] as const) {
+  test(`the repeat warning works on a device with a ${name} clock`, async ({ page }) => {
+    await page.clock.setFixedTime(Date.now() + minutes * 60_000)
+    const api = await open(page)
+    api.wallet.items[0] = { ...outgoing, recordedAt: new Date().toISOString() }
+    await page.reload()
+    await fillTransfer(page)
+    await button(page, 'Review transfer').click()
+    await expect(page.getByText(/in the last 10 minutes/)).toBeVisible()
+    await expect(button(page, 'Send 120,000 VND')).toBeDisabled()
+  })
+}
+
+test('review says when recent transfers could not be checked, then warns once they load', async ({ page }) => {
+  const api = await open(page)
+  api.wallet.items[0] = { ...outgoing, recordedAt: new Date().toISOString() }
+  api.failRefresh = true
+  await page.reload()
+  await fillTransfer(page)
+  await button(page, 'Review transfer').click()
+  await expect(page.getByText(/Could not check your recent transfers/)).toBeVisible()
+  // Not knowing is a hint, never a block.
+  await expect(button(page, 'Send 120,000 VND')).toBeEnabled()
+  api.failRefresh = false
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByText(/in the last 10 minutes/)).toBeVisible()
+  await expect(page.getByText(/Could not check your recent transfers/)).toHaveCount(0)
+  await expect(button(page, 'Send 120,000 VND')).toBeDisabled()
+  expect(api.posts).toBe(0)
+})
+
+test('closing the tab asks first only while a transfer has no final answer', async ({ page }) => {
+  const api = await open(page)
+  const leaves = () => page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+  expect(await leaves()).toBe(true)
+  api.loseReply = true
+  await fillTransfer(page)
+  await button(page, 'Review transfer').click()
+  expect(await leaves()).toBe(true)
+  await button(page, 'Send 120,000 VND').click()
+  await expect(heading(page, 'Outcome unknown')).toBeVisible()
+  await expect(page.getByText(/Keep this tab open/)).toBeVisible()
+  const asked = page.waitForEvent('dialog', { timeout: 5000 })
+  await page.close({ runBeforeUnload: true })
+  const dialog = await asked
+  expect(dialog.type()).toBe('beforeunload')
+  await dialog.dismiss()
+  await button(page, 'Check again').click()
+  await expect(heading(page, 'Transfer recorded')).toBeVisible()
+  expect(await leaves()).toBe(true)
+  expect(api.posts).toBe(1)
+})
+
+for (const [wait, message] of [
+  ['1', 'The server is busy. Please try again in a moment.'],
+  ['42', 'Too many attempts. Please try again in 42 seconds.'],
+  ['soon', 'Too many attempts. Please try again later.'],
+] as const) {
+  test(`a refused sign-in with Retry-After ${wait} says what to do`, async ({ page }) => {
+    await mockApi(page)
+    await page.route('**/v1/login', route => route.fulfill({
+      status: 429, json: { error: 'rate_limited' }, headers: { 'Retry-After': wait },
+    }))
+    await page.goto('/')
+    await page.getByLabel('Handle', { exact: true }).fill('alice')
+    await page.getByLabel('Password', { exact: true }).fill('synthetic demo passphrase')
+    await button(page, 'Sign in').click()
+    await expect(page.getByRole('alert')).toHaveText(message)
+  })
+}
 
 test('hiding the balance masks every amount until a receipt is revealed', async ({ page }) => {
   await open(page)

@@ -54,8 +54,8 @@ test('search covers handles, exact amounts, IDs and direction filters', () => {
 test('the repeat warning needs the same recipient, amount and a recent send', () => {
   const list = entries(page('880000', [move('out', 'binh', '120000'), seed()]))
   const now = Date.parse(at)
-  assert.equal(sentRecently(list, 'binh', '120000', now + 119_000), true)
-  assert.equal(sentRecently(list, 'binh', '120000', now + 121_000), false)
+  assert.equal(sentRecently(list, 'binh', '120000', now + 599_000), true)
+  assert.equal(sentRecently(list, 'binh', '120000', now + 601_000), false)
   assert.equal(sentRecently(list, 'binh', '120001', now), false)
   assert.equal(sentRecently(list, 'chi', '120000', now), false)
 })

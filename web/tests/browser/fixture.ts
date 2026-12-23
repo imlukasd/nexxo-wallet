@@ -46,7 +46,7 @@ export async function mockApi(page: Page) {
     const url = new URL(request.url())
     const headers = request.headers()
     const reply = (status: number, body?: object) => route.fulfill({
-      status, json: body, headers: { 'Cache-Control': 'no-store', 'X-Request-ID': randomUUID() },
+      status, json: body, headers: { 'Cache-Control': 'no-store', 'X-Request-ID': randomUUID(), Date: new Date().toUTCString() },
     })
     if (request.method() === 'POST' && (headers['x-wallet-request'] !== '1' ||
         headers.origin !== 'http://localhost:8082' || !headers['content-type']?.startsWith('application/json'))) {

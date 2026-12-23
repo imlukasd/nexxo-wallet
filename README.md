@@ -47,7 +47,7 @@ A wallet, because it shows the hard part of a payment system in a small space: m
 - **Who pays.** The sender always comes from the session, never from the request body.
 - **Races.** `app.send` locks both wallets in a fixed order, then reads the balance. Of two 600,000 sends from 1,000,000, one is posted and one is denied.
 - **Retries.** Each transfer has a key. The same key always returns the first result, including a denial, even after a restart. Keys never expire.
-- **Lost replies.** The page keeps the pending transfer and looks up its receipt. It never sends again by itself. This works within the same tab. Closing the tab loses the pending transfer, so check the history before paying again.
+- **Lost replies.** The page keeps the pending transfer and looks up its receipt. It never sends again by itself. This works within the same tab. Closing the tab loses the pending transfer. The browser asks first, but check the history before paying again.
 - **Stored balances.** A trigger moves each wallet's balance with every entry. The ledger remains the source of truth.
 
 ## How sign-in works

@@ -1,7 +1,7 @@
 // nexxo-fp: abe28e1f
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { wallet, type Identity, type Wallet } from '../../api/contract.ts'
-import { readJSON, request } from '../../api/http.ts'
+import { clockSkew, readJSON, request } from '../../api/http.ts'
 import type { Appearance } from '../../appearance.ts'
 import { Disclosure, IconButton } from '../../components.tsx'
 import { Icon } from '../../icons.tsx'
@@ -55,6 +55,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   const sequence = useRef(0)
   const checkingAccess = useRef(false)
   const [data, setData] = useState<Wallet | null>(null)
+  const [skew, setSkew] = useState(0)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
   const [session] = useState(() => createTransferSession({
@@ -115,6 +116,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
       if (!current()) return
       const next = previous ? append(previous, received) : received
       checkingAccess.current = false
+      setSkew(clockSkew(response))
       setData(next)
     } catch {
       if (current()) setError(previous ? 'Could not load older activity.' : 'Balance refresh failed.')
@@ -160,6 +162,15 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   const loaded = data !== null
   const locked = state.phase !== 'idle'
   const closed = view === null
+  const unanswered = 'intent' in state
+
+  // Only this tab holds the key that can look the transfer up again.
+  useEffect(() => {
+    if (!unanswered) return
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [unanswered])
 
   // Name the page again whenever a dialog hands it back.
   useEffect(() => {
@@ -295,7 +306,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
       }
       case 'send': return {
         label: 'Send money', className: 'transfer', stage: 'send' + step + leaving,
-        body: <Send key="send" funds={funds} list={list} draft={draft} step={step} leaving={leaving} change={setDraft} go={setStep}
+        body: <Send key="send" funds={funds} list={list} skew={skew} draft={draft} step={step} leaving={leaving} change={setDraft} go={setStep}
           leave={dismiss} resume={() => setLeaving(false)} discard={home}
           confirm={() => void run(() => session.confirm({ actorId: user.id, ...draft }))} />,
       }

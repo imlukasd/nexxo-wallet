@@ -56,6 +56,13 @@ export async function readJSON(response: Response): Promise<unknown> {
   }
 }
 
+// Milliseconds to add to this device's clock to get server time, within about a
+// second. Go and any proxy send Date. Without it the device clock has to do.
+export function clockSkew(response: Response) {
+  const skew = Date.parse(response.headers.get('Date') ?? '') - Date.now()
+  return Number.isNaN(skew) ? 0 : skew
+}
+
 export function apiError(value: unknown, error: string) {
   return fields(value, 'error') && value.error === error
 }

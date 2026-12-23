@@ -66,9 +66,10 @@ export function search(list: readonly Entry[], query: string, filter: Filter = '
 }
 
 // A nudge before paying the same person twice. Only the intent key makes a retry safe.
+// `now` must be server time: a device clock can be minutes away from recordedAt.
 export function sentRecently(list: readonly Entry[], to: string, amount: string, now = Date.now()) {
   return list.some(item => item.direction === 'out' && item.counterparty === to && item.amount === amount &&
-    Math.abs(now - Date.parse(item.recordedAt)) < 120_000)
+    Math.abs(now - Date.parse(item.recordedAt)) < 600_000)
 }
 
 // Heights for the 1000 × 200 chart. Only the drawing leaves exact integers.
