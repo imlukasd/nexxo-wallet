@@ -13,7 +13,9 @@ import (
 // A write admitted before the fault was seen may still finish. With Hold an
 // operator keeps writes off from the start, across restarts.
 type Breaker struct {
-	Hold    bool // set before serving
+	Hold bool // set before serving
+	// Save records a detected fault outside this process. Set it before serving.
+	Save    func(context.Context) error
 	tripped atomic.Bool
 }
 

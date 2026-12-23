@@ -48,6 +48,20 @@ sql "INSERT INTO app.decisions (kind, debit, credit, amount, outcome)
     SELECT 'seed', '00000000-0000-0000-0000-000000000000', id, 1000000, 'posted' FROM app.users WHERE handle = 'binh';
     UPDATE app.accounts SET balance = balance - 999999 WHERE id = '$(cat "$tmp/binh.id")'" >/dev/null
 job backup.sh >"$tmp/drifted.dump" 2>/dev/null || fail "drifted backup"
+# REST-01: balances match the entries in both of these, which are still wrong.
+sql "UPDATE app.accounts SET balance = balance - 1 WHERE id = '$(cat "$tmp/binh.id")'" >/dev/null
+entry="INSERT INTO app.decisions (kind, debit, credit, k, target, amount, outcome) VALUES"
+sql "INSERT INTO app.users (handle, password_phc) VALUES ('chi', 'synthetic');
+    $entry ('send', '$(cat "$tmp/binh.id")', (SELECT id FROM app.users WHERE handle = 'chi'), gen_random_uuid(), 'alice', 5, 'posted')" >/dev/null
+job backup.sh >"$tmp/misdirected.dump" 2>/dev/null || fail "misdirected backup"
+sql "DELETE FROM app.decisions WHERE amount = 5;
+    UPDATE app.accounts AS a SET balance = (SELECT sum(CASE side WHEN 'credit' THEN amount ELSE -amount END)
+        FROM app.postings WHERE account_id = a.id) WHERE owner_id IS NOT NULL;
+    ALTER TABLE app.decisions DISABLE TRIGGER apply_posting;
+    $entry ('send', '$(cat "$tmp/alice.id")', '$(cat "$tmp/binh.id")', gen_random_uuid(), 'binh', 999999, 'posted'),
+        ('send', '$(cat "$tmp/binh.id")', '$(cat "$tmp/alice.id")', gen_random_uuid(), 'alice', 999999, 'posted');
+    ALTER TABLE app.decisions ENABLE TRIGGER apply_posting" >/dev/null
+job backup.sh >"$tmp/overdrawn.dump" 2>/dev/null || fail "overdrawn backup"
 
 # The volume belongs to this random test project.
 empty() {
@@ -69,6 +83,10 @@ done
 if job restore.sh <"$tmp/damaged.dump" >/dev/null 2>&1; then fail "a ledger without a seed was accepted"; fi
 if job restore.sh <"$tmp/drifted.dump" >"$tmp/job.log" 2>&1; then fail "a balance that differs from the ledger was accepted"; fi
 grep -q 'restored balances differ from the ledger' "$tmp/job.log" || fail "drift was refused for another reason"
+for fault in misdirected:recipient overdrawn:overdraft; do
+    if job restore.sh <"$tmp/${fault%:*}.dump" >"$tmp/job.log" 2>&1; then fail "a ${fault%:*} ledger was accepted"; fi
+    grep -q "${fault#*:}=1" "$tmp/job.log" || fail "a ${fault%:*} ledger was refused for another reason"
+done
 same "objects after a damaged ledger" 0 "$(sql "SELECT count(*) FROM pg_class WHERE relnamespace = to_regnamespace('app')")"
 
 # The database can gain a wallet between the first check and the last statement.

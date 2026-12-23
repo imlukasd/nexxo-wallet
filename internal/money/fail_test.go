@@ -31,6 +31,7 @@ func TestFailClassification(t *testing.T) {
 		{"uncertain beats cancellation", errors.Join(errUncertain, context.Canceled), 503, "unavailable", "commit_uncertain"},
 		{"integrity", fmt.Errorf("secret_row: %w", errIntegrity), 500, "internal", "integrity_error"},
 		{"database integrity", &pgconn.PgError{Code: "XX001", Message: "secret_row"}, 500, "internal", "integrity_error"},
+		{"writes stopped", &pgconn.PgError{Code: "WS001", Message: "secret_row"}, 503, "unavailable", "writes_stopped"},
 		{"client left", fmt.Errorf("secret_dsn: %w", context.Canceled), 503, "unavailable", "canceled"},
 		{"deadline", context.DeadlineExceeded, 503, "unavailable", "store_error"},
 		{"lock timeout", &pgconn.PgError{Code: "55P03", Message: "secret_row"}, 503, "unavailable", "store_error"},

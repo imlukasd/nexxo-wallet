@@ -145,6 +145,7 @@ func testWriter(t *testing.T, admin *pgx.Conn) {
 	})
 	testIntegrityFailures(t, admin)
 	testWalletLocks(t, admin)
+	t.Run("STOP02_write_stop", func(t *testing.T) { testWriteStop(t, admin) })
 }
 
 func testWriterBoundary(t *testing.T, f fixture) {

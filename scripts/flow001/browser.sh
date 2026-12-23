@@ -61,7 +61,7 @@ docker exec "$db" sh -ec '
     cd /tmp
     export GOOSE_DRIVER=postgres
     export GOOSE_DBSTRING="host=/tmp sslmode=disable dbname=flow user=wallet_migrator role=wallet_owner"
-    ./goose -dir db -table migration.goose_db_version up-to 5
+    ./goose -dir db -table migration.goose_db_version up-to 6
     # The application checks the migration version before serving traffic.
     psql -Xq -h /tmp -U postgres -d flow -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA migration TO wallet_app" \
         -c "GRANT SELECT ON migration.goose_db_version TO wallet_app"

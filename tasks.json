@@ -376,12 +376,27 @@
       "evidence": [{"revision": "0e4e2ceaa8e5553a3fdd1b7639d9e4a8080143fe", "ref": "agent-log/20261223-135701-web-003.md", "passed": []}]
     },
     {
+      "id": "MONEY-006",
+      "phase": 5,
+      "title": "Reconcile the ledger and keep writes stopped across restarts",
+      "owner": "money",
+      "status": "in_progress",
+      "dependsOn": ["MONEY-005", "OPS-001", "OPS-002"],
+      "scope": ["db/", "scripts/", "internal/edge/", "internal/money/", "internal/auth/", "cmd/wallet/", "test/", "README.md", "docs/"],
+      "acceptanceTests": [],
+      "acceptance": "A check finds any wallet that disagrees with the ledger, including errors that keep the total intact. A detected fault stops signup and transfers across restarts until the owner reopens them after a clean check.",
+      "learningDepth": "deep",
+      "learningObjectives": ["Explain why a matching total does not prove a correct ledger and why the stop needs its own transaction."],
+      "humanReview": "pending",
+      "evidence": []
+    },
+    {
       "id": "RELEASE-002",
       "phase": 5,
       "title": "Verify the authorized live release and public source",
       "owner": "integrator",
       "status": "pending",
-      "dependsOn": ["RELEASE-001", "OPS-002", "WEB-003"],
+      "dependsOn": ["RELEASE-001", "OPS-002", "WEB-003", "MONEY-006"],
       "scope": ["README.md"],
       "acceptanceTests": ["SHIP-01"],
       "acceptance": "Only after separate publication and deployment approval, verify the released revision, signed-out links, license, HTTPS signup, send, refresh and sign-in.",

@@ -40,7 +40,17 @@ for route in /v1/transfers /v1/signup /readyz; do
 done
 pass "one alarm, and each refusal is logged"
 
-# The stop lives in memory. A restart forgets it until the fault is seen again.
+# STOP-01: the stop is saved. Nobody touches the damaged wallet after the restart.
+dc restart app >/dev/null 2>&1
+await /healthz 200
+stopped "after a restart"
+same "saved stop" 1 "$(sql "SELECT count(*) FROM app.write_stops WHERE cleared_at IS NULL")"
+if dc run --rm -T migrate resume.sh >/dev/null 2>&1 </dev/null; then fail "writes reopened on a damaged ledger"; fi
+stopped "after a refused resume"
+pass "a restart keeps every write stopped"
+
+# Forget the stop as the owner, to prove that a send finds the fault as well.
+sql "UPDATE app.write_stops SET cleared_at = now()" >/dev/null
 dc restart app >/dev/null 2>&1
 await /readyz 200
 same "damaged wallet sends" 500 "$(send alice binh 1000 "$(uuid4)")"
