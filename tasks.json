@@ -349,15 +349,16 @@
       "phase": 5,
       "title": "Resolve client addresses behind a trusted proxy",
       "owner": "integrator",
-      "status": "in_review",
+      "status": "done",
       "dependsOn": ["OPS-001", "AUTH-003"],
       "scope": ["internal/edge/", "internal/auth/", "cmd/wallet/", "scripts/ops001/tls.sh", "README.md", "docs/security.md", "docs/local-development.md"],
       "acceptanceTests": [],
       "acceptance": "Behind a configured proxy, signup and login limits follow the real client network, forged addresses do not help, and unsafe or missing proxy settings fail visibly.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain which part of X-Forwarded-For is evidence and which part is the client's claim."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "Candidate accepted in chat on 2026-12-23, without a separate log",
+      "evidence": [{"revision": "f601d2bf264978fcb8fa2c85ea7c31c3bdc618d6", "ref": "agent-log/20261223-102926-ops-002-green.md", "passed": []}]
     },
     {
       "id": "RELEASE-002",
