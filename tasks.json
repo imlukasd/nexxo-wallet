@@ -380,15 +380,16 @@
       "phase": 5,
       "title": "Reconcile the ledger and keep writes stopped across restarts",
       "owner": "money",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": ["MONEY-005", "OPS-001", "OPS-002"],
       "scope": ["db/", "scripts/", "internal/edge/", "internal/money/", "internal/auth/", "cmd/wallet/", "test/", "README.md", "docs/"],
       "acceptanceTests": [],
       "acceptance": "A check finds any wallet that disagrees with the ledger, including errors that keep the total intact. A detected fault stops signup and transfers across restarts until the owner reopens them after a clean check.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain why a matching total does not prove a correct ledger and why the stop needs its own transaction."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "Candidate authorized commit and push in chat on 2026-12-23 and waived a separate acceptance",
+      "evidence": [{"revision": "3aa5ee7e86b77f1abd83e1f79c4e6fcb61df31f3", "ref": "agent-log/20261223-144046-money-006-green.md", "passed": []}]
     },
     {
       "id": "RELEASE-002",
