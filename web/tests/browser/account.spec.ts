@@ -19,7 +19,10 @@ test('AUTH-04: an unused page warns, stays signed in on request and otherwise cl
   // The clock moves little after each question, because it also runs the
   // 15-second request timeout. Another tab was used meanwhile, so the first question changes nothing.
   api.seconds = 500
+  const answer = page.waitForResponse('**/v1/me')
   await page.clock.runFor(828_000)
+  // Nothing on the page shows this answer. Without waiting, the next jump would time the question out.
+  await (await answer).finished()
   await expect(idle(page)).toBeHidden()
   api.seconds = 59
   await page.clock.runFor(432_000)

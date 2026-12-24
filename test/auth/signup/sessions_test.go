@@ -278,6 +278,9 @@ func TestConcurrentPasswordChanges(t *testing.T) {
 		results <- second.send(t, "POST", "password", change(phrase, "yet another fixture passphrase"))
 	}()
 	f.waitFor(t, "both changes", func() bool {
+		// This connection holds a transaction, which keeps its first list of
+		// backends. Without a refresh a connection opened later stays unseen.
+		f.exec(t, "SELECT pg_stat_clear_snapshot()")
 		var n int
 		err := f.observe.QueryRow(t.Context(), "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock'").Scan(&n)
 		return err == nil && n == 2
