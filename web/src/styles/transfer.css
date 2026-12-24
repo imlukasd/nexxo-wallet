@@ -795,15 +795,16 @@ div.payTo:hover {
 .pinField {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(6,1fr);
+  grid-template-columns: repeat(6,1fr) 40px;
+  align-items: center;
   gap: 8px;
-  max-width: 336px;
+  max-width: 384px;
 }
 
 .pinField input {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  inset: 0 48px 0 0;
+  width: calc(100% - 48px);
   height: 100%;
   padding: 0;
   border: 0;
@@ -811,6 +812,11 @@ div.payTo:hover {
   color: transparent;
   caret-color: transparent;
   outline: 0;
+}
+
+/* Edge draws its own eye, which would reveal the transparent text. */
+.pinField input::-ms-reveal, .authForm input::-ms-reveal {
+  display: none;
 }
 
 .pinField input::selection {
@@ -835,7 +841,17 @@ div.payTo:hover {
   background: var(--tint);
 }
 
-.cell.on::after {
+/* The same look as the eye of the sign-in form. */
+.pinField .icon {
+  background: none;
+}
+
+.cell.shown {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cell.on:not(.shown)::after {
   content: '';
   width: 10px;
   height: 10px;
@@ -856,7 +872,7 @@ div.payTo:hover {
   .cell {
     border-color: CanvasText;
   }
-  .cell.on::after {
+  .cell.on:not(.shown)::after {
     background: CanvasText;
     forced-color-adjust: none;
   }

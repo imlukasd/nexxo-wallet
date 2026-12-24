@@ -13,23 +13,29 @@ const digits = (value: string) => /^\d{6}$/.test(value)
 // The server refuses the same PINs.
 const weak = (pin: string) => /^(\d)\1{5}$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)
 
-// Six cells show how many digits are typed. The input itself stays one field, so
+// Six cells show how many digits are typed, or the digits on request. The input itself stays one field, so
 // pasting, deleting and screen readers work as usual.
 function PinField({ name, label, invalid, hint }: { name: string; label: string; invalid?: boolean; hint?: string }) {
   const input = useRef<HTMLInputElement>(null)
-  const [typed, setTyped] = useState(0)
+  const [typed, setTyped] = useState('')
+  const [hidden, setHidden] = useState(true)
   useEffect(() => {
     const form = input.current?.form
-    const clear = () => setTyped(0)
+    const clear = () => {
+      setTyped('')
+      setHidden(true)
+    }
     form?.addEventListener('reset', clear)
     return () => form?.removeEventListener('reset', clear)
   }, [])
   return <><label htmlFor={'pin-' + name}>{label}</label>
     <div className="pinField">
-      <input ref={input} id={'pin-' + name} name={name} type="password" inputMode="numeric" autoComplete="off" maxLength={6}
-        required aria-invalid={invalid} aria-describedby={hint} onChange={event => setTyped(event.target.value.length)} />
+      <input ref={input} id={'pin-' + name} name={name} type={hidden ? 'password' : 'text'} inputMode="numeric" autoComplete="off" maxLength={6}
+        required aria-invalid={invalid} aria-describedby={hint} onChange={event => setTyped(event.target.value)} />
       {[0, 1, 2, 3, 4, 5].map(cell => <span key={cell} aria-hidden="true"
-        className={'cell' + (cell < typed ? ' on' : '') + (cell === Math.min(typed, 5) ? ' next' : '')} />)}
+        className={'cell' + (cell < typed.length ? hidden ? ' on' : ' on shown' : '') + (cell === Math.min(typed.length, 5) ? ' next' : '')}>
+        {hidden ? '' : typed[cell]}</span>)}
+      <IconButton icon={hidden ? 'eye' : 'hide'} size={18} label={hidden ? 'Show PIN' : 'Hide PIN'} onClick={() => setHidden(!hidden)} />
     </div></>
 }
 
