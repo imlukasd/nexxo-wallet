@@ -85,7 +85,11 @@ type credentials struct {
 // admitNetwork applies the per-network limit and returns the client network key
 // used for login pair limits.
 func (s *Service) admitNetwork(w http.ResponseWriter, r *http.Request, addresses *attemptLimiter, limit int) (string, bool) {
-	addr, err := edge.ClientAddr(r, s.TrustedProxies)
+	resolve := edge.ClientAddr
+	if s.RealIP {
+		resolve = edge.RealIP
+	}
+	addr, err := resolve(r, s.TrustedProxies)
 	if err != nil {
 		// A deployment fault, not a client error. Counting it under the proxy
 		// would silently put every client back under one limit.

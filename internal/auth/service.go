@@ -10,10 +10,10 @@ import (
 
 // Service owns the per-instance limits. Share one instance across all auth routes.
 type Service struct {
-	// TrustedProxies are the ingress ranges whose X-Forwarded-For is believed.
+	// TrustedProxies are the ingress ranges whose client address is believed.
 	// Set it before serving. Empty means clients connect directly.
 	TrustedProxies []netip.Prefix
-	// RealIP is unused until the tests are approved.
+	// RealIP reads the client from X-Real-IP instead of X-Forwarded-For.
 	RealIP bool
 
 	pool            *pgxpool.Pool

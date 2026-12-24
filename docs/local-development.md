@@ -24,6 +24,7 @@ With Docker Compose and a free port 8080, run `docker compose up --build` and op
 | PGPASSWORD | Its own secret. The published demo password is refused |
 | PGSSLMODE | `verify-full`. Point PGSSLROOTCERT at the provider's authority if it is not publicly trusted |
 | WALLET_TRUSTED_PROXIES | Comma-separated address ranges of every proxy between the browser and the app, for example `10.20.0.0/16`. Only a literal `/0` is refused, so list the narrowest ranges that contain your proxies and no clients |
+| WALLET_CLIENT_HEADER | Leave it unset to read `X-Forwarded-For`. Set `X-Real-IP` only for a host that overwrites that header with the client it saw. Any other value is refused |
 | WALLET_HTTP_HOST | `0.0.0.0` in a container, behind an ingress that ends HTTPS |
 
 `scripts/release/bootstrap.sh` and `migrate.sh` read the same PG variables. Set PGSSLMODE=verify-full for them as well: neither script enforces it, and their logins are more powerful than the app's. Bootstrap needs a superuser.
@@ -32,9 +33,20 @@ Readiness proves the login, privileges, version, trigger binding and function si
 
 Run one instance: request limits live in memory.
 
-The ingress must append the address it saw to `X-Forwarded-For`. The app reads that header from the right and stops at the first address outside `WALLET_TRUSTED_PROXIES`. Signup and login answer 503 and log `untrusted_peer` when the connection comes from elsewhere, or `client_address_unknown` when the header gives no usable address. Readiness does not check this, so confirm a release with a real signup.
+By default the ingress must append the address it saw to `X-Forwarded-For`. The app reads that header from the right and stops at the first address outside `WALLET_TRUSTED_PROXIES`. Signup, login and password change answer 503 and log `untrusted_peer` when the connection comes from elsewhere, or `client_address_unknown` when the header gives no usable address. Readiness does not check this, so confirm a release with a real signup.
 
-Two mistakes stay silent. Anyone inside a listed range can claim any address. A proxy that is not listed, such as a CDN in front of the ingress, counts as one client, and all its visitors share one limit. Before release, measure the headers of the chosen host, including a request that sends its own `X-Forwarded-For` lines, and confirm that two different networks get separate limits.
+With `WALLET_CLIENT_HEADER=X-Real-IP` the app reads only that header, still only from a peer in `WALLET_TRUSTED_PROXIES`. A missing, repeated or malformed value, or an address inside those ranges, answers 503 in the same way and never falls back to `X-Forwarded-For`.
+
+Railway needs this mode, with `WALLET_TRUSTED_PROXIES=100.64.0.0/10`. Measured on 2026-12-24 from two networks: it replaced forged `X-Real-IP` and `X-Forwarded-For` values and set `X-Real-IP` to the caller. Other headers, such as `CF-Connecting-IP`, passed through, and the app reads none of them. It also added a hop to `X-Forwarded-For` whose range differed between its Singapore and Hong Kong edges. Railway documents the header, not the peer range. No caller used IPv6. If the range changes, signup, login and password change answer 503 with `untrusted_peer`. Another service in the same Railway project could reach the app directly and claim any address, so run nothing untrusted there.
+
+Four mistakes stay silent, and a normal signup works with all of them:
+
+- Anyone inside a listed range can claim any address.
+- A proxy that is not listed, such as a CDN in front of the ingress, counts as one client, and all its visitors share one limit.
+- Leaving out `WALLET_CLIENT_HEADER` on a host like Railway has the same effect, because its extra hop counts as the client.
+- Selecting `X-Real-IP` on a host that passes on the client's own value gives a client a new limit with every forged value.
+
+Before release, measure the headers of the chosen host, including requests that send their own `X-Forwarded-For` and `X-Real-IP`. On the released app, confirm that two networks get separate limits and that a forged header does not reset one.
 
 ## When writes stop
 

@@ -120,7 +120,7 @@ func TestFoundationRoutes(t *testing.T) {
 func TestAssetCaching(t *testing.T) {
 	const forever = "public, max-age=31536000, immutable"
 	file := &fstest.MapFile{Data: []byte("x")}
-	h := walletRoutes("http://localhost:8080", false, false, nil, fstest.MapFS{
+	h := walletRoutes("http://localhost:8080", false, false, false, nil, fstest.MapFS{
 		"index.html":                  file,
 		"assets/index-D9cYa2J5.js":    file,
 		"assets/tide-DHM2_Q9z.webp":   file,

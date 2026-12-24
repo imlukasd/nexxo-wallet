@@ -68,7 +68,7 @@ Trade-offs: there is no second factor, and a forgotten password cannot be recove
 
 ## Evidence
 
-The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [latest log](agent-log/20261223-151127-auth-004.md) repeats every group on the current code, except the API contract check, which CI runs.
+The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [latest log](agent-log/20261224-083104-release-002-client-header-green.md) repeats every group on the current code, except the API contract check, which CI runs.
 
 | Question | Test | Observed | Limitation |
 |---|---|---|---|
@@ -100,7 +100,7 @@ Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evalu
 ## Limits and next steps
 
 - **Reconciliation runs outside requests.** A [command](docs/local-development.md#when-writes-stop) compares every wallet with the ledger and stops writes on a mismatch. It took about 7 s for 2 million entries. The live host still has to schedule it and send the alert. A payment rewritten consistently in every table needs a record outside this database.
-- **One instance.** Request limits live in memory, so a restart clears them and a second instance would double them. Behind a proxy they follow the client address the proxy reports. That still has to be measured on the chosen host.
+- **One instance.** Request limits live in memory, so a restart clears them and a second instance would double them. Behind a proxy they follow the client address the proxy reports, which was [measured on the chosen host](docs/local-development.md#live-settings) before release.
 - **Refused transfers are stored.** They no longer slow reads but use space, up to 20 a minute per user.
 - **Busy recipients.** Everyone who pays the same wallet waits for its lock. A large product would post incoming credits separately.
 - **Migrations 004, 005 and 008 block transfers while they run.** 004 and 005 took 0.8 s and 2.9 s on about 2 million entries. 008 took 1.7 s. 007 briefly blocks sign-in too. A live system would need an online migration.

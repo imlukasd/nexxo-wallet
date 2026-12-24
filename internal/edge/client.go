@@ -28,10 +28,7 @@ func ClientAddr(r *http.Request, trusted []netip.Prefix) (netip.Addr, error) {
 	if len(trusted) == 0 {
 		return addr, nil
 	}
-	isProxy := func(a netip.Addr) bool {
-		return slices.ContainsFunc(trusted, func(p netip.Prefix) bool { return p.Contains(a) })
-	}
-	if !isProxy(addr) {
+	if !within(trusted, addr) {
 		return netip.Addr{}, ErrUntrustedPeer
 	}
 	for _, line := range slices.Backward(r.Header.Values("X-Forwarded-For")) {
@@ -46,7 +43,7 @@ func ClientAddr(r *http.Request, trusted []netip.Prefix) (netip.Addr, error) {
 			if err != nil {
 				return netip.Addr{}, ErrClientUnknown
 			}
-			if addr = addr.Unmap(); !isProxy(addr) {
+			if addr = addr.Unmap(); !within(trusted, addr) {
 				return addr, nil
 			}
 		}
@@ -54,7 +51,29 @@ func ClientAddr(r *http.Request, trusted []netip.Prefix) (netip.Addr, error) {
 	return netip.Addr{}, ErrClientUnknown
 }
 
-// RealIP is a placeholder that keeps the current behaviour until the tests are approved.
+// RealIP is for a host that overwrites X-Real-IP with the client it saw, and
+// whose own hops in X-Forwarded-For have no stable range. Only a trusted peer
+// is believed. A missing or odd value never falls back to another header.
 func RealIP(r *http.Request, trusted []netip.Prefix) (netip.Addr, error) {
-	return ClientAddr(r, trusted)
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		return netip.Addr{}, ErrClientUnknown
+	}
+	if !within(trusted, peer.Addr().Unmap()) {
+		return netip.Addr{}, ErrUntrustedPeer
+	}
+	values := r.Header.Values("X-Real-IP")
+	if len(values) != 1 {
+		return netip.Addr{}, ErrClientUnknown
+	}
+	addr, err := netip.ParseAddr(values[0])
+	addr = addr.Unmap()
+	if err != nil || addr.IsUnspecified() || addr.Zone() != "" || within(trusted, addr) {
+		return netip.Addr{}, ErrClientUnknown
+	}
+	return addr, nil
+}
+
+func within(ranges []netip.Prefix, addr netip.Addr) bool {
+	return slices.ContainsFunc(ranges, func(p netip.Prefix) bool { return p.Contains(addr) })
 }

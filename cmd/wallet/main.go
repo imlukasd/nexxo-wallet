@@ -54,7 +54,7 @@ func routes(origin string) http.Handler {
 // Files copied from web/public keep a fixed name and must not match.
 var hashedAsset = regexp.MustCompile(`^.+-[A-Za-z0-9_-]{8}\.[a-z0-9]+$`)
 
-func walletRoutes(origin string, live, hold bool, pool *pgxpool.Pool, dist fs.FS, proxies ...netip.Prefix) http.Handler {
+func walletRoutes(origin string, live, hold, realIP bool, pool *pgxpool.Pool, dist fs.FS, proxies ...netip.Prefix) http.Handler {
 	mux := baseMux()
 	breaker := &edge.Breaker{
 		Hold: hold,
@@ -70,6 +70,7 @@ func walletRoutes(origin string, live, hold bool, pool *pgxpool.Pool, dist fs.FS
 	mux.HandleFunc("GET /readyz", readiness(pool))
 	identity := auth.New(pool, live)
 	identity.TrustedProxies = proxies
+	identity.RealIP = realIP
 	identity.Register(mux)
 	money.Register(mux, pool, edge.NewGuard(identity.Resolve))
 
@@ -133,6 +134,19 @@ func trustedProxies(live bool) ([]netip.Prefix, error) {
 	return ranges, nil
 }
 
+// clientHeader reports whether the ingress names the client in X-Real-IP. Any
+// other name stops the start: a wrong one could trust what a client sends.
+func clientHeader(live bool) (realIP bool, err error) {
+	switch value := os.Getenv("WALLET_CLIENT_HEADER"); {
+	case value == "":
+		return false, nil
+	case live && value == "X-Real-IP":
+		return true, nil
+	default:
+		return false, errors.New("invalid WALLET_CLIENT_HEADER")
+	}
+}
+
 func run(ctx context.Context) error {
 	var live bool
 	switch os.Getenv("WALLET_MODE") {
@@ -177,6 +191,10 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	realIP, err := clientHeader(live)
+	if err != nil {
+		return err
+	}
 	var handler http.Handler
 	if !live && os.Getenv("PGUSER") == "" && os.Getenv("PGDATABASE") == "" {
 		handler = routes(origin)
@@ -198,7 +216,7 @@ func run(ctx context.Context) error {
 		if info, err := dist.Stat("index.html"); err != nil || !info.Mode().IsRegular() {
 			return errors.New("missing web/dist/index.html")
 		}
-		handler = walletRoutes(origin, live, hold, pool, dist.FS(), proxies...)
+		handler = walletRoutes(origin, live, hold, realIP, pool, dist.FS(), proxies...)
 	}
 	server := http.Server{
 		Addr:              host + ":" + port,
