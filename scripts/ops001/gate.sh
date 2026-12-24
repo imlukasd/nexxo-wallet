@@ -26,7 +26,7 @@ PATH=$tmp/bin:$PATH
 export PATH
 good='echo "--- PASS: TestStandIn (0.00s)"; echo "PASS stand-in"'
 # The suites are named here, not read from check.sh, so dropping one is noticed.
-db='scripts/db001/postgres.sh test/auth/postgres.sh test/auth/signup.sh test/evals/postgres.sh test/money/http.sh test/money/postgres.sh'
+db='scripts/db001/postgres.sh test/auth/postgres.sh test/auth/signup.sh test/evals/postgres.sh test/money/http.sh test/money/postgres.sh test/pin/postgres.sh'
 browser='scripts/flow001/browser.sh test/evals/browser.sh'
 ops='breaker hold migrate privileges ready reconcile restore resume start stop tls'
 for file in $db $browser; do [ -f "$file" ] || fail "missing $file"; done

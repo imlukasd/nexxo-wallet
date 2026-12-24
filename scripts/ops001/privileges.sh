@@ -30,14 +30,19 @@ extra "stop function revoked" "REVOKE EXECUTE ON FUNCTION app.stop_writes(text) 
 extra "session update" "GRANT UPDATE (last_seen_at) ON app.sessions TO wallet_app" "REVOKE UPDATE (last_seen_at) ON app.sessions FROM wallet_app"
 extra "password function revoked" "REVOKE EXECUTE ON FUNCTION app.change_password(bytea,integer,text,bytea) FROM wallet_app" \
     "GRANT EXECUTE ON FUNCTION app.change_password(bytea,integer,text,bytea) TO wallet_app"
+extra "PIN tries update" "GRANT UPDATE (tries) ON app.transfer_pins TO wallet_app" "REVOKE UPDATE (tries) ON app.transfer_pins FROM wallet_app"
+extra "PIN insert" "GRANT INSERT ON app.transfer_pins TO wallet_app" "REVOKE INSERT ON app.transfer_pins FROM wallet_app"
+for name in 'set_pin(bytea,integer,text)' 'reserve_pin_try(uuid)' 'clear_pin_tries(uuid,integer,integer)'; do
+    extra "app.$name revoked" "REVOKE EXECUTE ON FUNCTION app.$name FROM wallet_app" "GRANT EXECUTE ON FUNCTION app.$name TO wallet_app"
+done
 extra "create in public" "GRANT CREATE ON SCHEMA public TO wallet_app" "REVOKE CREATE ON SCHEMA public FROM wallet_app"
 extra "ledger trigger" "GRANT TRIGGER ON app.decisions TO wallet_app" "REVOKE TRIGGER ON app.decisions FROM wallet_app"
 # The privilege functions ignore rights that need an explicit SET ROLE.
 sql "CREATE ROLE helper; GRANT USAGE ON SCHEMA app TO helper; GRANT UPDATE ON app.decisions TO helper" >/dev/null
 extra "writer role behind SET ROLE" "GRANT helper TO wallet_app WITH INHERIT FALSE, SET TRUE" "REVOKE helper FROM wallet_app"
 extra "superuser runtime" "ALTER ROLE wallet_app SUPERUSER" "ALTER ROLE wallet_app NOSUPERUSER"
-extra "transfer function revoked" "REVOKE EXECUTE ON FUNCTION app.send(uuid,uuid,text,bigint) FROM wallet_app" \
-    "GRANT EXECUTE ON FUNCTION app.send(uuid,uuid,text,bigint) TO wallet_app"
+extra "transfer function revoked" "REVOKE EXECUTE ON FUNCTION app.send(uuid,uuid,text,bigint,integer) FROM wallet_app" \
+    "GRANT EXECUTE ON FUNCTION app.send(uuid,uuid,text,bigint,integer) TO wallet_app"
 
 # A server that logs every statement must not record the role passwords.
 sql "ALTER SYSTEM SET log_statement = 'all'" >/dev/null
@@ -48,7 +53,7 @@ dc run --rm bootstrap bootstrap.sh >/dev/null 2>&1 || fail "bootstrap rerun"
 dc logs --no-color >"$tmp/all.log" 2>&1
 grep -q "statement: SELECT 'logging marker'" "$tmp/all.log" ||
     fail "statement logging was not active"
-for secret in local-demo-app local-demo-migrator local-demo-superuser 'synthetic demo passphrase'; do
+for secret in local-demo-app local-demo-migrator local-demo-superuser 'synthetic demo passphrase' 482915; do
     if grep -Fq "$secret" "$tmp/all.log"; then fail "a password appears in the logs"; fi
 done
 pass "no password in any container log"

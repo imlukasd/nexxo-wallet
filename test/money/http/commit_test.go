@@ -189,7 +189,7 @@ func TestLostCommit(t *testing.T) {
 			}
 			other := intent{chi, p.key, "binh", p.amount}
 			// A single autocommit statement leaves the explicit COMMIT fault armed.
-			if _, err := f.pool.Exec(t.Context(), "SELECT * FROM app.send($1,$2,'binh',120000)", chi, other.key); err != nil {
+			if _, err := f.pool.Exec(t.Context(), "SELECT * FROM app.send($1,$2,'binh',120000,1)", chi, other.key); err != nil {
 				t.Fatal(err)
 			}
 			otherID := f.stored(t, other, "posted")
@@ -240,7 +240,7 @@ func TestCommitFaultControl(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer tx.Rollback(ctx)
-			if _, err := tx.Exec(ctx, "SELECT * FROM app.send($1,$2,'binh',120000)", alice, key(1)); err != nil {
+			if _, err := tx.Exec(ctx, "SELECT * FROM app.send($1,$2,'binh',120000,1)", alice, key(1)); err != nil {
 				t.Fatal(err)
 			}
 			if tx.Commit(ctx) == nil || !loss.cut.Load() {

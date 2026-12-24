@@ -27,7 +27,7 @@ var (
 type service struct{ pool *pgxpool.Pool }
 
 // Register uses the same session guard and per-actor send budget for all routes.
-func Register(mux *http.ServeMux, pool *pgxpool.Pool, guard edge.Guard) {
+func Register(mux *http.ServeMux, pool *pgxpool.Pool, guard edge.Guard, _ edge.Approve) {
 	s := service{pool: pool}
 	mux.HandleFunc("POST /v1/transfers", guard(s.transfer))
 	mux.HandleFunc("GET /v1/receipt", guard(s.receipt))
@@ -71,8 +71,9 @@ func (s service) transfer(w http.ResponseWriter, r *http.Request, user edge.User
 		return
 	}
 	var body struct {
-		To     string `json:"to"`
-		Amount string `json:"amount"`
+		To     string  `json:"to"`
+		Amount string  `json:"amount"`
+		PIN    *string `json:"pin"`
 	}
 	if !edge.StrictJSON(w, r, &body) {
 		return

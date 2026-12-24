@@ -1,7 +1,7 @@
 // nexxo-fp: 7252481f
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
-import { alice, fillTransfer, mockApi, openAccount, other, outgoing, row } from './fixture.ts'
+import { alice, enterPin, fillTransfer, mockApi, openAccount, other, outgoing, row } from './fixture.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const balance = (page: Page) => page.getByLabel('Available balance', { exact: true })
@@ -65,6 +65,7 @@ test('session expiry and same-user login recover a lost transfer without a secon
   api.loseReply = true
   await page.goto('/')
   await openReview(page)
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await expect(button(page, 'Check again')).toBeVisible()
   api.user = null
@@ -171,6 +172,7 @@ for (const width of [320, 390, 768, 1440]) {
     await expect(button(page, 'Send 1,000,000 VND')).toBeVisible()
     expect(await fits()).toBe(true)
     expect(await page.getByRole('dialog').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await enterPin(page)
     await button(page, 'Send 1,000,000 VND').click()
     await expect(button(page, 'Copy transfer ID ' + api.decision?.id)).toBeVisible()
     expect(await fits()).toBe(true)

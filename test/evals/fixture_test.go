@@ -84,13 +84,14 @@ func start(t *testing.T, configure func(*pgxpool.Config), names ...string) *scen
 	mux := http.NewServeMux()
 	authn := auth.New(pool, false)
 	authn.Register(mux)
-	money.Register(mux, pool, edge.NewGuard(authn.Resolve))
+	money.Register(mux, pool, edge.NewGuard(authn.Resolve), authn.ApprovePIN)
 	s := &scenario{t: t, db: db, pool: pool, handler: edge.Middleware(origin, mux), users: map[string]*person{}}
 	s.server = httptest.NewServer(s.handler)
 	t.Cleanup(s.server.Close)
 	s.server.Client().Timeout = 8 * time.Second
 	for _, name := range names {
-		payload, err := json.Marshal(map[string]string{"handle": name, "password": rand.Text()})
+		password := rand.Text()
+		payload, err := json.Marshal(map[string]string{"handle": name, "password": password})
 		check(t, err)
 		r := s.request("POST", "/v1/signup", nil, "", string(payload))
 		resp, err := s.server.Client().Do(r)
@@ -109,6 +110,7 @@ func start(t *testing.T, configure func(*pgxpool.Config), names ...string) *scen
 		p := &person{id: identity.User.ID, name: name, cookie: resp.Cookies()[0]}
 		check(t, db.QueryRow(ctx, "SELECT id::text FROM app.decisions WHERE kind='seed' AND credit=$1 AND amount=1000000", p.id).Scan(&p.seed))
 		s.users[name] = p
+		s.call(s.request("POST", "/v1/pin", p, "", fmt.Sprintf(`{"password":%q,"pin":%q}`, password, pin)), 204)
 	}
 	return s
 }
@@ -150,6 +152,9 @@ func (s *scenario) call(r *http.Request, code int) []byte {
 	return readResponse(s.t, resp, code)
 }
 
+// Every new transfer needs a PIN.
+const pin = "482915"
+
 func key(n int) string { return fmt.Sprintf("20000000-0000-4000-8000-%012x", n) }
 
 func (s *scenario) instruction(from, to string, n int, amount int64, outcome string) receipt {
@@ -168,7 +173,7 @@ func (s *scenario) actor(id string) *person {
 
 func (s *scenario) post(p receipt) *http.Request {
 	return s.request("POST", "/v1/transfers", s.actor(p.actorID), p.key,
-		fmt.Sprintf(`{"to":%q,"amount":"%d"}`, p.to, p.amount))
+		fmt.Sprintf(`{"to":%q,"amount":"%d","pin":%q}`, p.to, p.amount, pin))
 }
 
 func (s *scenario) lookup(p receipt) *http.Request {

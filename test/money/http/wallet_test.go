@@ -100,7 +100,7 @@ func (f *fixture) history(t *testing.T, actor, balance string) {
 func (f *fixture) addMovement(t *testing.T, n int) {
 	t.Helper()
 	var result string
-	err := f.pool.QueryRow(t.Context(), "SELECT outcome FROM app.send($1,$2,'binh',1)", alice, key(n)).Scan(&result)
+	err := f.pool.QueryRow(t.Context(), "SELECT outcome FROM app.send($1,$2,'binh',1,1)", alice, key(n)).Scan(&result)
 	if err != nil || result != "posted" {
 		t.Fatalf("history setup: expected posted: %v", err)
 	}

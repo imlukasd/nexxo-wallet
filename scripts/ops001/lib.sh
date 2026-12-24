@@ -62,10 +62,12 @@ signup() { post "$1" /v1/signup "{\"handle\":\"$1\",\"password\":\"synthetic dem
 join() {
     same "signup $1" 201 "$(signup "$1")"
     field id "$tmp/$1.body" >"$tmp/$1.id"
+    same "PIN of $1" 204 "$(post "$1" /v1/pin '{"password":"synthetic demo passphrase","pin":"482915"}' \
+        -H "X-Actor-ID: $(cat "$tmp/$1.id")")"
 }
 # send <from> <to> <amount> <key>
 send() {
-    post "$1" /v1/transfers "{\"to\":\"$2\",\"amount\":\"$3\"}" \
+    post "$1" /v1/transfers "{\"to\":\"$2\",\"amount\":\"$3\",\"pin\":\"482915\"}" \
         -H "X-Actor-ID: $(cat "$tmp/$1.id")" -H "Idempotency-Key: $4"
 }
 balance() {

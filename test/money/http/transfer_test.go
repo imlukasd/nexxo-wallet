@@ -17,7 +17,7 @@ type intent struct {
 func payment(n int) intent { return intent{alice, key(n), "binh", "120000"} }
 
 func (p intent) post(t *testing.T, f *fixture) *http.Request {
-	return f.request(t, p.actor, "transfers", p.key, fmt.Sprintf(`{"to":%q,"amount":%q}`, p.to, p.amount))
+	return f.request(t, p.actor, "transfers", p.key, fmt.Sprintf(`{"to":%q,"amount":%q,"pin":%q}`, p.to, p.amount, pin))
 }
 
 func (p intent) get(t *testing.T, f *fixture) *http.Request {
@@ -175,7 +175,7 @@ func TestReceiptControl(t *testing.T) {
 	f := setup(t)
 	a, b := payment(1), payment(2)
 	for _, p := range []intent{a, b} {
-		if _, err := f.pool.Exec(t.Context(), "SELECT * FROM app.send($1,$2,$3,$4)", p.actor, p.key, p.to, int64(120000)); err != nil {
+		if _, err := f.pool.Exec(t.Context(), "SELECT * FROM app.send($1,$2,$3,$4,1)", p.actor, p.key, p.to, int64(120000)); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -12,6 +12,7 @@ const actorHeader = id => ({ 'X-Actor-ID': id })
 let step = 'start browser'
 let posts = 0
 let blocked = 0
+const pin = '482915'
 
 // Use a separate observer. Never include SQL, cookies, request bodies or keys in failures.
 function sql(input) {
@@ -157,6 +158,12 @@ async function payment(alice) {
   await expect(page.getByText('This is your first transfer to binh')).toBeVisible()
   await expect(page.locator('.reviewSum > span')).toHaveText('120,000 VND')
   expect(posts).toBe(0)
+  // The first transfer is the moment to choose a PIN.
+  await page.getByLabel('Password', { exact: true }).fill(alice.password)
+  await page.getByLabel('New PIN', { exact: true }).fill(pin)
+  await page.getByLabel('Repeat new PIN', { exact: true }).fill(pin)
+  await clickFor(page, 'Save PIN', '/v1/pin', 204)
+  await page.getByLabel('Transfer PIN', { exact: true }).fill(pin)
   const response = await clickFor(page, 'Send 120,000 VND', '/v1/transfers', 201)
   const key = await response.request().headerValue('idempotency-key')
   const receipt = await response.json()

@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { alice, fillTransfer, mockApi, openActivity, outgoing, row } from './fixture.ts'
+import { alice, enterPin, fillTransfer, mockApi, openActivity, outgoing, row } from './fixture.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
@@ -57,6 +57,7 @@ test('a balance that looks too low is a hint and the server still decides', asyn
   await fillTransfer(page, 'binh', '900000')
   await expect(page.getByText(/more than your last loaded balance/)).toBeVisible()
   await button(page, 'Review transfer').click()
+  await enterPin(page)
   await button(page, 'Send 900,000 VND').click()
   await expect(heading(page, 'Transfer declined')).toBeVisible()
   await expect(page.getByRole('alert')).toContainText('No money moved')
@@ -77,6 +78,7 @@ test('a quick repeat of the same payment needs an explicit second consent', asyn
   await send.click({ force: true })
   expect(api.posts).toBe(0)
   await page.getByRole('checkbox').check()
+  await enterPin(page)
   await send.click()
   await expect(heading(page, 'Transfer recorded')).toBeVisible()
   expect(api.posts).toBe(1)
@@ -121,6 +123,7 @@ test('closing the tab asks first only while a transfer has no final answer', asy
   await fillTransfer(page)
   await button(page, 'Review transfer').click()
   expect(await leaves()).toBe(true)
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await expect(heading(page, 'Outcome unknown')).toBeVisible()
   await expect(page.getByText(/Keep this tab open/)).toBeVisible()

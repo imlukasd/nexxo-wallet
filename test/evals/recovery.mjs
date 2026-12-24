@@ -8,6 +8,7 @@ const { chromium, expect } = createRequire(new URL('../../web/package.json', imp
 const [, , port, container] = process.argv
 const origin = 'http://localhost:' + port
 const write = { Origin: origin, 'X-Wallet-Request': '1' }
+const pin = '482915'
 let step = 'start'
 let browser
 
@@ -27,6 +28,8 @@ async function run() {
   }
   const a = await account(ui, 'signup', creds, 201)
   const b = await account(other, 'signup', { handle: 'binh', password: randomUUID() }, 201)
+  const saved = await ui.request.post('/v1/pin', { data: { password: creds.password, pin }, headers: { ...write, 'X-Actor-ID': a } })
+  expect(saved.status()).toBe(204)
   const button = name => page.getByRole('button', { name, exact: true })
   const payload = { to: 'binh', amount: '120000' }
   let posts = 0
@@ -38,7 +41,7 @@ async function run() {
     if (posts !== 1) return route.abort()
     const req = route.request()
     key = await req.headerValue('idempotency-key')
-    if (!key || !isDeepStrictEqual(req.postDataJSON(), payload)) return route.abort()
+    if (!key || !isDeepStrictEqual(req.postDataJSON(), { ...payload, pin })) return route.abort()
     const upstream = await route.fetch({ maxRetries: 0, maxRedirects: 0 })
     if (upstream.status() === 201) first = await upstream.json()
     await route.abort('failed')
@@ -49,6 +52,7 @@ async function run() {
   await page.getByLabel('Recipient handle').press('Enter')
   await page.getByLabel('Amount in VND').fill(payload.amount)
   await button('Review transfer').click()
+  await page.getByLabel('Transfer PIN', { exact: true }).fill(pin)
   await button('Send 120,000 VND').click()
   await expect(page.getByRole('heading', { name: 'Outcome unknown' })).toBeVisible()
   expect(first).toMatchObject({ actorId: a, key, ...payload, currency: 'VND', outcome: 'posted' })

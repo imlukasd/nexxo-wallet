@@ -1,6 +1,6 @@
 // nexxo-fp: b3ab86fb
 import { expect, test, type Page } from '@playwright/test'
-import { alice, fillTransfer, mockApi, openAccount } from './fixture.ts'
+import { alice, enterPin, fillTransfer, mockApi, openAccount } from './fixture.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const idle = (page: Page) => page.getByRole('alertdialog', { name: 'Still there?' })
@@ -256,6 +256,7 @@ test('SEND-01: a failed lookup warns but does not block a transfer', async ({ pa
   await fillTransfer(page)
   await button(page, 'Review transfer').click()
   await expect(page.getByText('Could not check this recipient')).toBeVisible()
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await expect(page.getByRole('heading', { name: /sent|recorded/i })).toBeVisible()
   expect(api.posts).toBe(1)
@@ -271,6 +272,7 @@ test('SEND-01: a slow lookup holds the transfer for a moment, then only warns', 
   await expect(page.getByText('Checking this recipient…')).toBeVisible()
   await expect(button(page, 'Send 120,000 VND')).toHaveAttribute('aria-disabled', 'true')
   await expect(page.getByText('Could not check this recipient')).toBeVisible()
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await expect(page.getByRole('heading', { name: /sent|recorded/i })).toBeVisible()
   expect(api.posts).toBe(1)

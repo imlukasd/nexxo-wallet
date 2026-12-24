@@ -31,8 +31,8 @@ func TestRecipient(t *testing.T) {
 	}
 
 	// A refused transfer is not a payment, and a payment counts for its sender only.
-	status(t, f.call(f.request(t, alice, "transfers", key(1), `{"to":"binh","amount":"1000000"}`)), 201)
-	status(t, f.call(f.request(t, alice, "transfers", key(2), `{"to":"chi","amount":"1"}`)), 422)
+	status(t, f.call(f.request(t, alice, "transfers", key(1), `{"to":"binh","amount":"1000000","pin":"482915"}`)), 201)
+	status(t, f.call(f.request(t, alice, "transfers", key(2), `{"to":"chi","amount":"1","pin":"482915"}`)), 422)
 	look(alice, "binh", 200, known("binh", true))
 	look(alice, "chi", 200, known("chi", false))
 	look(binh, "alice", 200, known("alice", false))
@@ -69,6 +69,6 @@ func TestRecipientLimit(t *testing.T) {
 		}
 	}
 	status(t, f.call(f.lookup(t, alice, "binh")), 429)
-	status(t, f.call(f.request(t, alice, "transfers", key(1), `{"to":"binh","amount":"1"}`)), 201)
+	status(t, f.call(f.request(t, alice, "transfers", key(1), `{"to":"binh","amount":"1","pin":"482915"}`)), 201)
 	status(t, f.call(f.lookup(t, binh, "alice")), 200)
 }

@@ -12,6 +12,9 @@ export async function fillTransfer(page: Page, to = 'binh', amount = '120000') {
   await page.getByLabel('Amount in VND').fill(amount)
 }
 
+export const pin = '482915'
+export const enterPin = (page: Page, value = pin) => page.getByLabel('Transfer PIN', { exact: true }).fill(value)
+
 export async function openAccount(page: Page, handle: string) {
   await press(page, handle + ' Demo account')
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
@@ -38,6 +41,8 @@ export async function mockApi(page: Page) {
     posts: 0, reads: 0, badRequests: 0,
     decision: null as null | { id: ReturnType<typeof randomUUID>; actorId: string; key: string; outcome: string; to: string; amount: string; currency: string },
     outcome: 'posted',
+    // The transfer PIN of this user, or none yet. Five wrong tries in a row lock it.
+    pin: pin as string | null, wrongPins: 0, password: null as string | null,
     // Seconds until the session ends, as GET /v1/me reports it. A wallet read extends it.
     seconds: null as number | null, extended: 0,
     recipient: null as null | 'missing' | 'unavailable' | { since: string; paidBefore: boolean },
@@ -70,6 +75,16 @@ export async function mockApi(page: Page) {
     if (!model.user) return reply(401, { error: 'unauthorized' })
     if (endpoint === 'GET /v1/me') return reply(200, { user: model.user })
     if (headers['x-actor-id'] !== model.user.id) return reply(403, { error: 'forbidden' })
+    if (endpoint === 'GET /v1/pin') {
+      return reply(200, { state: model.pin === null ? 'none' : model.wrongPins < 5 ? 'active' : 'locked', triesLeft: 5 - model.wrongPins })
+    }
+    if (endpoint === 'POST /v1/pin') {
+      const body = request.postDataJSON()
+      if (model.password !== null && body.password !== model.password) return reply(422, { error: 'wrong_password' })
+      model.pin = body.pin
+      model.wrongPins = 0
+      return reply(204)
+    }
     if (request.method() === 'GET' && url.pathname === '/v1/recipient') {
       const handle = headers['x-recipient']
       if (model.recipient === 'missing') return reply(404, { error: 'recipient_not_found' })
@@ -97,13 +112,19 @@ export async function mockApi(page: Page) {
     }
     if (endpoint !== 'POST /v1/transfers') return route.abort()
     model.posts++
-    const { to, amount } = request.postDataJSON()
+    const { to, amount, pin: given } = request.postDataJSON()
     if (model.decision && (key !== model.decision.key || to !== model.decision.to ||
         amount !== model.decision.amount || model.user.id !== model.decision.actorId)) {
       model.badRequests++
       return route.abort()
     }
     if (!model.decision) {
+      // A new transfer needs the PIN. A decided one was answered with or without it.
+      const refusal = model.pin === null ? 'pin_not_set' : model.wrongPins > 4 ? 'pin_locked' :
+        given === undefined ? 'pin_required' : given === model.pin ? '' : 'pin_incorrect'
+      if (refusal === 'pin_incorrect') model.wrongPins++
+      if (refusal) return reply(403, { error: refusal })
+      model.wrongPins = 0
       model.decision = { key, id: randomUUID(), to, amount, actorId: model.user.id, currency: 'VND', outcome: model.outcome }
       if (model.outcome === 'posted') {
         model.wallet.balance = (BigInt(model.wallet.balance) - BigInt(amount)).toString()

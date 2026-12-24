@@ -1,7 +1,7 @@
 // nexxo-fp: 536a9c12
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { alice, fillTransfer, mockApi, openActivity, other, outgoing } from './fixture.ts'
+import { alice, enterPin, fillTransfer, mockApi, openActivity, other, outgoing, pin } from './fixture.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
@@ -95,6 +95,7 @@ test('UX-02g: a transfer interrupted by the session check focuses its result', a
     await release.promise
     await route.fallback()
   })
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await started.promise
   await returnToWindow(page)
@@ -235,6 +236,8 @@ test('UX-02k: a lost reply can be recovered by keyboard alone at 320px', async (
   await tabTo(button(page, 'Review transfer'))
   await page.keyboard.press('Enter')
   await expect(heading(page, 'Review transfer')).toBeFocused()
+  await tabTo(page.getByLabel('Transfer PIN', { exact: true }))
+  await page.keyboard.type(pin)
   await tabTo(button(page, 'Send 120,000 VND'))
   await page.keyboard.press('Enter')
   await expect(heading(page, 'Outcome unknown')).toBeFocused()

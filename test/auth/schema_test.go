@@ -12,7 +12,7 @@ import (
 func authSchema(t *testing.T) string {
 	t.Helper()
 	var all strings.Builder
-	for _, name := range []string{"db/003_auth.sql", "db/007_sessions.sql"} {
+	for _, name := range []string{"db/003_auth.sql", "db/007_sessions.sql", "db/009_transfer_pins.sql"} {
 		migration, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

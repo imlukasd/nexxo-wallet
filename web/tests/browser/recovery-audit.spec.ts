@@ -1,7 +1,7 @@
 // nexxo-fp: f676f4f5
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
-import { alice, fillTransfer, mockApi, other, outgoing } from './fixture.ts'
+import { alice, enterPin, fillTransfer, mockApi, other, outgoing } from './fixture.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const slot = 'nexxo:pending:' + alice.id
@@ -13,6 +13,7 @@ async function confirm(page: Page) {
   await page.goto('/')
   await fillTransfer(page)
   await button(page, 'Review transfer').click()
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
 }
 

@@ -1,7 +1,7 @@
 // nexxo-fp: 85bfbd44
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
-import { alice, fillTransfer, mockApi, openAccount, openActivity, other, outgoing, row } from './fixture.ts'
+import { alice, enterPin, fillTransfer, mockApi, openAccount, openActivity, other, outgoing, row } from './fixture.ts'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const balance = (page: Page) => page.getByLabel('Available balance', { exact: true })
@@ -32,6 +32,7 @@ test('keyboard signup, validation, receipt, activity and logout', async ({ page 
   await input.fill('120000')
   await page.keyboard.press('Enter')
   expect(api.posts).toBe(0)
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').dblclick()
   await expect(page.getByRole('heading', { name: 'Transfer recorded' })).toBeVisible()
   expect(api.posts).toBe(1)
@@ -64,6 +65,7 @@ test('lost reply, provisional 404, reload and manual check do not submit twice',
   api.outcome = 'recipient_not_found'
   await page.goto('/')
   await review(page, 'missing_recipient')
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await expect(button(page, 'Check again')).toBeVisible()
   await page.reload()
@@ -86,6 +88,7 @@ test('focus restoration isolates users, then recovers the original posted transf
   api.loseReply = true
   await page.goto('/')
   await review(page)
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await expect(button(page, 'Check again')).toBeVisible()
   const original = api.wallet
@@ -108,6 +111,7 @@ test('confirmed payment survives a broken wallet refresh', async ({ page }) => {
   await page.goto('/')
   await review(page)
   api.failRefresh = true
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await expect(page.getByText('Transfer recorded. Balance refresh failed.')).toBeVisible()
   expect(api.posts).toBe(1)
@@ -120,6 +124,7 @@ test('lost committed 422 restores the denial on the first lookup despite refresh
   api.outcome = 'recipient_not_found'
   await page.goto('/')
   await review(page, 'missing_recipient')
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await expect(button(page, 'Check again')).toBeVisible()
   api.failRefresh = true
@@ -141,15 +146,21 @@ test('manual retry can execute an interrupted send for the first time', async ({
   }, { times: 1 })
   await page.goto('/')
   await review(page)
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await button(page, 'Check again').click()
   await expect(button(page, 'Retry same transfer')).toBeVisible()
   expect(api.posts).toBe(0)
   expect(api.reads).toBe(1)
+  // Nothing was decided, so the server asks for the PIN before the first execution.
+  await button(page, 'Retry same transfer').click()
+  await enterPin(page)
+  expect(api.decision).toBeNull()
   await button(page, 'Retry same transfer').click()
   await expect(page.getByRole('heading', { name: 'Transfer recorded' })).toBeVisible()
   expect(Boolean(original && original === api.decision?.key)).toBe(true)
-  expect(api.posts).toBe(1)
+  expect(api.posts).toBe(2)
+  expect(api.wallet.balance).toBe('880000')
 })
 
 test('a stale draft cannot spend from a replacement cookie', async ({ page }) => {
@@ -158,6 +169,7 @@ test('a stale draft cannot spend from a replacement cookie', async ({ page }) =>
   await page.goto('/')
   await review(page)
   api.user = other
+  await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await expect(page.getByText(other.handle, { exact: true })).toBeVisible()
   await expect(balance(page)).toHaveText('1,000,000 VND')

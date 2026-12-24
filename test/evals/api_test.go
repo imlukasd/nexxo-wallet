@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const validBody = `{"to":"binh","amount":"1"}`
+const validBody = `{"to":"binh","amount":"1","pin":"482915"}`
 
 func TestAdmission(t *testing.T) {
 	t.Run("order", func(t *testing.T) {
@@ -175,7 +175,7 @@ func TestCompleteHistory(t *testing.T) {
 		n := len(all)
 		p := s.instruction("alice", "binh", n, int64(n), "posted")
 		var outcome string
-		check(t, sessions[n%2].QueryRow(ctx, "SELECT outcome,decision_id::text FROM app.send($1,$2,$3,$4)", p.actorID, p.key, p.to, p.amount).Scan(&outcome, &p.id))
+		check(t, sessions[n%2].QueryRow(ctx, "SELECT outcome,decision_id::text FROM app.send($1,$2,$3,$4,1)", p.actorID, p.key, p.to, p.amount).Scan(&outcome, &p.id))
 		if outcome != "posted" {
 			t.Fatal("history fixture denied")
 		}

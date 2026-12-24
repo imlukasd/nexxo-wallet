@@ -24,8 +24,8 @@ same "clean ledger" 0 "$(job reconcile.sh)"
 # snapshots would report a difference that never existed.
 i=0
 while [ "$i" -lt 1500 ]; do
-    echo "SELECT app.send('$alice', gen_random_uuid(), 'binh', 7);"
-    echo "SELECT app.send('$binh', gen_random_uuid(), 'alice', 7);"
+    echo "SELECT app.send('$alice', gen_random_uuid(), 'binh', 7, 1);"
+    echo "SELECT app.send('$binh', gen_random_uuid(), 'alice', 7, 1);"
     i=$((i + 1))
 done >"$tmp/load.sql"
 dc exec -T db psql -Xq -U postgres -d wallet -v ON_ERROR_STOP=1 -o /dev/null <"$tmp/load.sql" >"$tmp/load.log" 2>&1 &

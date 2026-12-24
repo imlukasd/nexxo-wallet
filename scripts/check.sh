@@ -66,7 +66,7 @@ go)
     ;;
 db)
     suites scripts/db001/postgres.sh test/auth/postgres.sh test/auth/signup.sh \
-        test/evals/postgres.sh test/money/http.sh test/money/postgres.sh
+        test/evals/postgres.sh test/money/http.sh test/money/postgres.sh test/pin/postgres.sh
     ;;
 ops)
     # Listed by name, so a deleted suite fails. A new one must be added here.

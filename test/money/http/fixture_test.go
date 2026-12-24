@@ -12,10 +12,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/argon2"
 	"nexxo.local/wallet/internal/auth"
 	"nexxo.local/wallet/internal/edge"
 )
@@ -30,7 +32,20 @@ const (
 func key(n int) string { return fmt.Sprintf("20000000-0000-4000-8000-%012x", n) }
 
 // The integration runner links the real entry point once the package exists.
-var register func(*http.ServeMux, *pgxpool.Pool, edge.Guard)
+var register func(*http.ServeMux, *pgxpool.Pool, edge.Guard, edge.Approve)
+
+// Every new transfer needs a PIN. This suite is about money, so its approver
+// accepts any PIN. The restart suite runs the real one with this hash.
+const pin = "482915"
+
+var pinPHC = sync.OnceValue(func() string {
+	salt := []byte("fixture salt 016")
+	hash := argon2.IDKey([]byte(pin), salt, 2, 19456, 1, 32)
+	return fmt.Sprintf("$argon2id$v=19$m=19456,t=2,p=1$%s$%s",
+		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(hash))
+})
+
+func approve(http.ResponseWriter, *http.Request, string, string) (int, error) { return 1, nil }
 
 type fixture struct {
 	db      *pgx.Conn
@@ -91,12 +106,13 @@ func setupCluster(t *testing.T, loopback bool, options ...func(*pgxpool.Config))
 		t.Fatal("expected wallet_app runtime role")
 	}
 	f := &fixture{db: db, pool: pool, cookies: make(map[string]*http.Cookie)}
-	f.check(t, "ordered migrations", `SELECT array_agg(version_id ORDER BY id)=ARRAY[1,2,3,4,5,6,7,8]::bigint[]
+	f.check(t, "ordered migrations", `SELECT array_agg(version_id ORDER BY id)=ARRAY[1,2,3,4,5,6,7,8,9,10]::bigint[]
         FROM migration.goose_db_version WHERE version_id>0 AND is_applied`)
 	for id, handle := range map[string]string{alice: "alice", binh: "binh", chi: "chi"} {
 		if _, err := pool.Exec(ctx, "INSERT INTO app.users(id,handle,password_phc) VALUES($1,$2,'unused')", id, handle); err != nil {
 			t.Fatal(err)
 		}
+		f.exec(t, "INSERT INTO app.transfer_pins(user_id,pin_phc,version,tries) VALUES($1,$2,1,0)", id, pinPHC())
 		var raw [32]byte
 		rand.Read(raw[:])
 		digest := sha256.Sum256(raw[:])
@@ -108,7 +124,7 @@ func setupCluster(t *testing.T, loopback bool, options ...func(*pgxpool.Config))
 	authService := auth.New(pool, false)
 	mux := http.NewServeMux()
 	if register != nil {
-		register(mux, pool, edge.NewGuard(authService.Resolve))
+		register(mux, pool, edge.NewGuard(authService.Resolve), approve)
 	}
 	f.handler = edge.Middleware(origin, mux)
 	f.check(t, "opening credits", `SELECT count(*)=3 AND bool_and(kind='seed' AND amount=1000000) FROM app.decisions`)

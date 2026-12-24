@@ -42,6 +42,7 @@ func routes(origin string) http.Handler {
 	mux.HandleFunc("GET /readyz", unavailable)
 	for _, pattern := range []string{
 		"POST /v1/signup", "POST /v1/login", "POST /v1/logout", "POST /v1/logout-all", "POST /v1/password", "GET /v1/me",
+		"GET /v1/pin", "POST /v1/pin",
 		"GET /v1/wallet", "POST /v1/transfers", "GET /v1/receipt",
 		"GET /v1/recipient",
 	} {
@@ -72,7 +73,7 @@ func walletRoutes(origin string, live, hold, realIP bool, pool *pgxpool.Pool, di
 	identity.TrustedProxies = proxies
 	identity.RealIP = realIP
 	identity.Register(mux)
-	money.Register(mux, pool, edge.NewGuard(identity.Resolve))
+	money.Register(mux, pool, edge.NewGuard(identity.Resolve), identity.ApprovePIN)
 
 	// Only the entry point and built assets are public. Never fall back to
 	// index.html for an unknown API path or list a directory.

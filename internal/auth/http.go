@@ -29,6 +29,8 @@ func (s *Service) Register(mux *http.ServeMux) {
 	guard := edge.Authorize(s.Resolve)
 	mux.HandleFunc("POST /v1/password", guard(s.changePassword))
 	mux.HandleFunc("POST /v1/logout-all", guard(s.logoutAll))
+	mux.HandleFunc("GET /v1/pin", guard(s.pinState))
+	mux.HandleFunc("POST /v1/pin", guard(s.setPIN))
 }
 
 // fail maps an error to its response. Busy and storage branches are logged;

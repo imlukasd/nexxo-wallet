@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: Wallet sandbox
-  version: 2.1.0
+  version: 2.2.0
   description: Same-origin contract for demo VND. Reject duplicate JSON fields, duplicate security
     headers, trailing JSON values and bodies over 8192 bytes before accepting a request. Strict parsing,
     authorization and retry semantics require implementation tests. The session scheme names the live
@@ -183,6 +183,77 @@ paths:
           $ref: '#/components/responses/Error500'
         '503':
           $ref: '#/components/responses/Error503'
+  /v1/pin:
+    get:
+      operationId: getPin
+      description: >-
+        Tell whether this user has a transfer PIN and how many tries are left. Asking does not
+        extend the session.
+      parameters:
+      - $ref: '#/components/parameters/Actor'
+      responses:
+        '200':
+          description: State of the PIN, never the PIN itself.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PinState'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+    post:
+      operationId: setPin
+      description: >-
+        Set or replace the transfer PIN after checking the password. This also ends a lock. A wrong
+        password counts toward the sign-in limits. After a lost reply, set the PIN again.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      - $ref: '#/components/parameters/Actor'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinChange'
+      responses:
+        '204':
+          description: PIN stored. Every earlier PIN is invalid.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/ErrorWrongPassword'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /v1/logout-all:
     post:
       operationId: logOutEverywhere
@@ -322,8 +393,11 @@ paths:
       description: >-
         First failing stage wins. Enforce 8192 bytes (413), Origin and X-Wallet-Request (403),
         JSON media (415), session (401 or outage 503), actor syntax (400) then match (403),
-        actor throttle (429 including retries), key and strict body (400), then locked decision lookup.
-        A valid mismatch returns 409. Replay returns the stored 201 or 422 decision.
+        actor throttle (429 including retries), key and strict body (400), then decision lookup.
+        A valid mismatch returns 409. Replay returns the stored 201 or 422 decision. Neither needs a PIN.
+        A new key needs the current PIN of the sender (403), at any amount. A busy server answers 429
+        and uses up no try. Every 403 and 429 means that this request sent nothing. It says nothing
+        about an earlier request with the same key.
         A new key is a new intent. Read actorId and key from the persisted decision.
       parameters:
       - $ref: '#/components/parameters/Origin'
@@ -353,7 +427,7 @@ paths:
         '401':
           $ref: '#/components/responses/Error401'
         '403':
-          $ref: '#/components/responses/Error403'
+          $ref: '#/components/responses/ErrorTransferRefused'
         '409':
           $ref: '#/components/responses/ErrorKeyReused'
         '413':
@@ -557,6 +631,45 @@ components:
           format: password
           writeOnly: true
           description: The rules for new passwords apply. It must differ from the current one.
+    Pin:
+      type: string
+      format: password
+      writeOnly: true
+      pattern: ^[0-9]{6}$
+      description: >-
+        Six digits. One repeated digit and straight runs such as 123456 or 654321 are refused when
+        the PIN is set.
+    PinChange:
+      type: object
+      additionalProperties: false
+      required:
+      - password
+      - pin
+      properties:
+        password:
+          type: string
+          format: password
+          writeOnly: true
+        pin:
+          $ref: '#/components/schemas/Pin'
+    PinState:
+      type: object
+      additionalProperties: false
+      required:
+      - state
+      - triesLeft
+      properties:
+        state:
+          type: string
+          enum:
+          - none
+          - active
+          - locked
+        triesLeft:
+          type: integer
+          minimum: 0
+          maximum: 5
+          description: Wrong tries that are left before the PIN locks. 5 without a PIN, 0 when locked.
     Recipient:
       type: object
       additionalProperties: false
@@ -606,9 +719,12 @@ components:
           $ref: '#/components/schemas/Handle'
         amount:
           $ref: '#/components/schemas/Amount'
+        pin:
+          $ref: '#/components/schemas/Pin'
       examples:
       - to: binh
         amount: '120000'
+        pin: '482915'
     Posted:
       type: object
       additionalProperties: false
@@ -951,6 +1067,32 @@ components:
                 type: string
                 enum:
                 - wrong_password
+    ErrorTransferRefused:
+      description: >-
+        Origin, X-Wallet-Request or actor check failed (forbidden), or the PIN check refused a new
+        transfer. No decision was stored and no funds moved. After pin_required ask for the PIN again,
+        also when it was replaced during the request.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - forbidden
+                - pin_not_set
+                - pin_required
+                - pin_incorrect
+                - pin_locked
     ErrorNoRecipient:
       description: No wallet has this handle.
       headers:

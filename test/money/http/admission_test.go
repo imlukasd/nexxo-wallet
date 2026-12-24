@@ -79,7 +79,7 @@ func TestReceiptKey(t *testing.T) {
 func TestAmounts(t *testing.T) {
 	f := setup(t)
 	for i, amount := range []string{`"0"`, `"01"`, `"-1"`, `"1.2"`, `"1e3"`, `"1,000"`, `" 1"`, `"1 "`, `"1000001"`, `"9999999999999999999999"`, "1", "null"} {
-		r := f.request(t, alice, "transfers", key(1), `{"to":"binh","amount":`+amount+"}")
+		r := f.request(t, alice, "transfers", key(1), `{"to":"binh","pin":"482915","amount":`+amount+"}")
 		w := f.call(r)
 		if w.Code != 400 {
 			t.Fatalf("invalid amount case %d: expected HTTP 400, got %d", i, w.Code)
@@ -107,7 +107,7 @@ func TestStrictBody(t *testing.T) {
 		status(t, f.call(f.request(t, alice, "transfers", key(1), body)), 400)
 	}
 	f.count(t, 0)
-	body := `{"to":"binh","amount":"120000"}`
+	body := `{"to":"binh","amount":"120000","pin":"482915"}`
 	body += strings.Repeat(" ", 8192-len(body))
 	r := f.request(t, alice, "transfers", key(1), body+" ")
 	r.ContentLength = -1

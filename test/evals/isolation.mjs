@@ -7,6 +7,7 @@ const { chromium, expect } = createRequire(new URL('../../web/package.json', imp
 const [, , port, container] = process.argv
 const origin = 'http://localhost:' + port
 const write = { Origin: origin, 'X-Wallet-Request': '1' }
+const pin = '482915'
 let step = 'start'
 let browser
 
@@ -33,6 +34,8 @@ async function run() {
     const res = await own.request.post('/v1/signup', { data: creds, headers: write })
     expect(res.status()).toBe(201)
     people[handle] = { creds, own, id: (await res.json()).user.id }
+    const saved = await own.request.post('/v1/pin', { data: { password: creds.password, pin }, headers: { ...write, 'X-Actor-ID': people[handle].id } })
+    expect(saved.status()).toBe(204)
   }
   const { dana, emil, fay } = people
   // Replaces the cookie shared by all tabs of this context without a focus event.
@@ -54,7 +57,7 @@ async function run() {
     expect(got).toEqual(want)
   }
   step = 'distinct balances'
-  expect((await send(dana, randomUUID(), { to: 'emil', amount: '120000' })).status()).toBe(201)
+  expect((await send(dana, randomUUID(), { to: 'emil', amount: '120000', pin })).status()).toBe(201)
   await balances('880000', '1120000', '1000000')
   const before = rows()
 
@@ -90,6 +93,7 @@ async function run() {
 
   step = 'confirm a stale draft without focus'
   await review()
+  await page.getByLabel('Transfer PIN', { exact: true }).fill(pin)
   await signIn(emil)
   const [denied] = await Promise.all([
     page.waitForResponse(r => r.url() === origin + '/v1/transfers'),
@@ -97,7 +101,7 @@ async function run() {
   ])
   const key = await denied.request().headerValue('idempotency-key')
   expect(await denied.request().headerValue('x-actor-id')).toBe(dana.id)
-  expect(denied.request().postDataJSON()).toEqual({ to: 'fay', amount: '50000' })
+  expect(denied.request().postDataJSON()).toEqual({ to: 'fay', amount: '50000', pin })
   expect(denied.status()).toBe(403)
   expect(await denied.json()).toEqual({ error: 'forbidden' })
   await expect(danaBalance).toHaveCount(0)
@@ -116,7 +120,7 @@ async function run() {
   expect(rows()).toEqual(before)
 
   step = 'same intent from the original actor'
-  const accepted = await send(dana, key, { to: 'fay', amount: '50000' })
+  const accepted = await send(dana, key, { to: 'fay', amount: '50000', pin })
   expect(accepted.status()).toBe(201)
   expect(await accepted.json()).toMatchObject({ actorId: dana.id, key, to: 'fay', amount: '50000', outcome: 'posted' })
   expect(rows()).toEqual([before[0] + 1, before[1] + 2])
