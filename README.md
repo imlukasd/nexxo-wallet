@@ -3,7 +3,7 @@
 
 A small wallet: sign up, receive 1,000,000 simulated VND, send money to another user and see both histories. Every movement is a double entry in PostgreSQL. No real money is involved.
 
-**Status.** It runs locally with one command. It is not deployed yet, so there is no live link.
+**Status.** It is live at [nexxo-wallet-production.up.railway.app](https://nexxo-wallet-production.up.railway.app), on a free plan with simulated money. It also runs locally with one command.
 
 [License: MIT](LICENSE.md) · [API contract](api/openapi.yaml) · [Architecture](docs/architecture.md) · [Security model](docs/security.md) · [Agent logs](agent-log/)
 
