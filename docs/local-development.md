@@ -48,6 +48,25 @@ Four mistakes stay silent, and a normal signup works with all of them:
 
 Before release, measure the headers of the chosen host, including requests that send their own `X-Forwarded-For` and `X-Real-IP`. On the released app, confirm that two networks get separate limits and that a forged header does not reset one.
 
+## Deploy on Railway
+
+Three services in one project, created in this order. All build from this repository, pinned to one commit.
+
+| Service | Dockerfile | Start command | Needs |
+|---|---|---|---|
+| `db` | `deploy/railway/db.Dockerfile` | Default | A volume at `/var/lib/postgresql`, POSTGRES_DB=wallet and POSTGRES_PASSWORD. No public domain |
+| `jobs` | `deploy/railway/db.Dockerfile` | `sh jobs.sh` | PGHOST, PGDATABASE, WALLET_DB_CA, WALLET_SUPERUSER_PASSWORD (the one of `db`), WALLET_MIGRATOR_PASSWORD, WALLET_APP_PASSWORD. Restart policy: never |
+| `wallet` | `Dockerfile` | See below | The [live settings](#live-settings), PORT and WALLET_HTTP_PORT with the same value, WALLET_DB_CA, PGSSLROOTCERT=/tmp/db-ca.crt. Health check on `/readyz`, one replica |
+
+```sh
+/bin/sh -c 'printf "%s\n" "$WALLET_DB_CA" >/tmp/db-ca.crt && exec /app/wallet'
+```
+
+- `db` creates its key and certificate on the volume at the first start and prints the certificate. That text is public and becomes WALLET_DB_CA. It is valid for one year. PGHOST is the private domain of `db`, because the certificate names it.
+- `jobs` creates the roles, migrates, checks the ledger and exits. Run it again for a new migration or a ledger check.
+- Use three different random passwords. Never reuse the ones in compose.yaml.
+- The free plan has no scheduled jobs, so the ledger check runs by hand. There are no automatic backups.
+
 ## When writes stop
 
 If a wallet read, transfer or recipient check finds a missing wallet or opening entry, the process logs `writes stopped` once, answers 503 to every signup and transfer and fails readiness. Reads, receipts, login and logout keep working inside the app. It also saves the stop in `app.write_stops`, so the database refuses writes from every process and after a restart. If the log says `write stop not saved`, only that process refuses writes for now. It tries again on refused requests, at most every 5 seconds. Until `write stop saved` appears, restart only with `WALLET_WRITES=stopped`.

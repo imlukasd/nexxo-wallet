@@ -3,6 +3,7 @@
 *
 !cmd
 !db
+!deploy/railway
 !go.mod
 !go.sum
 !internal

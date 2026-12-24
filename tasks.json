@@ -414,7 +414,7 @@
       "owner": "integrator",
       "status": "in_progress",
       "dependsOn": ["RELEASE-001", "OPS-002", "WEB-003", "MONEY-006", "AUTH-004"],
-      "scope": ["README.md", "docs/", "cmd/wallet/", "internal/edge/", "internal/auth/", "scripts/ops001/"],
+      "scope": ["README.md", "docs/", "cmd/wallet/", "internal/edge/", "internal/auth/", "scripts/ops001/", "deploy/", ".dockerignore"],
       "acceptanceTests": ["SHIP-01"],
       "acceptance": "Signup and login limits follow the client that the chosen host reports, not a hop of the host. Only after separate publication and deployment approval, verify the released revision, signed-out links, license, HTTPS signup, send, refresh and sign-in.",
       "learningDepth": "working",
