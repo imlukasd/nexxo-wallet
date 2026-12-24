@@ -1,9 +1,10 @@
 // nexxo-fp: 3a1405a9
+import { useState } from 'react'
 import { vnd } from '../../api/contract.ts'
 import { Disclosure, Title } from '../../components.tsx'
 import { Icon } from '../../icons.tsx'
 import { Flow, Payee, type Funds } from './Flow.tsx'
-import { PinGate, type SavePin } from './Pin.tsx'
+import { PinGate, PinScreen, type SavePin } from './Pin.tsx'
 import type { State } from './session.ts'
 
 type OpenState = Exclude<State, { phase: 'idle' | 'posted' | 'denied' | 'refused' }>
@@ -23,6 +24,16 @@ export function Status({ state, actor, funds, check, retry, savePin, edit, close
   const waiting = state.phase === 'sending' || state.phase === 'checking'
   const title = state.phase === 'sending' ? 'Sending transfer…' : state.phase === 'checking' ? 'Checking receipt…' :
     state.phase === 'unknown' ? 'Outcome unknown' : state.phase === 'blocked' ? 'Transfer needs attention' : 'Request interrupted'
+  const [choosing, setChoosing] = useState<'first' | 'locked' | null>(null)
+  const [fresh, setFresh] = useState(false)
+  if (choosing && state.phase === 'unknown') {
+    return <Flow funds={funds} close={close} top={<span className="fill muted small">Transfer PIN</span>}>
+      <PinScreen locked={choosing === 'locked'} to={state.intent.to} save={savePin} back={() => setChoosing(null)} done={() => {
+        setFresh(true)
+        setChoosing(null)
+      }} />
+    </Flow>
+  }
   return <Flow funds={funds} close={close} closable={!waiting} top={<span className="fill muted small">Transfer status</span>}>
     <header className="row"><Title dialog>{title}</Title></header>
     {'intent' in state && <>
@@ -37,7 +48,11 @@ export function Status({ state, actor, funds, check, retry, savePin, edit, close
       <div className="end">
         <button type="button" className="submit" onClick={check}>Check again</button>
         <p className="hint">Retrying uses the same instructions and may send the money for the first time.</p>
-        {state.reason ? <PinGate actor={actor} reason={state.reason} earlier ready label="Retry same transfer" save={savePin} submit={retry} /> :
+        {state.reason ? <PinGate actor={actor} reason={state.reason} earlier fresh={fresh} ready label="Retry same transfer"
+          choose={locked => setChoosing(locked ? 'locked' : 'first')} submit={pin => {
+            setFresh(false)
+            retry(pin)
+          }} /> :
           <button type="button" className="finish" onClick={() => retry()}>Retry same transfer</button>}
         <button type="button" className="naked" onClick={activity}>View activity</button>
         <Disclosure />

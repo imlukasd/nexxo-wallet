@@ -25,8 +25,12 @@ for (const state of ['pin_incorrect', 'pin_not_set'] as const) {
       await enterPin(page, '730164')
       await button(page, 'Retry same transfer').click()
       await expect(dialog.getByRole('alert')).toContainText('Wrong PIN')
-    } else await expect(dialog.getByLabel('New PIN', { exact: true })).toBeVisible()
+    } else await expect(button(page, 'Create PIN to continue')).toBeVisible()
     await expect(dialog).toContainText('may already have been recorded')
+    if (state === 'pin_not_set') {
+      await button(page, 'Create PIN to continue').click()
+      await expect(dialog.getByLabel('New PIN', { exact: true })).toBeVisible()
+    }
     await expect(dialog).not.toContainText(/nothing (was|is) sent/i)
   })
 }
@@ -77,4 +81,54 @@ test('PIN-01: a busy server is not reported as too many attempts', async ({ page
   await enterPin(page)
   await button(page, 'Send 120,000 VND').click()
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('server is busy')
+})
+
+test('PIN-01: leaving the PIN screen keeps the transfer and saves nothing', async ({ page }) => {
+  const api = await mockApi(page)
+  api.user = alice
+  api.pin = null
+  await page.goto('/')
+  await fillTransfer(page)
+  await button(page, 'Review transfer').click()
+  await button(page, 'Create PIN to continue').click()
+  await page.getByLabel('New PIN', { exact: true }).fill(pin)
+  await button(page, 'Back').click()
+  await expect(page.locator('.reviewSum > span')).toHaveText('120,000 VND')
+  await expect(button(page, 'Create PIN to continue')).toBeVisible()
+  await expect(button(page, 'Send 120,000 VND')).toHaveCount(0)
+  expect(api.pin).toBeNull()
+  expect(api.posts).toBe(0)
+})
+
+test('PIN-01: a PIN chosen during a retry approves the same transfer', async ({ page }) => {
+  const api = await mockApi(page)
+  api.user = alice
+  api.pin = null
+  const keys: (string | undefined)[] = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/v1/transfers')) keys.push(request.headers()['idempotency-key'])
+  })
+  await page.route('**/v1/pin', route => route.fulfill({ status: 503, json: { error: 'unavailable' } }), { times: 1 })
+  await page.route('**/v1/transfers', route => route.abort(), { times: 1 })
+  await page.goto('/')
+  await fillTransfer(page)
+  await button(page, 'Review transfer').click()
+  await enterPin(page)
+  await button(page, 'Send 120,000 VND').click()
+  await button(page, 'Retry same transfer').click()
+  await button(page, 'Create PIN to continue').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).not.toContainText(/nothing (was|is) sent/i)
+  await page.getByLabel('New PIN', { exact: true }).fill('590273')
+  await page.getByLabel('Repeat new PIN', { exact: true }).fill('590273')
+  await page.getByLabel('Password', { exact: true }).fill('synthetic demo passphrase')
+  await button(page, 'Save and continue').click()
+  await expect(dialog).toContainText('may already have been recorded')
+  await expect(page.getByLabel('Transfer PIN', { exact: true })).toBeFocused()
+  await enterPin(page, '590273')
+  await button(page, 'Retry same transfer').click()
+  await expect(page.getByRole('heading', { name: 'Transfer recorded', exact: true })).toBeVisible()
+  expect(keys).toHaveLength(3)
+  expect(new Set(keys).size).toBe(1)
+  expect(api.wallet.balance).toBe('880000')
 })

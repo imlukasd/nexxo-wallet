@@ -9,7 +9,7 @@ import { reveal } from '../../motion.ts'
 import { contacts, sentRecently, type Entry } from '../wallet/ledger.ts'
 import { Contact } from '../wallet/People.tsx'
 import { Flow, Payee, type Funds } from './Flow.tsx'
-import { PinGate, type SavePin } from './Pin.tsx'
+import { PinGate, PinScreen, type SavePin } from './Pin.tsx'
 
 export type Draft = { to: string; amount: string }
 export type Step = 0 | 1 | 2
@@ -67,6 +67,9 @@ export function Send(props: Props) {
   const body = useRef<HTMLDivElement>(null)
   const previous = useRef<Step | null>(null)
   const mobile = useMobile()
+  // Choosing a PIN takes the place of the review and returns to it.
+  const [choosing, setChoosing] = useState<'first' | 'locked' | null>(null)
+  const [fresh, setFresh] = useState(false)
   const lookup = useLookup(actorId, draft.to, step > 0)
 
   useLayoutEffect(() => {
@@ -83,17 +86,17 @@ export function Send(props: Props) {
   }, [step])
 
   useEffect(() => {
-    if (leaving) return
+    if (leaving || choosing) return
     // On a phone, opening the keyboard first would hide the step.
     // The review puts its own focus on the PIN after a refusal.
-    if (step === 2 && reason) return
+    if (step === 2 && (reason || fresh)) return
     const field = mobile || step === 2 ? null : body.current?.querySelector<HTMLElement>('input:not([type=checkbox])')
     const target = field ?? body.current?.querySelector<HTMLElement>('h2')
     target?.focus({ preventScroll: true })
-  }, [step, leaving, mobile, reason])
+  }, [step, leaving, choosing, fresh, mobile, reason])
 
   return <Flow funds={funds} ref={body} close={leave} inert={leaving}
-    top={<ol className="steps fill" aria-label="Steps">{steps.map((name, index) =>
+    top={choosing ? <span className="fill muted small">Transfer PIN</span> : <ol className="steps fill" aria-label="Steps">{steps.map((name, index) =>
       <li key={name} className={index < step ? 'past' : index === step ? 'here' : ''}
         aria-current={index === step ? 'step' : undefined}>{name}</li>)}</ol>}
     overlay={leaving && <div className="discard" role="group" aria-labelledby="discard-title"><div>
@@ -101,6 +104,11 @@ export function Send(props: Props) {
       <button type="button" className="submit" autoFocus onClick={resume}>Keep editing</button>
       <button type="button" className="naked" onClick={discard}>Discard transfer</button>
     </div></div>}>
+    {choosing ? <PinScreen locked={choosing === 'locked'} to={draft.to} save={savePin} back={() => setChoosing(null)}
+      done={() => {
+        setFresh(true)
+        setChoosing(null)
+      }} /> : <>
     <header className="row">
       {(step > 0 || handle(draft.to)) && <IconButton icon="prev" label="Back"
         onClick={() => go(step === 0 ? 1 : step === 1 ? 0 : 1)} />}
@@ -112,7 +120,12 @@ export function Send(props: Props) {
     }} />}
     {step === 1 && <Amount key="amount" funds={funds} list={list} draft={draft} lookup={lookup} change={change} go={go} />}
     {step === 2 && <Review key="review" funds={funds} list={list} skew={skew} draft={draft} lookup={lookup} go={go}
-      gate={ready => <PinGate actor={actorId} reason={reason} ready={ready} label={'Send ' + vnd(draft.amount)} save={savePin} submit={confirm} />} />}
+      gate={ready => <PinGate actor={actorId} reason={reason} fresh={fresh} ready={ready} label={'Send ' + vnd(draft.amount)}
+        choose={locked => {
+          setFresh(false)
+          setChoosing(locked ? 'locked' : 'first')
+        }} submit={confirm} />} />}
+    </>}
   </Flow>
 }
 

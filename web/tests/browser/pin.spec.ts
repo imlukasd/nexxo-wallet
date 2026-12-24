@@ -33,11 +33,14 @@ test('PIN-01: the first transfer sets a PIN without losing the draft', async ({ 
   api.pin = null
   api.password = 'synthetic demo passphrase'
   await review(page)
+  await button(page, 'Create PIN to continue').click()
+  await expect(heading(page, 'Create your PIN')).toBeVisible()
+  await expect(page.locator('.reviewSum')).toHaveCount(0)
   const save = async (password: string, first: string, second: string) => {
     await field(page, 'Password').fill(password)
     await field(page, 'New PIN').fill(first)
     await field(page, 'Repeat new PIN').fill(second)
-    await button(page, 'Save PIN').click()
+    await button(page, 'Save and continue').click()
   }
   const alert = page.getByRole('dialog').getByRole('alert')
   await save(api.password, '123456', '123456')
@@ -49,7 +52,24 @@ test('PIN-01: the first transfer sets a PIN without losing the draft', async ({ 
   await expect(alert).toContainText('password is not correct')
   expect(api.pin).toBeNull()
   await save(api.password, pin, pin)
+  await expect(heading(page, 'Review transfer')).toBeVisible()
+  await expect(page.locator('.reviewSum > span')).toHaveText('120,000 VND')
   await expect(field(page)).toBeFocused()
+  // Focus stays visible on one cell, before the first digit and after the last.
+  const current = page.locator('.cell.next')
+  const highlight = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'))
+    probe.style.color = 'var(--highlight)'
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  })
+  await expect(current).toHaveCSS('border-bottom-color', highlight)
+  await page.keyboard.type(pin)
+  await expect(page.locator('.cell.on')).toHaveCount(6)
+  await expect(current).toHaveCSS('border-bottom-color', highlight)
+  await field(page).fill('')
+  await expect(page.locator('.cell.on')).toHaveCount(0)
   expect(api.posts).toBe(0)
 
   await enterPin(page)
@@ -101,10 +121,11 @@ test('PIN-02: a locked PIN is explained and ends with a new one', async ({ page 
   await send(page)
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('PIN is locked')
   await expect(field(page)).toHaveCount(0)
+  await button(page, 'Choose a new PIN').click()
   await field(page, 'Password').fill('synthetic demo passphrase')
   await field(page, 'New PIN').fill('590273')
   await field(page, 'Repeat new PIN').fill('590273')
-  await button(page, 'Save PIN').click()
+  await button(page, 'Save and continue').click()
   await enterPin(page, '590273')
   await send(page)
   await expect(heading(page, 'Transfer recorded')).toBeVisible()

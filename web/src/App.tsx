@@ -237,15 +237,15 @@ export function App() {
       const response = await fetch(request(location.origin, 'pin', { actor, body: { password, pin } }))
       if (response.status === 422) problem = 'Your password is not correct.'
       else if (response.status === 429) problem = retryNotice(response.headers.get('Retry-After'))
-      else if (response.status === 400) problem = 'Choose six digits that are harder to guess.'
+      else if (response.status === 400) problem = 'That PIN is too easy to guess. Choose another one.'
       else if (response.status === 401 || response.status === 403) {
-        problem = 'Your PIN was not saved, because this sign-in has ended.'
+        problem = 'You were signed out, so your PIN was not saved.'
         setNotice(problem)
         verifyAfterWrite.current = true
       } else if (response.status !== 204) throw new Error('PIN not confirmed')
     } catch {
       // Saving the same PIN again is harmless, so there is nothing to recover.
-      problem = 'The PIN was not confirmed. Save it again.'
+      problem = 'We could not check that your PIN was saved. Please save it again.'
     } finally {
       writing.current = false
     }

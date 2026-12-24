@@ -159,10 +159,11 @@ async function payment(alice) {
   await expect(page.locator('.reviewSum > span')).toHaveText('120,000 VND')
   expect(posts).toBe(0)
   // The first transfer is the moment to choose a PIN.
+  await button(page, 'Create PIN to continue').click()
   await page.getByLabel('Password', { exact: true }).fill(alice.password)
   await page.getByLabel('New PIN', { exact: true }).fill(pin)
   await page.getByLabel('Repeat new PIN', { exact: true }).fill(pin)
-  await clickFor(page, 'Save PIN', '/v1/pin', 204)
+  await clickFor(page, 'Save and continue', '/v1/pin', 204)
   await page.getByLabel('Transfer PIN', { exact: true }).fill(pin)
   const response = await clickFor(page, 'Send 120,000 VND', '/v1/transfers', 201)
   const key = await response.request().headerValue('idempotency-key')

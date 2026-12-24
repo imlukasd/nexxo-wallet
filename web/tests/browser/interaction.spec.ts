@@ -208,12 +208,12 @@ test('UX-02k: a lost reply can be recovered by keyboard alone at 320px', async (
     await expect(target).toBeInViewport()
     // The confirm button ignores input for a moment after the review appears.
     await expect(target).toBeEnabled()
-    // A text field shows focus on the frame around it. Every other control has its own outline.
+    // A text field shows focus on the frame around it, a PIN on its current cell. Every other control has its own outline.
     await expect.poll(() => target.evaluate(element => {
       const shown = getComputedStyle(element)
       if (shown.outlineStyle !== 'solid') return 'no outline'
       if (shown.outlineColor !== 'rgba(0, 0, 0, 0)') return 'visible'
-      const frame = element.closest('.field, .amountField')
+      const frame = element.closest('.field, .amountField') ?? element.parentElement?.querySelector('.cell.next')
       const highlight = getComputedStyle(document.body).getPropertyValue('--highlight')
       const probe = document.body.appendChild(document.createElement('i'))
       probe.style.color = highlight

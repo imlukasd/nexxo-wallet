@@ -279,7 +279,7 @@
   margin-top: 14px;
 }
 
-.end .secret label {
+.flowBody .secret label {
   display: block;
   margin: 13px 0 7px;
   font-size: .875rem;
@@ -520,10 +520,6 @@
     bottom: 0;
     background: var(--paper);
     box-shadow: none;
-  }
-  /* Three fields would cover the amount and the recipient. Let them scroll. */
-  .end:has([name='next']) {
-    position: static;
   }
   .flowForm {
     min-height: min(572px,calc(100dvh - 122px));
@@ -777,5 +773,91 @@ div.payTo:hover {
 
   to {
     transform: translateX(300%);
+  }
+}
+
+.flowBody .intro {
+  color: var(--sub);
+  line-height: 1.5;
+  margin-bottom: 5px;
+}
+
+.flowBody .secret > .hint:not(:empty) {
+  margin-top: 7px;
+}
+
+/* A bar that stays at the bottom would cover the password on a small phone. */
+.secret > .end {
+  position: static;
+}
+
+/* The input lies over six drawn cells and shows neither its text nor a caret. */
+.pinField {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6,1fr);
+  gap: 8px;
+  max-width: 336px;
+}
+
+.pinField input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: transparent;
+  caret-color: transparent;
+  outline: 0;
+}
+
+.pinField input::selection {
+  background: none;
+}
+
+.pinField input:focus-visible {
+  outline: 2px solid transparent;
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+  height: 50px;
+  border: 1px solid var(--edge);
+  border-radius: 13px;
+  background: var(--surface);
+  transition: border-color .18s,box-shadow .18s;
+}
+
+.panel .cell {
+  background: var(--tint);
+}
+
+.cell.on::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.pinField input:focus ~ .next {
+  border-color: var(--highlight);
+  box-shadow: 0 0 0 3px #4dae8920;
+}
+
+.pinField input[aria-invalid=true] ~ .cell {
+  border-color: var(--danger);
+}
+
+@media (forced-colors: active) {
+  .cell {
+    border-color: CanvasText;
+  }
+  .cell.on::after {
+    background: CanvasText;
+    forced-color-adjust: none;
   }
 }
