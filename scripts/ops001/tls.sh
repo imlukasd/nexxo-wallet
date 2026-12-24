@@ -39,6 +39,7 @@ services:
       WALLET_MODE: live
       WALLET_ORIGIN: https://wallet.test
       WALLET_TRUSTED_PROXIES: ${LIVE_PROXIES}
+      WALLET_CLIENT_HEADER: ${LIVE_HEADER}
       PGHOST: ${LIVE_DB}
       PGPASSWORD: ${LIVE_PASSWORD}
       PGSSLMODE: verify-full
@@ -47,7 +48,7 @@ services:
 YAML
 export PKI="$tmp/pki" DB_SSL=on LIVE_CA=good LIVE_DB=db.wallet.test
 # This script plays the ingress. Docker forwards it from a private gateway address.
-export LIVE_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+export LIVE_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16 LIVE_HEADER=
 LIVE_PASSWORD=$(openssl rand -hex 24)
 export LIVE_PASSWORD
 dc() { docker compose -p "$project" -f "$tmp/src/compose.yaml" -f "$tmp/live.yaml" "$@"; }
@@ -98,6 +99,24 @@ same "peer outside the proxy range" 503 "$(knock 203.0.113.11)"
 dc logs --no-color --no-log-prefix app | grep -q '"outcome":"untrusted_peer"' || fail "no untrusted peer log"
 LIVE_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
 pass "untrusted peer refused"
+
+# PROXY-11: a host that reports the client in X-Real-IP, behind a changing CDN hop.
+knock_real() {
+    curl --noproxy '*' -s --max-time 10 -o /dev/null -w '%{http_code}' \
+        -H 'Origin: https://wallet.test' -H 'X-Wallet-Request: 1' -H 'Content-Type: application/json' \
+        -H "X-Forwarded-For: $2, 192.0.2.98" ${1:+-H "X-Real-IP: $1"} -d '{}' "$origin/v1/signup"
+}
+LIVE_HEADER=X-Real-IP
+dc up -d --no-deps app >/dev/null 2>&1 || fail "app start with X-Real-IP"
+await /readyz 200
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    same "real client A, attempt $i" 400 "$(knock_real 203.0.113.9 203.0.113.9)"
+done
+same "real client B through the same hop" 400 "$(knock_real 203.0.113.10 203.0.113.10)"
+same "real client A with a forged X-Forwarded-For" 429 "$(knock_real 203.0.113.9 198.51.100.77)"
+same "no X-Real-IP" 503 "$(knock_real '' 203.0.113.9)"
+LIVE_HEADER=
+pass "limits per client in X-Real-IP"
 
 # refused <name>: the process lives, serves nothing and logs why.
 refused() {

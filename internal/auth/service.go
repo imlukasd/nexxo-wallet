@@ -13,6 +13,8 @@ type Service struct {
 	// TrustedProxies are the ingress ranges whose X-Forwarded-For is believed.
 	// Set it before serving. Empty means clients connect directly.
 	TrustedProxies []netip.Prefix
+	// RealIP is unused until the tests are approved.
+	RealIP bool
 
 	pool            *pgxpool.Pool
 	live            bool

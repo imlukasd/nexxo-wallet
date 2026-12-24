@@ -412,14 +412,14 @@
       "phase": 5,
       "title": "Verify the authorized live release and public source",
       "owner": "integrator",
-      "status": "pending",
+      "status": "in_progress",
       "dependsOn": ["RELEASE-001", "OPS-002", "WEB-003", "MONEY-006", "AUTH-004"],
-      "scope": ["README.md"],
+      "scope": ["README.md", "docs/", "cmd/wallet/", "internal/edge/", "internal/auth/", "scripts/ops001/"],
       "acceptanceTests": ["SHIP-01"],
-      "acceptance": "Only after separate publication and deployment approval, verify the released revision, signed-out links, license, HTTPS signup, send, refresh and sign-in.",
+      "acceptance": "Signup and login limits follow the client that the chosen host reports, not a hop of the host. Only after separate publication and deployment approval, verify the released revision, signed-out links, license, HTTPS signup, send, refresh and sign-in.",
       "learningDepth": "working",
       "learningObjectives": ["Distinguish local evidence from deployed behavior."],
-      "humanReview": "not_required",
+      "humanReview": "pending",
       "evidence": []
     },
     {

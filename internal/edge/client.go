@@ -53,3 +53,8 @@ func ClientAddr(r *http.Request, trusted []netip.Prefix) (netip.Addr, error) {
 	}
 	return netip.Addr{}, ErrClientUnknown
 }
+
+// RealIP is a placeholder that keeps the current behaviour until the tests are approved.
+func RealIP(r *http.Request, trusted []netip.Prefix) (netip.Addr, error) {
+	return ClientAddr(r, trusted)
+}
