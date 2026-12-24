@@ -1,11 +1,11 @@
 <!-- nexxo-fp: e2c2031f -->
 # Extensions after the first release
 
-Three proposals, written on 2026-12-24 against `a171cd1`. The candidate chose the PIN as the next task. It is built on the branch `auth-005`. The other two are optional and not built.
+Three proposals, written on 2026-12-24 against `a171cd1`. The candidate chose the PIN as the next task. It is built and live since 2026-12-24. The other two are optional and not built.
 
 | Task | Goal | Status |
 |---|---|---|
-| [AUTH-005](#auth-005--transfer-pin) | Each new transfer needs a six-digit PIN | In progress |
+| [AUTH-005](#auth-005--transfer-pin) | Each new transfer needs a six-digit PIN | Done |
 | [MONEY-007](#money-007--busy-wallet-with-sharded-credits-optional) | Many payers can pay one wallet without queueing | Optional |
 | [MONEY-008](#money-008--simulated-deposits-optional) | Money enters through a simulated bank, not a button | Optional |
 

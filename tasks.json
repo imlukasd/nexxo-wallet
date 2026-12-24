@@ -427,15 +427,22 @@
       "phase": 5,
       "title": "Approve each new transfer with a PIN",
       "owner": "auth",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": ["AUTH-004", "MONEY-006"],
       "scope": ["db/", "internal/", "cmd/wallet/", "api/", "web/", "test/", "scripts/", "README.md", "docs/"],
       "acceptanceTests": ["PIN-01", "PIN-02"],
       "acceptance": "Every new transfer needs the owner's six-digit PIN, so a PIN must be set before the first one. Repeating a decided transfer still returns its receipt. Five wrong tries in a row lock the PIN, also across restarts, until the password sets a new one. Plan: docs/extensions.md.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain why the key is looked up before the PIN, and why a try is counted before hashing."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "Candidate said in chat on 2026-12-24 that the task is fine and CI is green, after an independent agent review",
+      "evidence": [
+        {
+          "revision": "80ace502aa062ad3bc6991f76ab5f02a597f0fb2",
+          "ref": "agent-log/20261224-113434-auth-005-green.md",
+          "passed": ["PIN-01", "PIN-02"]
+        }
+      ]
     },
     {
       "id": "MONEY-007",
