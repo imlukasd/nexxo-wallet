@@ -1,5 +1,5 @@
 // nexxo-fp: 7ba0926e
-import { amount, fields, handle, intentKey, receipt, uuid, type Receipt } from '../../api/contract.ts'
+import { amount, fields, handle, intentKey, pinReason, receipt, uuid, type PinReason, type Receipt } from '../../api/contract.ts'
 import { apiError, parseJSON, readJSON, request } from '../../api/http.ts'
 
 type SessionOptions = {
@@ -15,7 +15,9 @@ type Intent = Readonly<{ version: 1; actor: string; key: string; to: string; amo
 type Decision = Omit<Receipt, 'key' | 'actorId'>
 type TransferState =
   | { phase: 'idle' }
-  | { phase: 'sending' | 'checking' | 'unknown'; intent: Intent; note?: string }
+  | { phase: 'sending' | 'checking' | 'unknown'; intent: Intent; note?: string; reason?: PinReason }
+  // The PIN did not approve a first request. Nothing was sent and nothing is pending.
+  | { phase: 'refused'; reason: PinReason }
   | { phase: 'denied' | 'posted'; receipt: Decision; cleanupFailed: boolean }
   | { phase: 'blocked'; note: string; initialReadFailed?: boolean }
   | { phase: 'rejected'; note: string }
@@ -144,7 +146,8 @@ export function createTransferSession(options: SessionOptions) {
     }
   }
 
-  async function attempt(intent: Intent, action: 'first' | 'retry' | 'lookup', known?: string) {
+  async function attempt(intent: Intent, action: 'first' | 'retry' | 'lookup', extra: { known?: string; pin?: string } = {}) {
+    const { known, pin } = extra
     const lookup = action === 'lookup'
     const attemptId = ++revision
     state = { phase: lookup ? 'checking' : 'sending', intent }
@@ -155,11 +158,18 @@ export function createTransferSession(options: SessionOptions) {
     try {
       const response = await send(request(origin, lookup ? 'receipt' : 'transfers', {
         actor: intent.actor, key: intent.key,
-        body: lookup ? undefined : { to: intent.to, amount: intent.amount },
+        body: lookup ? undefined : { to: intent.to, amount: intent.amount, pin },
       }))
       const data = await readJSON(response)
       if (!current()) return
       const status = response.status
+      const reason = status === 403 && !lookup ? pinReason(data) : undefined
+      if (reason) {
+        // Refusing a retry settles nothing, so its key stays in use.
+        state = action === 'retry' ? { phase: 'unknown', intent, reason } :
+          clear(intent) ? { phase: 'refused', reason } : { phase: 'blocked', note: storageError }
+        return
+      }
       if (status === 401 || status === 403) {
         if (action === 'first' && apiError(data, admission.get(status) ?? '')) clear(intent)
         state = { phase: 'reauth' }
@@ -182,7 +192,9 @@ export function createTransferSession(options: SessionOptions) {
         return
       }
       const code = admission.get(status)
-      const note = status === 429 ? 'Too many attempts. Wait before trying again.' : undefined
+      // One second means a busy server, not a limit that this user reached.
+      const note = status !== 429 ? undefined : response.headers.get('Retry-After') === '1' ?
+        'The server is busy. Try again in a moment.' : 'Too many attempts. Wait before trying again.'
       // Rejection of a retry cannot settle the earlier attempt.
       if (action === 'first' && code && apiError(data, code)) {
         state = clear(intent)
@@ -196,8 +208,8 @@ export function createTransferSession(options: SessionOptions) {
     }
   }
 
-  async function confirm(review: Review) {
-    if (!isCurrent() || (state.phase !== 'idle' && state.phase !== 'rejected')) return
+  async function confirm(review: Review, pin?: string) {
+    if (!isCurrent() || !['idle', 'rejected', 'refused'].includes(state.phase)) return
     if (review.actorId !== actorId || !uuid(actorId)) {
       state = { phase: 'reauth' }
       return
@@ -219,7 +231,7 @@ export function createTransferSession(options: SessionOptions) {
       pending.set(actorId, { original: intent })
       if (!unchanged(intent)) throw new Error('Storage verification failed')
       // attempt changes phase synchronously, before the first await.
-      return attempt(intent, 'first')
+      return attempt(intent, 'first', { pin })
     } catch {
       state = { phase: 'blocked', note: storageError }
     }
@@ -230,7 +242,7 @@ export function createTransferSession(options: SessionOptions) {
     const initial = state.phase === 'idle' || (state.phase === 'blocked' && state.initialReadFailed === true)
     try {
       const intent = restore()
-      if (intent) return attempt(intent, 'lookup', restriction(intent))
+      if (intent) return attempt(intent, 'lookup', { known: restriction(intent) })
       if (initial || state.phase === 'reauth') state = { phase: 'idle' }
     } catch (error) {
       state = { phase: 'blocked', note: storageError,
@@ -238,11 +250,12 @@ export function createTransferSession(options: SessionOptions) {
     }
   }
 
-  async function retrySameTransfer() {
+  // The first retry goes without a PIN: a decided transfer needs none.
+  async function retrySameTransfer(pin?: string) {
     if (!isCurrent() || state.phase !== 'unknown') return
     try {
       if (!unchanged(state.intent) || restriction(state.intent) !== undefined) throw new Error('Intent changed')
-      return attempt(state.intent, 'retry')
+      return attempt(state.intent, 'retry', { pin })
     } catch {
       state = { phase: 'blocked', note: storageError }
     }
@@ -262,7 +275,7 @@ export function createTransferSession(options: SessionOptions) {
       return true
     },
     dismiss() {
-      if (state.phase === 'rejected' ||
+      if (state.phase === 'rejected' || state.phase === 'refused' ||
           ((state.phase === 'posted' || state.phase === 'denied') && !state.cleanupFailed)) {
         state = { phase: 'idle' }
       }

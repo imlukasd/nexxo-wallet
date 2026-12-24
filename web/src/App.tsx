@@ -228,6 +228,34 @@ export function App() {
     return problem
   }
 
+  // Resolves to what went wrong, or to nothing after the PIN was saved.
+  async function savePin(actor: string, password: string, pin: string) {
+    if (writing.current) return 'Please try again in a moment.'
+    writing.current = true
+    let problem = ''
+    try {
+      const response = await fetch(request(location.origin, 'pin', { actor, body: { password, pin } }))
+      if (response.status === 422) problem = 'Your password is not correct.'
+      else if (response.status === 429) problem = retryNotice(response.headers.get('Retry-After'))
+      else if (response.status === 400) problem = 'Choose six digits that are harder to guess.'
+      else if (response.status === 401 || response.status === 403) {
+        problem = 'Your PIN was not saved, because this sign-in has ended.'
+        setNotice(problem)
+        verifyAfterWrite.current = true
+      } else if (response.status !== 204) throw new Error('PIN not confirmed')
+    } catch {
+      // Saving the same PIN again is harmless, so there is nothing to recover.
+      problem = 'The PIN was not confirmed. Save it again.'
+    } finally {
+      writing.current = false
+    }
+    if (verifyAfterWrite.current) {
+      verifyAfterWrite.current = false
+      await verify()
+    }
+    return problem
+  }
+
   async function logout(everywhere?: string) {
     if (writing.current) return
     writing.current = true
@@ -265,7 +293,8 @@ export function App() {
     <div ref={content} className={access === 'ready' ? undefined : 'veiled'}>
       {user ? <WalletScreen key={user.id} user={user} ready={access === 'ready'} suspended={access === 'error'} look={look}
         generation={generation} isVerified={isVerified} verify={verify} notice={notice} logout={() => logout()} logoutAll={() => logout(user.id)}
-        changePassword={(current, password) => changePassword(user.id, current, password)} /> :
+        changePassword={(current, password) => changePassword(user.id, current, password)}
+        savePin={(password, pin) => savePin(user.id, password, pin)} /> :
         access !== 'checking' || generation > 0 ?
           <Auth notice={notice} look={look} resetNotice={() => setNotice('')} authenticate={authenticate} /> : null}
     </div>

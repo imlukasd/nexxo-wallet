@@ -1,6 +1,6 @@
 // nexxo-fp: f002b624
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
-import { amount, grouped, handle, recipient, vnd, type Recipient } from '../../api/contract.ts'
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react'
+import { amount, grouped, handle, recipient, vnd, type PinReason, type Recipient } from '../../api/contract.ts'
 import { apiError, readJSON, request } from '../../api/http.ts'
 import { Disclosure, Fact, IconButton, Title } from '../../components.tsx'
 import { Icon } from '../../icons.tsx'
@@ -9,6 +9,7 @@ import { reveal } from '../../motion.ts'
 import { contacts, sentRecently, type Entry } from '../wallet/ledger.ts'
 import { Contact } from '../wallet/People.tsx'
 import { Flow, Payee, type Funds } from './Flow.tsx'
+import { PinGate, type SavePin } from './Pin.tsx'
 
 export type Draft = { to: string; amount: string }
 export type Step = 0 | 1 | 2
@@ -29,7 +30,10 @@ type Props = {
   leave: () => void
   resume: () => void
   discard: () => void
-  confirm: () => void
+  // Why the PIN did not approve the last attempt.
+  reason?: PinReason
+  savePin: SavePin
+  confirm: (pin: string) => void
 }
 
 type Lookup = 'checking' | 'missing' | 'unavailable' | Recipient
@@ -59,7 +63,7 @@ function useLookup(actor: string, to: string, chosen: boolean): Lookup {
 const month = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 export function Send(props: Props) {
-  const { actorId, funds, list, skew, draft, step, leaving, change, go, leave, resume, discard, confirm } = props
+  const { actorId, funds, list, skew, draft, step, leaving, change, go, leave, resume, discard, reason, savePin, confirm } = props
   const body = useRef<HTMLDivElement>(null)
   const previous = useRef<Step | null>(null)
   const mobile = useMobile()
@@ -81,10 +85,12 @@ export function Send(props: Props) {
   useEffect(() => {
     if (leaving) return
     // On a phone, opening the keyboard first would hide the step.
-    const field = mobile ? null : body.current?.querySelector<HTMLElement>('input:not([type=checkbox])')
+    // The review puts its own focus on the PIN after a refusal.
+    if (step === 2 && reason) return
+    const field = mobile || step === 2 ? null : body.current?.querySelector<HTMLElement>('input:not([type=checkbox])')
     const target = field ?? body.current?.querySelector<HTMLElement>('h2')
     target?.focus({ preventScroll: true })
-  }, [step, leaving, mobile])
+  }, [step, leaving, mobile, reason])
 
   return <Flow funds={funds} ref={body} close={leave} inert={leaving}
     top={<ol className="steps fill" aria-label="Steps">{steps.map((name, index) =>
@@ -105,7 +111,8 @@ export function Send(props: Props) {
       go(1)
     }} />}
     {step === 1 && <Amount key="amount" funds={funds} list={list} draft={draft} lookup={lookup} change={change} go={go} />}
-    {step === 2 && <Review key="review" funds={funds} list={list} skew={skew} draft={draft} lookup={lookup} go={go} confirm={confirm} />}
+    {step === 2 && <Review key="review" funds={funds} list={list} skew={skew} draft={draft} lookup={lookup} go={go}
+      gate={ready => <PinGate actor={actorId} reason={reason} ready={ready} label={'Send ' + vnd(draft.amount)} save={savePin} submit={confirm} />} />}
   </Flow>
 }
 
@@ -223,8 +230,8 @@ function Amount({ funds, list, draft, lookup, change, go }: {
   </form>
 }
 
-function Review({ funds, list, skew, draft, lookup, go, confirm }: {
-  funds: Funds; list: readonly Entry[]; skew: number; draft: Draft; lookup: Lookup; go: (step: Step) => void; confirm: () => void
+function Review({ funds, list, skew, draft, lookup, go, gate }: {
+  funds: Funds; list: readonly Entry[]; skew: number; draft: Draft; lookup: Lookup; go: (step: Step) => void; gate: (ready: boolean) => ReactNode
 }) {
   const [settled, setSettled] = useState(false)
   // History can arrive while this step is open, so only the time is frozen.
@@ -260,8 +267,6 @@ function Review({ funds, list, skew, draft, lookup, go, confirm }: {
     {repeated && <label className="repeat"><input type="checkbox" checked={accepted}
       onChange={event => setAccepted(event.target.checked)} />
       <span>You sent {vnd(draft.amount)} to {draft.to} in the last 10 minutes. I want to send it again.</span></label>}
-    <div className="end"><Disclosure />
-      <button type="button" className="submit" aria-disabled={!ready}
-        onClick={() => { if (ready) confirm() }}>Send {vnd(draft.amount)}</button></div>
+    <div className="end"><Disclosure />{gate(ready)}</div>
   </>
 }

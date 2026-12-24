@@ -153,7 +153,7 @@ func Reject(w http.ResponseWriter, r *http.Request, status int, code, outcome st
 
 func knownRoute(r *http.Request) string {
 	switch r.URL.Path {
-	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/logout-all", "/v1/password", "/v1/me", "/v1/recipient", "/v1/wallet", "/v1/transfers", "/v1/receipt", "/readyz":
+	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/logout-all", "/v1/password", "/v1/pin", "/v1/me", "/v1/recipient", "/v1/wallet", "/v1/transfers", "/v1/receipt", "/readyz":
 		return r.URL.Path
 	}
 	return "other"

@@ -36,23 +36,10 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request, user ed
 		edge.Fail(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
-	// A guess here counts like a guess at sign-in.
-	pair, ok := s.reserveGuess(w, r, user.Handle, network)
+	version, ok := s.confirmPassword(w, r, user.Handle, network, *body.Current)
 	if !ok {
 		return
 	}
-	_, version, err := s.authenticate(r.Context(), user.Handle, *body.Current)
-	if errors.Is(err, edge.ErrUnauthorized) {
-		event(w, r, "wrong_password", http.StatusUnprocessableEntity)
-		edge.Fail(w, http.StatusUnprocessableEntity, "wrong_password")
-		return
-	}
-	if err != nil {
-		fail(w, r, err)
-		return
-	}
-	s.pairs.release(pair)
-	s.handles.refund(user.Handle)
 	phc, err := s.hashPassword(r.Context(), next)
 	if err != nil {
 		fail(w, r, err)
@@ -66,6 +53,28 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request, user ed
 	done(w, r, "password_changed")
 	http.SetCookie(w, s.sessionCookie(token))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// confirmPassword checks the password of a signed-in user again. A guess here
+// counts like a guess at sign-in. On false the response is complete.
+func (s *Service) confirmPassword(w http.ResponseWriter, r *http.Request, handle, network, password string) (int, bool) {
+	pair, ok := s.reserveGuess(w, r, handle, network)
+	if !ok {
+		return 0, false
+	}
+	_, version, err := s.authenticate(r.Context(), handle, password)
+	if errors.Is(err, edge.ErrUnauthorized) {
+		event(w, r, "wrong_password", http.StatusUnprocessableEntity)
+		edge.Fail(w, http.StatusUnprocessableEntity, "wrong_password")
+		return 0, false
+	}
+	if err != nil {
+		fail(w, r, err)
+		return 0, false
+	}
+	s.pairs.release(pair)
+	s.handles.refund(handle)
+	return version, true
 }
 
 func (s *Service) logoutAll(w http.ResponseWriter, r *http.Request, _ edge.User) {
@@ -85,8 +94,8 @@ func (s *Service) logoutAll(w http.ResponseWriter, r *http.Request, _ edge.User)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// endSessions runs one of the two functions of migration 007. Each is a single
-// atomic statement that refuses a session or version that is no longer current.
+// endSessions runs a function of migration 007 or 009. Each is a single atomic
+// statement that refuses a session or version that is no longer current.
 func (s *Service) endSessions(r *http.Request, sql string, args ...any) error {
 	ctx, cancel := context.WithTimeout(r.Context(), storeTimeout)
 	defer cancel()

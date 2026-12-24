@@ -14,15 +14,17 @@ Build a public signup-to-transfer demo in English for the Nexxo Wallet assignmen
 5. A denial moves no money. Persist the original denial for a new command passing all admission checks. A different intent can use a fresh key. An uncertain response requires recovery, never a success banner. Logout revokes the current session.
 6. Before the review, check that the recipient exists. A missing recipient blocks the transfer. A first transfer to someone and the month their wallet was opened are shown. Hold the transfer while the check runs, for at most three seconds. If it fails, say so and let the user go on, because the transfer resolves the handle again.
 7. A session ends after 15 minutes without use. The page asks the server about a minute before, since another tab may be in use, and then offers to stay signed in. Only the user can extend a session: a check by the page must never do it. Changing the password keeps this device signed in and signs out all others.
+8. Every new transfer needs the sender's six-digit PIN, whatever the amount. Without one, the review step first asks to set it with the password, then returns to the same transfer. Signing in, reading and receiving need no PIN. Five wrong tries in a row lock it until the password sets a new one. The page shows the tries left. A PIN can be replaced in the account panel but not removed.
 
 ## Wire contract
 
-Use the [OpenAPI contract](../api/openapi.yaml) for field names, headers, schemas and status codes. Read only the relevant paths and referenced components. All ten routes share the same origin. GET never moves funds. The server issues a new X-Request-ID for each attempt, outside the receipt. Never reuse a per-attempt ID as an intent key.
+Use the [OpenAPI contract](../api/openapi.yaml) for field names, headers, schemas and status codes. Read only the relevant paths and referenced components. All routes share the same origin. GET never moves funds. The server issues a new X-Request-ID for each attempt, outside the receipt. Never reuse a per-attempt ID as an intent key.
 
 | Event | Required interpretation |
 |---|---|
 | POST 201 or 422 | Final posted or denied decision respectively. Repeat the same actor, key and canonical fields to get the original status and receipt |
 | POST 409 key_reused | Same actor and key, valid changed recipient or amount after admission. Keep the original decision intact |
+| POST 403 `pin_not_set`, `pin_required`, `pin_incorrect` or `pin_locked` | This attempt stored nothing and moved nothing. It says nothing about an earlier attempt with the same key. A key that was decided before the request arrived gets its receipt instead |
 | GET receipt 200 | Inspect outcome to distinguish posted from denied. Verify stored actorId, key, to, amount, currency and any previously known decision ID |
 | GET receipt 404 | No visible decision yet. The first transaction may still be in flight |
 | Changed cookie | Use session identity, enforce X-Actor-ID. A stale actor must never spend as the new user |
@@ -41,6 +43,8 @@ For GET wallet and receipt, verify session, then actor syntax and equality befor
 | Edit | Validate digits, preview formatted VND and recipient | Review |
 | Review | Confirm once, synchronously lock submit, mint K once and persist {version,actor,key,to,amount} under actor-specific sessionStorage key before POST | Sending |
 | Sending | Valid 201 or persisted 422 matching the pending intent | Show posted or declined, clear pending, refetch wallet |
+| Sending | First attempt refused for its PIN | Review with the reason, clear pending |
+| Sending | Retry of an unknown attempt refused for its PIN | Unknown with the reason, keep the key and ask for the PIN |
 | Sending | Timeout, corrupt response, navigation, 5xx or ambiguous retry | Unknown, keep snapshot |
 | Unknown | Reload or sign back in as same actor | GET receipt only, never auto-POST |
 | Unknown | Receipt found with matching fields | Show original result, refresh activity |
@@ -48,7 +52,7 @@ For GET wallet and receipt, verify session, then actor syntax and equality befor
 | Any pending | Session expired or actor changed | Hide private detail, reauthenticate, resolve only for original actor |
 | Any pending | 409 key_reused or mismatched receipt | Block resubmission, inspect history and original intent. Never silently generate a replacement |
 
-On definite pre-write errors in a first attempt, report and allow correction where safe. A later 401, 403, 400 or 429 does not resolve a prior ambiguous attempt. Block a second draft for this actor in the same tab while unresolved. Refuse to start if storage fails. Validate restored data as untrusted. Clear sensitive displayed state on logout. Retain minimal pending fields only for same-tab recovery and disclose shared-device risk. Closing the tab, clearing storage or independent tabs can lose continuity. Warn users to inspect history before a new intent. Different keys can legitimately pay twice. For stronger guarantees add durable server-side drafts tied to the account.
+On definite pre-write errors in a first attempt, report and allow correction where safe. A later 401, 403, 400 or 429 does not resolve a prior ambiguous attempt. Block a second draft for this actor in the same tab while unresolved. Refuse to start if storage fails. Validate restored data as untrusted. Clear sensitive displayed state on logout. Never store the PIN. Retain minimal pending fields only for same-tab recovery and disclose shared-device risk. Closing the tab, clearing storage or independent tabs can lose continuity. Warn users to inspect history before a new intent. Different keys can legitimately pay twice. For stronger guarantees add durable server-side drafts tied to the account.
 
 Keyboard-accessible labels, visible focus, human-readable amounts, a distinct pending state and an aria-live status matter. If refresh fails after a posted receipt, display “Transfer recorded. Balance refresh failed.” For a denial, keep the rejection visible and separately report a refresh failure. A stale GET response must not overwrite another actor's screen. Bind each response to a session generation, a request number per resource and an immutable intent when relevant. Invalidate old generations on login, logout or identity transition and old requests on refresh. Terminal results win over late 404s for the same intent. On focus or restoration, hide private UI and revalidate /me before rendering. Attach the original draft actor on send. A different cookie at the server is authoritative.
 

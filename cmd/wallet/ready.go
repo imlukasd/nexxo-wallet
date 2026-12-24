@@ -32,7 +32,7 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
    AND NOT EXISTS (
        -- Views count: an updatable view writes to the ledger behind it.
        SELECT FROM unnest(ARRAY['app.decisions', 'app.accounts', 'app.journal',
-           'app.postings', 'app.receipts', 'app.wallets', 'app.write_stops', 'app.live_sessions', 'migration.goose_db_version']) AS t(name)
+           'app.postings', 'app.receipts', 'app.wallets', 'app.write_stops', 'app.live_sessions', 'app.transfer_pins', 'migration.goose_db_version']) AS t(name)
        WHERE has_any_column_privilege(name, 'INSERT,UPDATE') OR has_table_privilege(name, 'DELETE,TRUNCATE,TRIGGER')
    )
    AND NOT has_any_column_privilege('app.users', 'UPDATE')
@@ -49,12 +49,16 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
    AND has_table_privilege('app.postings', 'SELECT')
    AND has_table_privilege('app.receipts', 'SELECT')
    AND has_table_privilege('app.wallets', 'SELECT')
-   AND has_function_privilege('app.send(uuid,uuid,text,bigint)', 'EXECUTE')
+   AND has_function_privilege('app.send(uuid,uuid,text,bigint,integer)', 'EXECUTE')
    AND has_table_privilege('app.live_sessions', 'SELECT')
    AND has_column_privilege('app.sessions', 'auth_version', 'INSERT')
    AND has_function_privilege('app.touch_session(bytea)', 'EXECUTE')
    AND has_function_privilege('app.end_sessions(bytea,integer)', 'EXECUTE')
    AND has_function_privilege('app.change_password(bytea,integer,text,bytea)', 'EXECUTE')
+   AND has_table_privilege('app.transfer_pins', 'SELECT')
+   AND has_function_privilege('app.set_pin(bytea,integer,text)', 'EXECUTE')
+   AND has_function_privilege('app.reserve_pin_try(uuid)', 'EXECUTE')
+   AND has_function_privilege('app.clear_pin_tries(uuid,integer,integer)', 'EXECUTE')
    AND has_table_privilege('app.write_stops', 'SELECT')
    AND has_function_privilege('app.stop_writes(text)', 'EXECUTE')
    AND EXISTS (
@@ -68,7 +72,7 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
        WHERE tgrelid = 'app.decisions'::regclass AND tgname = 'apply_posting'
          AND tgfoid = 'app.apply_posting()'::regprocedure AND tgenabled IN ('O','A')
    )
-   AND (SELECT max(version_id) >= 8 FROM migration.goose_db_version WHERE is_applied)`
+   AND (SELECT max(version_id) >= 10 FROM migration.goose_db_version WHERE is_applied)`
 
 // errIncompatible means the database answered but its schema, version or
 // privileges are unsafe. Any other failure means it could not be asked.

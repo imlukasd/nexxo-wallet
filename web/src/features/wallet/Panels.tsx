@@ -74,14 +74,15 @@ export function Receive({ handle }: { handle: string }) {
   </>
 }
 
-export function Account({ handle, signOut, signOutAll, password }: {
-  handle: string; signOut: () => void; signOutAll: () => void; password: () => void
+export function Account({ handle, signOut, signOutAll, password, pin }: {
+  handle: string; signOut: () => void; signOutAll: () => void; password: () => void; pin: () => void
 }) {
   return <>
     <div className="row"><Avatar handle={handle} /><div>{handle}<small className="block">Demo account</small></div></div>
     <p>Tabs share your sign-in. Signing out affects the current session across tabs.</p>
     <button type="button" className="submit" onClick={signOut}>Sign out</button>
     <button type="button" className="naked" onClick={password}>Change password</button>
+    <button type="button" className="naked" onClick={pin}>Transfer PIN</button>
     <button type="button" className="naked" onClick={signOutAll}>Sign out on all devices</button>
     <Disclosure />
   </>

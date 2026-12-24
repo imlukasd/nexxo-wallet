@@ -8,8 +8,8 @@ With Docker Compose and a free port 8080, run `docker compose up --build` and op
 - The passwords in that file are public demo values. The database publishes no port and the app listens only on this computer. Never reuse the file for a deployment.
 - `docker compose down` keeps the ledger in the `pgdata` volume. Adding `-v` deletes it permanently.
 - Set `WALLET_HTTP_PORT` to use another port. The browser origin follows it.
-- `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, the provisioning and balance triggers and migration version 8 or later. A failure is logged as `database_unavailable` or `schema_incompatible`. It also answers 503 with `writes_stopped` [while writes are stopped](#when-writes-stop).
-- Roll back by starting the previous image. It accepts a newer migration version, so every migration must stay compatible with the previous image. Never use `goose down` on a database with data: 002 down deletes the ledger.
+- `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, the provisioning and balance triggers and migration version 10 or later. A failure is logged as `database_unavailable` or `schema_incompatible`. It also answers 503 with `writes_stopped` [while writes are stopped](#when-writes-stop).
+- Roll back by starting the previous image. It accepts a newer migration version, so every migration must stay compatible with the previous image. After 010, an image from before the PIN answers 503 to new transfers of users who have one. Never use `goose down` on a database with data: 002 down deletes the ledger.
 
 `scripts/ops001/start.sh`, `migrate.sh`, `ready.sh`, `stop.sh`, `tls.sh`, `breaker.sh`, `hold.sh`, `privileges.sh`, `reconcile.sh`, `restore.sh` and `resume.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
 

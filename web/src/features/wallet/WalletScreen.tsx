@@ -9,6 +9,7 @@ import { useMobile } from '../../media.ts'
 import { Modal } from '../../Modal.tsx'
 import { enter } from '../../motion.ts'
 import { Export, usePrint } from '../transfer/Export.tsx'
+import { PinSetup, type SavePin } from '../transfer/Pin.tsx'
 import { Send, type Draft, type Step } from '../transfer/Send.tsx'
 import { createTransferSession } from '../transfer/session.ts'
 import { Outcome, PastReceipt } from '../transfer/Slip.tsx'
@@ -31,18 +32,19 @@ type Props = {
   logout: () => Promise<void>
   logoutAll: () => Promise<void>
   changePassword: (current: string, password: string) => Promise<string>
+  savePin: SavePin
   notice: string
   look: Appearance
 }
 type View =
-  | { kind: 'send' | 'result' | 'search' | 'receive' | 'account' | 'password' | 'covers' }
+  | { kind: 'send' | 'result' | 'search' | 'receive' | 'account' | 'password' | 'pin' | 'covers' }
   | { kind: 'thread'; handle: string }
   | { kind: 'receipt'; entry: Entry; from?: string }
   | { kind: 'export'; entry: Entry; back: View }
 type Screen = { label: string; className: string; stage: string; body: ReactNode }
 
 const blank: Draft = { to: '', amount: '' }
-const names = { search: 'Search activity', receive: 'Receive money', account: 'Your account', password: 'Change password', covers: 'Wallet cover' }
+const names = { search: 'Search activity', receive: 'Receive money', account: 'Your account', password: 'Change password', pin: 'Transfer PIN', covers: 'Wallet cover' }
 
 // Accessing sessionStorage itself can throw under browser privacy policies.
 const storage = {
@@ -51,7 +53,7 @@ const storage = {
   removeItem: (name: string) => sessionStorage.removeItem(name),
 }
 
-export function WalletScreen({ user, ready, suspended, generation, isVerified, verify, logout, logoutAll, changePassword, notice, look }: Props) {
+export function WalletScreen({ user, ready, suspended, generation, isVerified, verify, logout, logoutAll, changePassword, savePin, notice, look }: Props) {
   const active = useRef<number | null>(null)
   const needsRecovery = useRef(true)
   const sequence = useRef(0)
@@ -143,6 +145,9 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
     setState(next)
     if (next.phase === 'reauth') {
       await verify()
+    } else if (next.phase === 'refused') {
+      // Back to the review with the same draft. It asks for the PIN again.
+      setView({ kind: 'send' })
     } else if (next.phase === 'posted' || next.phase === 'denied') {
       if (next.phase === 'posted') setData(null)
       void refresh()
@@ -162,7 +167,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
 
   const list = useMemo(() => data ? entries(data) : [], [data])
   const loaded = data !== null
-  const locked = state.phase !== 'idle'
+  const locked = state.phase !== 'idle' && state.phase !== 'refused'
   const closed = view === null
   const unanswered = 'intent' in state
 
@@ -286,9 +291,10 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
       case 'search': return panel('search', <Search data={data} list={list} hidden={hidden} open={openEntry} />)
       case 'receive': return panel('receive', <Receive handle={user.handle} />)
       case 'account': return panel('account', <Account handle={user.handle} signOut={() => void logout()}
-        signOutAll={() => void logoutAll()} password={() => show({ kind: 'password' })} />)
+        signOutAll={() => void logoutAll()} password={() => show({ kind: 'password' })} pin={() => show({ kind: 'pin' })} />)
       case 'password': return panel('password', <Password handle={user.handle} change={changePassword} />,
         () => show({ kind: 'account' }))
+      case 'pin': return panel('pin', <PinSetup save={savePin} />, () => show({ kind: 'account' }))
       case 'covers': return panel('covers', <Covers look={look} done={dismiss} />)
       case 'thread': return {
         label: current.handle, className: '', stage: 'thread',
@@ -313,7 +319,8 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
         label: 'Send money', className: 'transfer', stage: 'send' + step + leaving,
         body: <Send key="send" actorId={user.id} funds={funds} list={list} skew={skew} draft={draft} step={step} leaving={leaving} change={setDraft} go={setStep}
           leave={dismiss} resume={() => setLeaving(false)} discard={home}
-          confirm={() => void run(() => session.confirm({ actorId: user.id, ...draft }))} />,
+          reason={state.phase === 'refused' ? state.reason : undefined} savePin={savePin}
+          confirm={pin => void run(() => session.confirm({ actorId: user.id, ...draft }, pin))} />,
       }
       case 'result': {
         if ('receipt' in state) {
@@ -331,8 +338,8 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
         }
         return {
           label: 'Transfer status', className: 'transfer', stage: state.phase,
-          body: state.phase !== 'idle' && <Status key="status" state={state} funds={funds} close={home}
-            check={() => void run(session.checkReceipt)} retry={() => void run(session.retrySameTransfer)}
+          body: state.phase !== 'idle' && state.phase !== 'refused' && <Status key="status" state={state} actor={user.id} savePin={savePin} funds={funds} close={home}
+            check={() => void run(session.checkReceipt)} retry={pin => void run(() => session.retrySameTransfer(pin))}
             edit={() => {
               session.dismiss()
               setState(session.snapshot())

@@ -1,7 +1,7 @@
 <!-- nexxo-fp: e2c2031f -->
 # Extensions after the first release
 
-Three proposals, written on 2026-12-24 against `a171cd1`. Nothing here is built. The candidate chose the PIN as the next task and marked the other two optional.
+Three proposals, written on 2026-12-24 against `a171cd1`. The candidate chose the PIN as the next task. It is built on the branch `auth-005`. The other two are optional and not built.
 
 | Task | Goal | Status |
 |---|---|---|
@@ -41,7 +41,7 @@ The candidate approved these on 2026-12-24. D1 and D5 replace an earlier draft i
 | D5 | Setting and replacing need the password. It cannot be removed | A stolen session alone must not choose the PIN | None beyond typing it |
 | D6 | A repeated request with a decided key needs no PIN | It moves no money, and lost-reply recovery must keep working | The receipt stays readable to the session, as today |
 | D7 | The page shows how many tries are left | The owner should not lock the PIN by accident | Someone at the open session sees it too |
-| D8 | A transfer waits at most one second for a hash slot | Only two hashes run at once, and refusing the third payer at once would be common | A waiting request holds memory for that second |
+| D8 | Every request that hashes waits at most one second for a slot | Only two hashes run at once. The first version let only transfers wait, and under load they kept nearly every sign-in out. The candidate chose one queue for all on 2026-12-24 | A waiting request holds memory for that second |
 | D9 | The PIN travels in the transfer request, without a separate approval token | Key, recipient, amount and PIN arrive together, so an approval cannot be reused for another payment | Splitting auth from the ledger, approving on another device or adding factors would need an intent and a single-use approval |
 
 ### Design
@@ -53,7 +53,8 @@ app.transfer_pins (
     user_id uuid PRIMARY KEY REFERENCES app.users (id),
     pin_phc text    NOT NULL,   -- Argon2id, same parameters as passwords
     version integer NOT NULL,   -- grows with every change, never reused
-    tries   integer NOT NULL    -- 0 to 5, 5 means locked
+    tries   integer NOT NULL,   -- since the last correct one, 0 to 5, 5 means locked
+    counted integer NOT NULL    -- all tries of this version, so each has its own number
 )
 ```
 
@@ -63,7 +64,7 @@ app.transfer_pins (
 |---|---|
 | `app.set_pin(digest, auth_version, phc)` | Checks `app.live_sessions` and the version like `app.change_password`. Stores the hash, raises `version`, sets `tries` to 0 |
 | `app.reserve_pin_try(user)` | One UPDATE: adds a try if fewer than five, returns the hash, the version and the number of this try. No row means locked or not set |
-| `app.clear_pin_tries(user, version, try)` | Sets `tries` to 0 after a correct PIN, only while no later try was reserved |
+| `app.clear_pin_tries(user, version, try)` | After a correct PIN, settles this try and all earlier ones. Later tries still count. A locked PIN opens only if this was the last try |
 
 **The database enforces it, migration 010 (money).** `app.send(uuid, uuid, text, bigint, integer)` takes the PIN version that was checked. In this order: lock the wallets, check the write stop, look up the key, **then** compare the PIN version, then continue as today. A missing PIN, or a missing or different version, raises SQLSTATE `PN001` and stores no decision. The four-argument function stays for the previous image: it refuses a user who has a PIN and still serves one who has none. Revoke it once that image is no longer needed.
 
@@ -98,7 +99,8 @@ A wrong password answers 422 `wrong_password` and counts as a guess, exactly lik
 - **The PIN is not part of the intent.** Same key, recipient and amount with another PIN is still the same transfer.
 - **Reserve before hashing.** Checking the counter first and adding afterwards lets parallel guesses pass the limit. Take the hash slot before reserving, so a busy server does not use up a try. It answers 429, as sign-in does.
 - **A client that leaves must not cost a try.** `withHashSlot` reports the canceled request instead of the match. Clearing the tries needs a context of its own, or five lost connections lock an owner who typed the right PIN.
-- **A slow correct try must not reopen a lock.** Clear only while `tries` still equals the number of that try.
+- **A slow correct try must not reopen a lock.** Once five tries are open, only the last of them may settle the count.
+- **Right PINs sent together must not add up to a lock.** The review found this. Number every try, settle by number, and keep the hash slot until then, so at most two tries are open at once.
 - **In-memory limits are not enough.** A restart clears them. The five tries live in the table.
 - **Lists of known things.** `runtimeSQL` in `cmd/wallet/ready.go`, `routes()` in `main.go`, `knownRoute` in `internal/edge/http.go`, `scripts/ops001/` and the callable functions in `test/money/send_test.go`.
 

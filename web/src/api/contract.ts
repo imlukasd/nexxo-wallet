@@ -46,6 +46,20 @@ export function recipient(value: unknown, name: string): value is Recipient {
     typeof value.since === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value.since)
 }
 
+export type PinState = { state: 'none' | 'active' | 'locked'; triesLeft: number }
+export function pinState(value: unknown): value is PinState {
+  return fields(value, 'state triesLeft') && ['none', 'active', 'locked'].includes(String(value.state)) &&
+    Number.isInteger(value.triesLeft) && Number(value.triesLeft) >= 0 && Number(value.triesLeft) <= 5
+}
+
+// Why a new transfer was refused. A refusal says nothing about an earlier
+// request with the same key.
+const pinReasons = ['pin_not_set', 'pin_required', 'pin_incorrect', 'pin_locked'] as const
+export type PinReason = typeof pinReasons[number]
+export function pinReason(value: unknown): PinReason | undefined {
+  return pinReasons.find(reason => fields(value, 'error') && value.error === reason)
+}
+
 export function identity(value: unknown): Identity {
   if (fields(value, 'user') && fields(value.user, 'id handle') &&
       uuid(value.user.id) && handle(value.user.handle)) {

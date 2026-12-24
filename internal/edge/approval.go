@@ -1,7 +1,25 @@
 // nexxo-fp: 7320caf4
 package edge
 
-import "net/http"
+import (
+	"errors"
+	"net/http"
+)
+
+// Refusal is the public code of a new transfer that its PIN did not approve.
+type Refusal string
+
+func (r Refusal) Error() string { return string(r) }
+
+const (
+	PINNotSet    Refusal = "pin_not_set"
+	PINRequired  Refusal = "pin_required"
+	PINIncorrect Refusal = "pin_incorrect"
+	PINLocked    Refusal = "pin_locked"
+)
+
+// ErrBusy means that no hashing slot was free. Nothing was compared or counted.
+var ErrBusy = errors.New("password hashing at capacity")
 
 // Approve checks the PIN that came with a new transfer and returns the version
 // it was checked against. Money calls it without knowing how auth does it. The

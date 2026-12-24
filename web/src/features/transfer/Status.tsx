@@ -3,16 +3,19 @@ import { vnd } from '../../api/contract.ts'
 import { Disclosure, Title } from '../../components.tsx'
 import { Icon } from '../../icons.tsx'
 import { Flow, Payee, type Funds } from './Flow.tsx'
+import { PinGate, type SavePin } from './Pin.tsx'
 import type { State } from './session.ts'
 
-type OpenState = Exclude<State, { phase: 'idle' | 'posted' | 'denied' }>
+type OpenState = Exclude<State, { phase: 'idle' | 'posted' | 'denied' | 'refused' }>
 
 // A transfer without a final answer. The wording never claims that it failed.
-export function Status({ state, funds, check, retry, edit, close, activity }: {
+export function Status({ state, actor, funds, check, retry, savePin, edit, close, activity }: {
   state: OpenState
+  actor: string
   funds: Funds
   check: () => void
-  retry: () => void
+  retry: (pin?: string) => void
+  savePin: SavePin
   edit: () => void
   close: () => void
   activity: () => void
@@ -34,7 +37,8 @@ export function Status({ state, funds, check, retry, edit, close, activity }: {
       <div className="end">
         <button type="button" className="submit" onClick={check}>Check again</button>
         <p className="hint">Retrying uses the same instructions and may send the money for the first time.</p>
-        <button type="button" className="finish" onClick={retry}>Retry same transfer</button>
+        {state.reason ? <PinGate actor={actor} reason={state.reason} earlier ready label="Retry same transfer" save={savePin} submit={retry} /> :
+          <button type="button" className="finish" onClick={() => retry()}>Retry same transfer</button>}
         <button type="button" className="naked" onClick={activity}>View activity</button>
         <Disclosure />
       </div>

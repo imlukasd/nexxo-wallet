@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"nexxo.local/wallet/internal/edge"
 )
 
 // Error text can carry identifiers or connection details. Only its class is logged.
@@ -32,6 +33,9 @@ func TestFailClassification(t *testing.T) {
 		{"integrity", fmt.Errorf("secret_row: %w", errIntegrity), 500, "internal", "integrity_error"},
 		{"database integrity", &pgconn.PgError{Code: "XX001", Message: "secret_row"}, 500, "internal", "integrity_error"},
 		{"writes stopped", &pgconn.PgError{Code: "WS001", Message: "secret_row"}, 503, "unavailable", "writes_stopped"},
+		{"wrong PIN", edge.PINIncorrect, 403, "pin_incorrect", "pin_incorrect"},
+		{"PIN replaced", &pgconn.PgError{Code: "PN001", Message: "secret_row"}, 403, "pin_required", "pin_changed"},
+		{"busy", edge.ErrBusy, 429, "rate_limited", "busy"},
 		{"client left", fmt.Errorf("secret_dsn: %w", context.Canceled), 503, "unavailable", "canceled"},
 		{"deadline", context.DeadlineExceeded, 503, "unavailable", "store_error"},
 		{"lock timeout", &pgconn.PgError{Code: "55P03", Message: "secret_row"}, 503, "unavailable", "store_error"},

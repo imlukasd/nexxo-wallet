@@ -20,7 +20,7 @@ Open `http://localhost:8080`. The command starts PostgreSQL, applies the migrati
 ## Try it in two minutes
 
 1. Sign up as two users in separate browser profiles. Each starts with 1,000,000 VND.
-2. Send 120,000 VND from the first to the second. Review the recipient and amount, then confirm.
+2. Send 120,000 VND from the first to the second. The first transfer asks you to choose a six-digit PIN with your password. Review the recipient and amount, enter the PIN and confirm.
 3. Refresh the second profile. Expect 880,000 and 1,120,000 VND, with the same transfer ID in both histories.
 4. Sign out and back in. Restart with `docker compose down` and `up`. The balances stay.
 
@@ -28,7 +28,7 @@ Open `http://localhost:8080`. The command starts PostgreSQL, applies the migrati
 
 A wallet, because it shows the hard part of a payment system in a small space: money must move exactly once, even when requests race or replies get lost.
 
-- **In scope:** signup, sign-in, password change, balance, transfers, receipts, paged history and recovery after a lost reply.
+- **In scope:** signup, sign-in, password change, transfer PIN, balance, transfers, receipts, paged history and recovery after a lost reply.
 - **Left out:** top-ups, withdrawals, fees, currencies, reversals, email and recovery of a forgotten password. Simulated funds are enough to test every rule about moving money.
 - **Stack:** Go and PostgreSQL behind a React and TypeScript page, served from one image and one origin.
 
@@ -39,13 +39,14 @@ A wallet, because it shows the hard part of a payment system in a small space: m
 | Path | Code |
 |---|---|
 | Opening credit | Trigger on every new user in [002_money.sql](db/002_money.sql) |
-| Transfer | Function `app.send`, current version in [004_balances.sql](db/004_balances.sql) |
+| Transfer | Function `app.send`, current version in [010_approved_send.sql](db/010_approved_send.sql) |
 | Request handling | [internal/money](internal/money) |
 
 - **Two legs.** Each posted entry debits one account and credits another by the same whole number of VND. No floating point is used.
 - **One writer.** The app logs in as a role that can run `app.send` and read views. It cannot write to the ledger or to balances directly.
 - **Who gets it.** Before paying, the page asks whether the recipient exists, since when, and whether you have paid them before. This catches a handle nobody has. It cannot catch a typing error that is someone else's handle.
 - **Who pays.** The sender always comes from the session, never from the request body.
+- **Who approves.** Every new transfer needs the sender's [PIN](#how-a-transfer-is-approved). The key is looked up first, so repeating a finished transfer returns its receipt without a PIN.
 - **Races.** `app.send` locks both wallets in a fixed order, then reads the balance. Of two 600,000 sends from 1,000,000, one is posted and one is denied.
 - **Retries.** Each transfer has a key. The same key always returns the first result, including a denial, even after a restart. Keys never expire.
 - **Lost replies.** The page keeps the pending transfer and looks up its receipt. It never sends again by itself. This works within the same tab. Closing the tab loses the pending transfer. The browser asks first, but check the history before paying again.
@@ -64,11 +65,21 @@ A handle and a password, so the demo needs no email or third party.
 - **Names:** new users cannot take handles such as `support` or `nexxo_help`. Lookalike spellings and words outside the [list](internal/auth/reserved.go) are not caught.
 - **Secrets:** they come from the environment. The passwords in `compose.yaml` are public demo values, and live mode refuses the app's demo password.
 
-Trade-offs: there is no second factor, and a forgotten password cannot be recovered. Signup, transfers and the recipient check reveal whether a handle exists. The check is limited to 30 a minute per user. The app role can read password hashes, which it needs for sign-in. Next I would add passkeys, recovery, a check against leaked passwords and a narrower way to read hashes.
+### How a transfer is approved
+
+An open session shows who signed in, not who is paying now. So each new transfer also needs a six-digit PIN, chosen with the password before the first one.
+
+- **Five wrong tries in a row lock it.** Only a new PIN, set with the password, ends the lock. Waiting or restarting the server does not.
+- **A try is counted before the PIN is compared**, in the database, so parallel guesses cannot pass the limit. A correct PIN gives the tries back.
+- **The PIN that was checked must still be the current one** when `app.send` holds the wallet locks. Otherwise nothing is stored.
+- **What it does not stop:** someone who knows the password can set a new PIN. Each correct PIN of the owner allows up to four more guesses. Someone at an open session can lock the PIN. A copied database would reveal the PINs, because six digits are quick to try.
+- **The database trusts the app** to compare the PIN. A compromised server could claim that it did.
+
+Trade-offs: a PIN is not a second factor, since the password can replace it, and a forgotten password cannot be recovered. Signup, transfers and the recipient check reveal whether a handle exists. The check is limited to 30 a minute per user. The app role can read password hashes, which it needs for sign-in. Next I would add passkeys, recovery, a check against leaked passwords and a narrower way to read hashes.
 
 ## Evidence
 
-The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [latest log](agent-log/20261224-083104-release-002-client-header-green.md) repeats every group on the current code, except the API contract check, which CI runs.
+The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [latest log](agent-log/20261224-113434-auth-005-green.md) repeats every group on the current code, except the API contract check, which CI runs.
 
 | Question | Test | Observed | Limitation |
 |---|---|---|---|
@@ -77,6 +88,7 @@ The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-rele
 | Can two equal transfers hide a swapped receipt? | `equal_instructions` | Two IDs, each tied to its own key | A comparison outside the app |
 | What if the reply or the COMMIT answer is lost? | `TestCommitRecovery`, `test/evals/browser.sh` | One transfer, same receipt | Local fault injection |
 | Can another user read or spend as me? | `TestIdentityIsolation` | Refused, no money moved | Local only |
+| Can someone with my open session guess my PIN? | `TestPIN02ParallelGuesses`, `TestPIN02Lock` | Of 20 parallel guesses, five are compared. The lock survives a restart | The password can replace the PIN |
 | Does a long history slow a wallet down? | `TestHistoryIndependentCost` | At most 44 ledger rows read after 6,000 entries and 6,000 denials | Counts rows, not time |
 
 Run them with `sh scripts/check.sh go|db|ops|web|browser|api|secrets` on Linux or WSL. The [local guide](docs/local-development.md#checks) lists what each group needs. A database, container or browser suite that skips a test counts as failed. [CI](.github/workflows/ci.yml) runs the same groups.
@@ -102,6 +114,8 @@ Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evalu
 - **Reconciliation runs outside requests.** A [command](docs/local-development.md#when-writes-stop) compares every wallet with the ledger and stops writes on a mismatch. It took about 7 s for 2 million entries. On the live host it runs by hand: the free plan has no scheduled jobs, and nothing sends an alert. A payment rewritten consistently in every table needs a record outside this database.
 - **One instance.** Request limits live in memory, so a restart clears them and a second instance would double them. Behind a proxy they follow the client address the proxy reports, which was [measured on the chosen host](docs/local-development.md#live-settings) before release.
 - **Refused transfers are stored.** They no longer slow reads but use space, up to 20 a minute per user.
+- **Hashing is the slowest step of a transfer.** Two password or PIN checks run at once and the others wait up to a second, then get 429. In one local run, 32 people paying at once took about 0.45 s each, at about 65 transfers a second.
+- **Rolling back to the image before the PIN blocks transfers** for everyone who has set one. They get an error and no money moves. Users without a PIN can send without one there. The rest of the wallet works.
 - **Busy recipients.** Everyone who pays the same wallet waits for its lock. A large product would post incoming credits separately.
 - **Migrations 004, 005 and 008 block transfers while they run.** 004 and 005 took 0.8 s and 2.9 s on about 2 million entries. 008 took 1.7 s. 007 briefly blocks sign-in too. A live system would need an online migration.
 - **One currency, two legs.** Fees, splits or exchange rates need a richer journal.

@@ -22,6 +22,7 @@ var (
 type payment struct {
 	actor, key, to string
 	amount         int64
+	pinVersion     *int // the PIN that approved it, or nil for a decided key
 }
 
 type receipt struct {
@@ -78,6 +79,13 @@ func (s service) receipt(w http.ResponseWriter, r *http.Request, user edge.User)
 	default:
 		edge.JSON(w, http.StatusOK, result)
 	}
+}
+
+func (s service) decided(parent context.Context, p payment) (found bool, err error) {
+	ctx, cancel := context.WithTimeout(parent, storeTimeout)
+	defer cancel()
+	err = s.pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM app.receipts WHERE debit=$1 AND k=$2)", p.actor, p.key).Scan(&found)
+	return found, err
 }
 
 // Never retry an uncertain COMMIT. A durable, matching receipt on a fresh
@@ -154,8 +162,8 @@ func (s service) attempt(ctx context.Context, p payment) (result receipt, err er
 	}
 	var outcome string
 	var id *string
-	err = tx.QueryRow(ctx, `SELECT outcome,decision_id::text FROM app.send($1,$2,$3,$4)`,
-		p.actor, p.key, p.to, p.amount).Scan(&outcome, &id)
+	err = tx.QueryRow(ctx, `SELECT outcome,decision_id::text FROM app.send($1,$2,$3,$4,$5)`,
+		p.actor, p.key, p.to, p.amount, p.pinVersion).Scan(&outcome, &id)
 	if err != nil {
 		return receipt{}, err
 	}

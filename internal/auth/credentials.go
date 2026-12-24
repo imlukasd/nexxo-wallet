@@ -8,14 +8,16 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/argon2"
+	"nexxo.local/wallet/internal/edge"
 )
 
 var (
 	errInvalidPassword = errors.New("invalid new password")
 	errInvalidPHC      = errors.New("invalid password record")
-	errBusy            = errors.New("password hashing at capacity")
+	errBusy            = edge.ErrBusy
 
 	phcBase64 = base64.RawStdEncoding.Strict()
 	phcPrefix = fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$", argon2.Version, argonMemoryKiB, argonIterations, argonParallelism)
@@ -45,18 +47,34 @@ func decodePHC(encoded string, salt *[passwordSaltBytes]byte, hash *[passwordHas
 	return nil
 }
 
-// Do not queue requests behind a saturated hash budget. Argon2 cannot be
-// interrupted, so a canceled caller keeps its slot until the work completes.
-func (s *Service) withHashSlot(ctx context.Context, work func()) error {
+// How long a request waits for a hashing slot before it answers busy.
+const slotPatience = time.Second
+
+// takeSlot waits in one short queue. If only some callers waited, they would
+// take every freed slot and the others would never get one.
+func (s *Service) takeSlot(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	patience := time.NewTimer(slotPatience)
+	defer patience.Stop()
 	select {
 	case s.slots <- struct{}{}:
-		defer func() { <-s.slots }()
-	default:
+		return nil
+	case <-patience.C:
 		return errBusy
+	case <-ctx.Done():
+		return ctx.Err()
 	}
+}
+
+// Argon2 cannot be interrupted, so a canceled caller keeps its slot until the
+// work completes.
+func (s *Service) withHashSlot(ctx context.Context, work func()) error {
+	if err := s.takeSlot(ctx); err != nil {
+		return err
+	}
+	defer func() { <-s.slots }()
 	work()
 	return ctx.Err()
 }
