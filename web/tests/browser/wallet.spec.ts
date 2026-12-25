@@ -202,3 +202,29 @@ test('next uses the last visible ID, refresh includes later movements', async ({
   await expect(row(page, 'binh', 'Received')).toHaveCount(20)
   await expect(page.getByText('Opening credit')).toHaveCount(0)
 })
+
+test('a credit that becomes visible late leaves no wrong balance on older entries', async ({ page }) => {
+  const api = await mockApi(page)
+  api.user = alice
+  const credit = (counterparty: string, amount = '1') =>
+    ({ ...outgoing, id: randomUUID(), direction: 'in', counterparty, amount, recordedAt: new Date().toISOString() })
+  const credits = Array.from({ length: 44 }, () => credit('binh'))
+  credits[0] = credit('newest')
+  credits[30] = credit('older')
+  api.wallet.items.unshift(...credits)
+  api.wallet.balance = '1000044'
+  await page.goto('/')
+  await openActivity(page)
+  await expect(page.locator('main .tx')).toHaveCount(20)
+  // It took its place in the history before the first page was read.
+  api.wallet.items.splice(25, 0, credit('late', '50000'))
+  api.wallet.balance = '1050044'
+  await button(page, 'Load more').click()
+  await expect(page.locator('main .tx')).toHaveCount(40)
+  const after = page.getByRole('dialog').locator('.item').filter({ hasText: 'Balance after' }).locator('dd')
+  await row(page, 'newest', 'Received').click()
+  await expect(after).toHaveText('1,000,044 VND')
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
+  await row(page, 'older', 'Received').click()
+  await expect(after).toHaveText('Unavailable')
+})

@@ -106,7 +106,7 @@ func setupCluster(t *testing.T, loopback bool, options ...func(*pgxpool.Config))
 		t.Fatal("expected wallet_app runtime role")
 	}
 	f := &fixture{db: db, pool: pool, cookies: make(map[string]*http.Cookie)}
-	f.check(t, "ordered migrations", `SELECT array_agg(version_id ORDER BY id)=ARRAY[1,2,3,4,5,6,7,8,9,10]::bigint[]
+	f.check(t, "ordered migrations", `SELECT array_agg(version_id ORDER BY id)=ARRAY[1,2,3,4,5,6,7,8,9,10,11]::bigint[]
         FROM migration.goose_db_version WHERE version_id>0 AND is_applied`)
 	for id, handle := range map[string]string{alice: "alice", binh: "binh", chi: "chi"} {
 		if _, err := pool.Exec(ctx, "INSERT INTO app.users(id,handle,password_phc) VALUES($1,$2,'unused')", id, handle); err != nil {

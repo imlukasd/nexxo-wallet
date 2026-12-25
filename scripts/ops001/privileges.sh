@@ -35,6 +35,8 @@ extra "PIN insert" "GRANT INSERT ON app.transfer_pins TO wallet_app" "REVOKE INS
 for name in 'set_pin(bytea,integer,text)' 'reserve_pin_try(uuid)' 'clear_pin_tries(uuid,integer,integer)'; do
     extra "app.$name revoked" "REVOKE EXECUTE ON FUNCTION app.$name FROM wallet_app" "GRANT EXECUTE ON FUNCTION app.$name TO wallet_app"
 done
+extra "shard update" "GRANT UPDATE (balance) ON app.balance_shards TO wallet_app" "REVOKE UPDATE (balance) ON app.balance_shards FROM wallet_app"
+extra "marking a wallet" "GRANT INSERT ON app.busy_wallets TO wallet_app" "REVOKE INSERT ON app.busy_wallets FROM wallet_app"
 extra "create in public" "GRANT CREATE ON SCHEMA public TO wallet_app" "REVOKE CREATE ON SCHEMA public FROM wallet_app"
 extra "ledger trigger" "GRANT TRIGGER ON app.decisions TO wallet_app" "REVOKE TRIGGER ON app.decisions FROM wallet_app"
 # The privilege functions ignore rights that need an explicit SET ROLE.

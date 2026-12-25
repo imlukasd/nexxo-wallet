@@ -38,6 +38,31 @@ test('an older page keeps the first balance and cannot overlap', () => {
   assert.throws(() => append(first, first), /Overlapping/)
 })
 
+// Payments to a busy wallet can become visible after newer ones. Page one was
+// read without such a credit, so undoing it there would give a wrong balance.
+test('an older page with an entry from just before the first read shows no derived balance', () => {
+  const readAt = Date.parse(at)
+  const recorded = (item: Movement, secondsBefore: number): Movement =>
+    ({ ...item, recordedAt: new Date(readAt - secondsBefore * 1000).toISOString() })
+  const first = { ...page('1030000', [recorded(move('in', 'chi', '20000'), 1)], randomUUID()), readAt }
+  const late = recorded(move('in', 'binh', '50000'), 2)
+  const old = recorded(move('in', 'dung', '10000'), 60)
+  const two = append(first, page('1080000', [late, old], randomUUID()))
+  assert.deepEqual(entries(two).map(item => item.after), ['1030000', null, null])
+  const all = append(two, page('1080000', [recorded(seed(), 120)]))
+  assert.equal(all.balance, '1030000')
+  assert.deepEqual(entries(all).map(item => item.after), ['1030000', null, null, null])
+})
+
+test('an older page recorded well before the first read keeps its exact balances', () => {
+  const readAt = Date.parse(at)
+  const recorded = (item: Movement, secondsBefore: number): Movement =>
+    ({ ...item, recordedAt: new Date(readAt - secondsBefore * 1000).toISOString() })
+  const first = { ...page('1030000', [recorded(move('in', 'chi', '20000'), 1)], randomUUID()), readAt }
+  const all = append(first, page('1030000', [recorded(move('in', 'dung', '10000'), 6), recorded(seed(), 120)]))
+  assert.deepEqual(entries(all).map(item => item.after), ['1030000', '1010000', '1000000'])
+})
+
 test('search covers handles, exact amounts, IDs and direction filters', () => {
   const list = entries(page('950000', [move('in', 'chi', '70000'), move('out', 'binh', '120000'), seed()]))
   const names = (query: string, filter?: 'all' | 'sent' | 'received') => search(list, query, filter).map(item => item.counterparty)

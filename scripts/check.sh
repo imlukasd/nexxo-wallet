@@ -65,13 +65,13 @@ go)
     go test -race -count=1 ./scripts/... ./test/...
     ;;
 db)
-    suites scripts/db001/postgres.sh test/auth/postgres.sh test/auth/signup.sh \
+    suites scripts/db001/postgres.sh test/auth/postgres.sh test/auth/signup.sh test/hot/postgres.sh \
         test/evals/postgres.sh test/money/http.sh test/money/postgres.sh test/pin/postgres.sh
     ;;
 ops)
     # Listed by name, so a deleted suite fails. A new one must be added here.
     set --
-    for name in breaker gate hold migrate privileges ready reconcile restore resume start stop tls; do
+    for name in breaker busy gate hold migrate privileges ready reconcile restore resume start stop tls; do
         set -- "$@" "scripts/ops001/$name.sh"
     done
     for file in scripts/ops001/*.sh; do
