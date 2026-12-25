@@ -1,12 +1,12 @@
 <!-- nexxo-fp: e2c2031f -->
 # Extensions after the first release
 
-Three proposals, written on 2026-12-24 against `a171cd1`. The candidate chose the PIN as the next task. It is built and live since 2026-12-24. On 2026-12-25 the candidate decided to build the busy wallet too. It is planned and not built. Deposits are optional.
+Three proposals, written on 2026-12-24 against `a171cd1`. The candidate chose the PIN as the next task. It is built and live since 2026-12-24. On 2026-12-25 the candidate decided to build the busy wallet too. It is built and measured on branch `money-007`, and not live. Deposits are optional.
 
 | Task | Goal | Status |
 |---|---|---|
 | [AUTH-005](#auth-005--transfer-pin) | Each new transfer needs a six-digit PIN | Done |
-| [MONEY-007](#money-007--busy-wallet-with-sharded-credits) | Many payers can pay one wallet without queueing | Planned |
+| [MONEY-007](#money-007--busy-wallet-with-sharded-credits) | Payers on different parts of one wallet do not wait for each other | Built, not live |
 | [MONEY-008](#money-008--simulated-deposits-optional) | Money enters through a simulated bank, not a button | Optional |
 
 ## Rules for all three
@@ -149,11 +149,11 @@ Older tests gain a PIN in their setup, new version numbers and new function name
 
 **Problem.** `app.send` locks both wallets until it commits. Everyone paying the same wallet, such as a shop, waits in one queue. "Hot wallet" here means a busy balance, not crypto key storage.
 
-**Result.** The owner can mark a wallet as busy. Payments to it then go to one of 16 parts of its balance, so payers stop waiting for each other. The balance on screen, the receipts and the spending rule stay exactly as they are.
+**Result.** The owner can mark a wallet as busy. Payments to it then go to one of 64 parts of its balance, so payers on different parts do not wait for each other. The part is random, so two payers can still meet in one. The balance on screen, the receipts and the spending rule stay exactly as they are.
 
 **Not covered.** The database as a whole, PIN hashing, and what a real shop also needs: a delay between payment and payout, refunds, chargebacks and fees.
 
-On 2026-12-25 the candidate saw the measurements below and decided to build this. They approved D1 to D13 the same day, after this plan was compared with the code again. Nothing here is in the application yet.
+On 2026-12-25 the candidate saw the measurements below and decided to build this. They approved D1 to D13 the same day, after this plan was compared with the code again. The code is on branch `money-007`. No live wallet is marked.
 
 ### Two bottlenecks, one behind the other
 
@@ -195,7 +195,7 @@ They share one idea: money going out needs a strict check, because it can overdr
 | | Decision | Why | Cost |
 |---|---|---|---|
 | D1 | Credits are visible and spendable once committed, as today | No new state to explain | None |
-| D2 | 16 shards per busy wallet | At 64 payers 16 gave 3,692 a second and 64 gave 4,707, but a payment out locks all of them | Some waiting above 16 payers |
+| D2 | 64 shards per busy wallet. First 16, changed by the candidate on 2026-12-25 after the final code was measured | 16 was chosen because a payment out locks every shard. The measurement below showed the opposite: with 64 people paying at once, 64 shards were faster for payments in and out. With 4 or 16 people there is little difference | A balance adds up 64 rows instead of 16 |
 | D3 | The owner marks a wallet by hand. None is marked on the live link without a separate decision | An automatic switch needs a tested signal first | Someone must look |
 | D4 | The last byte of the decision ID picks the shard | `app.send` and the trigger work out the same shard without passing it on | The ID must exist before the insert |
 | D5 | A payment out uses the wallet row. Only if that is too small, it empties all shards into it, in one statement | Most payments out touch no shard of the payer | That one payment briefly holds up all payers |
@@ -228,7 +228,7 @@ app.balance_shards (wallet uuid REFERENCES app.busy_wallets, shard smallint,
 2. Lock the payer's row, and the recipient's row only if it is not busy, by UUID with `FOR NO KEY UPDATE`.
 3. Write stop, key lookup, PIN version and the opening entries of both wallets, unchanged.
 4. If the payer's row covers the amount, continue. Otherwise add the committed shards without a lock. If that is too small, refuse.
-5. Lock **in one statement, ordered by wallet and shard,** the shard of a busy recipient that this payment will use and, only if the payer's row is too small, all shards of the payer. Then set the payer's shards to zero and add their old values to the row, in one statement with `RETURNING old.balance`.
+5. Lock **in one statement, ordered by wallet and shard,** the shard of a busy recipient that this payment will use and, only if the payer's row is too small, all shards of the payer. Then set the payer's shards to zero and add their old values to the row, in one statement with `RETURNING old.balance`. After the lock wait, look again for a write stop and a replaced PIN.
 6. Insert the decision. The trigger `app.apply_posting` debits the row and credits the recipient's row or shard. It stays the only place that applies an entry.
 
 Step 5 writes no ledger entry, because the wallet's total does not change.
@@ -251,13 +251,14 @@ A throwaway prototype of this design confirmed the first three.
 
 - **`FOR UPDATE` deadlocks.** The foreign key of `app.decisions` takes [`FOR KEY SHARE`](https://www.postgresql.org/docs/current/explicit-locking.html) on the recipient's row, which `FOR UPDATE` blocks. With a busy and an ordinary wallet paying each other, five seconds gave 1 posted transfer and 91 deadlocks. With `FOR NO KEY UPDATE`: 2,658 and none.
 - **Two busy wallets that pay each other deadlock** if each locks only its own shards and leaves the credit to the trigger. A random load of five seconds did not show it. A forced order did, both times. The single ordered lock in step 5 passed both. The test must force the order.
-- **The ledger check of an older image raises a false alarm.** It compares the wallet row alone, reports a fault and **stops all writes**. After a wallet is marked, never run an older `jobs` image. Its restore would also refuse a good backup. The older app reads `app.wallets` and should be unaffected. Test that.
+- **The ledger check of an older image raises a false alarm.** It compares the wallet row alone, reports a fault and **stops all writes**. After a wallet is marked, never run an older `jobs` image. Its restore would also refuse a good backup. The older app reads `app.wallets` and is unaffected: the image of `e57304d` was run once on schema 11 with a busy wallet.
 - **The repair in [local-development.md](local-development.md#when-writes-stop) would count shard money twice.** It writes the whole ledger total into the row. It must also set the wallet's shards to zero in the same transaction. Similar statements are in `scripts/ops001/resume.sh` and `scripts/ops001/restore.sh`, where no wallet has shards.
 - **Emptying shards in two steps can lose money.** If the owner adds shards at that moment, a credit can reach a new one between the sum and the reset. In a small copy, 1,000,000 was left of 1,050,000. One statement and the lock in `app.mark_busy` prevent it.
 - **The `FOR UPDATE` deadlock depends on the IDs.** Between a busy and an ordinary wallet it needs the busy one to have the lower UUID. A test with the other order stays green.
+- **No test protects the `ORDER BY` in step 5.** Without it the suite stays green, because PostgreSQL happens to read the rows in the same order. Only the `ORDER BY` guarantees it.
 - **Looking at the row alone refuses money that the shards hold.** A test with many payers stays green, because the total is right.
 - **A mark that changes during a transfer** can make the trigger choose another shard than step 5 locked. The money stays right, but the order is no longer guaranteed. `internal/money` already retries a deadlock.
-- **A stop during the wait for a shard** is not seen, like any write past that check today.
+- **Payers of a busy wallet queue after the checks.** An ordinary wallet makes them wait before the stop and the PIN version are read. Without a second look, a payment that waited for a shard posted after a stop or with a replaced PIN. The independent review found it. Step 5 looks again.
 - **History order.** A credit can become visible after one with a higher `seq`. It then appears on refresh, like any new entry. Older pages must neither repeat nor lose an entry that existed at the first page. The page also derived wrong older balances from it: in a run of `ledger.ts`, 1,240,000 instead of 1,290,000. See D10.
 - **Backups from before 011** have no shard table. `reconcile.sql` must check for it, as it does for `app.wallets`.
 - **Lists of known things.** The table list and the version in `cmd/wallet/ready.go`, the comment on `seq` in `reconcile.sql`, the runners and fixtures that name the last migration, `scripts/ops001/migrate.sh` and `ready.sh`, which invent a migration 11 of their own, and the case count in `docs/invariants-and-tests.md`.
@@ -277,7 +278,8 @@ A throwaway prototype of this design confirmed the first three.
 | HOT-02 | A busy and an ordinary wallet pay each other, in a forced order with the busy UUID lower and higher, then in a mixed load | No 40P01 |
 | HOT-02 | The owner adds shards while a payment out empties them | The owner waits, and no money is lost |
 | HOT-02 | Read all balances during a mixed load | Every snapshot holds wallets × 1,000,000, none negative |
-| HOT-02 | One shard changed by hand | The ledger check reports it and stops writes |
+| HOT-02 | One shard changed by hand, or missing | The ledger check reports it and stops writes |
+| HOT-02 | Writes stop, or the PIN is replaced, while a payer waits for a shard | Refused, nothing stored |
 | HOT-02 | Repair, backup and restore with money in shards, and a backup from before 011 | Right balances, check clean |
 | HOT-02 | Runtime role reads or writes the new tables, or marks a wallet | Refused |
 | HOT-02 | Page through the history while credits commit out of order | No repeated or lost entry of the first snapshot, and no wrong balance after an older entry |
@@ -286,17 +288,29 @@ A throwaway prototype of this design confirmed the first three.
 
 Planted faults that must be caught: `FOR UPDATE`, only the payer's own shards locked, the wallet row alone compared, shards not set to zero, the sum read before the lock and used after it, `app.mark_busy` without its lock, the shard locked only in the trigger, a view without shards, and a ledger check without shards.
 
-**Speed** is measured, not asserted in CI. The prototype, ledger step only, in one run:
+**Speed** is measured, not asserted in CI. `sh test/hot/measure.sh 3` runs the real transfer route on the final code, without PIN hashing and without the limit of 20 sends a minute, which would both hide the lock. Transfers per second, median of three rounds on one laptop that was not fully idle:
 
 | Paying at once | Ordinary wallet | 16 shards | 64 shards | A wallet each |
 |---|---|---|---|---|
-| 4 | 635 | 1,583 | 1,589 | 1,675 |
-| 16 | 566 | 3,475 | 3,596 | 3,732 |
-| 64 | 355 | 3,692 | 4,707 | 5,018 |
+| 4 | 598 | 1,357 | 1,319 | 1,405 |
+| 16 | 537 | 2,723 | 2,801 | 3,124 |
+| 64 | 519 | 2,973 | 3,450 | 4,205 |
+
+Even with 64 shards most of 64 payers meet somebody in a shard now and then, because the shard is random. Their p95 was 35 ms, against 366 ms for the ordinary wallet and 23 ms for a wallet each.
+
+A payment out of that wallet while 64 people pay in, 17 to 30 per round. With shards, each one had to empty them, except the first of all, which the row covered. One to five attempts per round found no new money and were refused. They are not in the times. The ordinary wallet paid 1 VND and had nothing to collect, so its row is only a reference:
+
+| Wallet | p95 in each round | Median |
+|---|---|---|
+| Ordinary | 189, 463 and 400 ms | 400 ms |
+| 16 shards | 213, 175 and 318 ms | 213 ms |
+| 64 shards | 143, 147 and 123 ms | 143 ms |
+
+**Migration 011** took 37 ms with 200,000 wallets, before the second look at the stop and the PIN was added to the function. With a transfer left open it gave up after 5 s and the schema stayed at version 10.
 
 ### Operability
 
-- **Locks.** A payer holds its own row and one shard from the insert to the commit. A payment out that needs the shards holds all of them. The statement timeout of 2.5 s bounds the whole call, because the lock timeout of 2 s applies to each lock and 16 of them may be needed. A timeout on a shard must be answered and logged like one on a wallet, with a test.
+- **Locks.** A payer holds its own row and one shard from just before the insert to the commit. A payment out that needs the shards holds all of them. The statement timeout of 2.5 s bounds the whole call, because the lock timeout of 2 s applies to each lock and 64 of them may be needed. A timeout on a shard must be answered and logged like one on a wallet, with a test.
 - **Growth.** A balance reads at most 64 shard rows. Nothing grows with history.
 - **When to mark.** Watch the credits per wallet among the latest decisions, bounded by `seq`, and lock waits in `pg_stat_activity`. Mark a wallet before it reaches half of the measured limit of the host it runs on. Nothing sends an alert today.
 
@@ -310,7 +324,7 @@ Planted faults that must be caught: `FOR UPDATE`, only the payer's own shards lo
 6. Update README, `architecture.md`, `security.md` and the task log with the numbers of the final code.
 7. With separate approvals: merge, push, run the Railway `jobs` service **before** the new app image, deploy, repeat the live checks. Marking a live wallet is one more decision.
 
-**Done when** both cases pass on one revision, every older money suite passes with unchanged expectations, the review has no open finding, the final code is measured again, and the candidate can explain which bottleneck this removes, which it does not, and why money out needs a stricter lock than money in.
+**Done when** both cases pass on one revision, every older money suite passes with unchanged expectations (one exception, approved on 2026-12-25: a write through `app.wallets` now fails with `0A000` instead of `42501`, and a second write proves the missing privilege), the review has no open finding, the final code is measured again, and the candidate can explain which bottleneck this removes, which it does not, and why money out needs a stricter lock than money in.
 
 ---
 

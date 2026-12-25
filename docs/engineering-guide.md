@@ -37,7 +37,7 @@ Check the production import graph as specified in the [quality gates](implementa
 
 Use schema-qualified objects, parameterized values and one transaction handle per atomic change. Keep external calls and expensive hashing outside the transaction. Check affected rows where the invariant requires a specific count. A pool query during a transaction can observe a different snapshot.
 
-Follow the [posting protocol](architecture.md). Lock both wallets in stable ID order. Under READ COMMITTED, query decisions and funds in fresh statements after waiting. Combining the lock and aggregate in a single statement can expose an earlier balance. Preserve this reason in the SQL review.
+Follow the [posting protocol](architecture.md). Lock wallets, then shards, each in stable ID order. Under READ COMMITTED, query decisions and funds in fresh statements after waiting. Combining the lock and aggregate in a single statement can expose an earlier balance. Preserve this reason in the SQL review.
 
 Test migrations from an empty database and the previous deployed schema when one exists. Correct shared migrations with a forward migration. Review rollback compatibility, effective privileges, function ownership and search paths before integration.
 

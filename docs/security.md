@@ -9,7 +9,7 @@ Treat every browser field as untrusted, including the expected actor and request
 |---|---|---|
 | Cross-tab identity change | Session check plus expected actor, isolate pending state | In-flight authorized requests may finish |
 | Password guessing or resource exhaustion | Same external error, dummy work, bounded hashing and request limits | Single-instance limits reset on restart |
-| Leaked database connection | Separate roles, no direct balance writer, short-lived operational access | A compromised server can still impersonate a sender to the DB. It can also create a session for any user and use it to replace the password, or claim that a PIN was checked |
+| Leaked database connection | Separate roles, no direct balance or shard writer, short-lived operational access | A compromised server can still impersonate a sender to the DB. It can also create a session for any user and use it to replace the password, or claim that a PIN was checked |
 | Script injection or forged request | Escaped text, CSP, exact origin and custom header | An injected same-origin script can act with the session |
 | Stolen session or known password | A PIN for every new transfer, locked after five wrong tries in a row. 15-minute idle limit, password change and sign-out on all devices | A stolen session can guess four times after each correct PIN of the owner, and can lock the PIN. A thief who knows the password can change it and the PIN |
 | Copied database | Argon2id for passwords and PINs | One million PINs can be tried offline quickly. A server-side key outside the database would be the next step |

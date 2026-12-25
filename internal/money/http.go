@@ -118,7 +118,7 @@ func (s service) transfer(w http.ResponseWriter, r *http.Request, user edge.User
 		fail(w, r, err)
 		return
 	}
-	result, err := s.send(r.Context(), p)
+	result, err := s.send(r.Context(), p, func() { edge.Note(w, r, "deadlock_retried") })
 	switch {
 	case errors.Is(err, errKeyReused):
 		edge.Fail(w, http.StatusConflict, "key_reused")

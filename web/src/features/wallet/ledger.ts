@@ -10,24 +10,40 @@ const signed = (item: Movement) => item.direction === 'out' ? -BigInt(item.amoun
 // The API returns the balance and the first page from one snapshot, newest
 // first. Undoing each entry in turn therefore gives the exact earlier balance.
 // Data that cannot add up gives no derived balance rather than a wrong one.
-export function entries(data: Wallet): Entry[] {
+// With `exact`, only that many entries have a derived balance.
+export function entries(data: History): Entry[] {
   let balance = BigInt(data.balance)
   let consistent = true
-  const list = data.items.map(item => {
+  const { exact = data.items.length } = data
+  const list = data.items.map((item, index) => {
+    if (index >= exact) return { ...item, after: null }
     const after = balance
     balance -= signed(item)
     if (balance < 0n) consistent = false
     return { ...item, after: after.toString() }
   })
-  if (data.next === null && balance !== 0n) consistent = false
+  if (data.next === null && exact === data.items.length && balance !== 0n) consistent = false
   return consistent ? list : list.map(item => ({ ...item, after: null }))
 }
 
+// `readAt` is the server time of the first page. `exact` counts its entries if
+// the older ones cannot be derived from its balance.
+export type History = Wallet & { readAt?: number; exact?: number }
+
+// A payment can take its place in the history and become visible seconds later,
+// so the first page may have missed it. The gap is normally milliseconds. This
+// covers one request that uses all its 3 seconds and assumes that the clocks of
+// the app and the database agree within about a second.
+const settled = 5_000
+
 // Older pages keep the balance of the first page, as the architecture requires.
-export function append(first: Wallet, older: Wallet): Wallet {
+export function append(first: History, older: Wallet): History {
   const known = new Set(first.items.map(item => item.id))
   if (older.items.some(item => known.has(item.id))) throw new Error('Overlapping history')
-  return { ...first, items: [...first.items, ...older.items], next: older.next }
+  const { readAt } = first
+  const late = readAt !== undefined && older.items.some(item => Date.parse(item.recordedAt) > readAt - settled)
+  return { ...first, items: [...first.items, ...older.items], next: older.next,
+    ...(late && first.exact === undefined ? { exact: first.items.length } : {}) }
 }
 
 export function contacts(list: readonly Entry[]): string[] {

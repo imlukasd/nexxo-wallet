@@ -453,7 +453,7 @@
       "dependsOn": ["MONEY-006"],
       "scope": ["db/", "internal/", "cmd/wallet/", "api/", "web/", "test/", "scripts/", "README.md", "docs/"],
       "acceptanceTests": ["HOT-01", "HOT-02"],
-      "acceptance": "Payments to a wallet marked as busy do not wait for each other. Balance, receipts, keys and the spending rule stay exact, without a deadlock in either direction. The final code is measured. No live wallet is marked without a separate decision. Plan: docs/extensions.md.",
+      "acceptance": "Payments to different shards of a wallet marked as busy do not wait for each other. Balance, receipts, keys and the spending rule stay exact, without a deadlock in either direction. The final code is measured. No live wallet is marked without a separate decision. Plan: docs/extensions.md.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain the two bottlenecks, which one sharding removes and why money out needs a stricter lock than money in."],
       "humanReview": "pending",

@@ -8,10 +8,10 @@ With Docker Compose and a free port 8080, run `docker compose up --build` and op
 - The passwords in that file are public demo values. The database publishes no port and the app listens only on this computer. Never reuse the file for a deployment.
 - `docker compose down` keeps the ledger in the `pgdata` volume. Adding `-v` deletes it permanently.
 - Set `WALLET_HTTP_PORT` to use another port. The browser origin follows it.
-- `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, the provisioning and balance triggers and migration version 10 or later. A failure is logged as `database_unavailable` or `schema_incompatible`. It also answers 503 with `writes_stopped` [while writes are stopped](#when-writes-stop).
+- `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, the provisioning and balance triggers and migration version 11 or later. A failure is logged as `database_unavailable` or `schema_incompatible`. It also answers 503 with `writes_stopped` [while writes are stopped](#when-writes-stop).
 - Roll back by starting the previous image. It accepts a newer migration version, so every migration must stay compatible with the previous image. After 010, an image from before the PIN answers 503 to new transfers of users who have one. Never use `goose down` on a database with data: 002 down deletes the ledger.
 
-`scripts/ops001/start.sh`, `migrate.sh`, `ready.sh`, `stop.sh`, `tls.sh`, `breaker.sh`, `hold.sh`, `privileges.sh`, `reconcile.sh`, `restore.sh` and `resume.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
+`scripts/ops001/start.sh`, `migrate.sh`, `ready.sh`, `stop.sh`, `tls.sh`, `breaker.sh`, `busy.sh`, `hold.sh`, `privileges.sh`, `reconcile.sh`, `restore.sh` and `resume.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
 
 ## Live settings
 
@@ -86,7 +86,7 @@ docker compose run --rm -T --no-deps migrate reconcile.sh
 
 Alert on every exit except 0, and also when no 0 arrived for two hours: a scheduler that died reports nothing. On a local machine 2 million entries took about 7 seconds. The check gives up after 5 seconds of waiting for a lock or 5 minutes in one statement.
 
-The output counts faults and names nobody: `ownership` (user without wallet or the reverse), `opening` (not exactly one valid opening credit), `balance` (stored balance differs from the entries), `recipient` (credited wallet is not the named one) and `overdraft` (a balance below zero at any point). It takes no wallet lock, so transfers continue. It reads the tables, not the views that serve receipts and history, and it cannot see a payment that was rewritten consistently, such as a changed amount with matching balances: that needs a record kept outside this database.
+The output counts faults and names nobody: `ownership` (user without wallet or the reverse), `opening` (not exactly one valid opening credit), `balance` (stored balance differs from the entries), `recipient` (credited wallet is not the named one), `overdraft` (a balance below zero at any point) and `shards` (a shard of a busy wallet that has no row, so a payment to it would fail. Mark the wallet again to create it). It takes no wallet lock, so transfers continue. It reads the tables, not the views that serve receipts and history, and it cannot see a payment that was rewritten consistently, such as a changed amount with matching balances: that needs a record kept outside this database.
 
 To reopen writes:
 
@@ -99,14 +99,27 @@ The alarm is logged once per process, so during a hold also watch for `integrity
 
 Put a lost entry back with its original `id`, `seq` and time from a backup, using `OVERRIDING SYSTEM VALUE`. A new `seq` would place it after the payments it funded, and the check would report an overdraft.
 
-Inserting a posted entry also moves the stored balance, but deleting one does not. Putting back a lost opening entry therefore credits the wallet twice. After any repair of `app.decisions`, run this as the owner in the same transaction, with writes stopped:
+Inserting a posted entry also moves the stored balance, but deleting one does not. Putting back a lost opening entry therefore credits the wallet twice. After any repair of `app.decisions`, run this as the owner in the same transaction, with writes stopped. It puts all money of a [busy wallet](extensions.md#money-007--busy-wallet-with-sharded-credits) back into its row, because the ledger total already includes what its shards hold:
 
 ```sql
+UPDATE app.balance_shards SET balance = 0;
 UPDATE app.accounts AS a SET balance = (
     SELECT sum(CASE side WHEN 'credit' THEN amount ELSE -amount END)
     FROM app.postings WHERE account_id = a.id
 ) WHERE a.owner_id IS NOT NULL;
 ```
+
+## Mark a busy wallet
+
+Everyone who pays the same wallet waits for its row. For a wallet that many people pay at once, split its incoming credits into 64 parts:
+
+```sh
+docker compose run --rm -T --no-deps migrate mark-busy.sh <handle> 64
+```
+
+The balance, receipts and history look the same. `0` sends new credits to the row again, and money that is already in a part stays spendable. From then on never run the jobs of an image from before migration 011: its ledger check misses the parts and stops all writes, and its restore refuses a good backup. The older app image can still run, but its page can show a wrong "balance after" on older entries of a busy wallet.
+
+To make an older `jobs` image safe again, mark the wallet with `0`, then run the repair [above](#when-writes-stop) with writes stopped. It moves all money back into the row.
 
 ## Back up and restore
 

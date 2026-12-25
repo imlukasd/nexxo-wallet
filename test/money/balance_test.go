@@ -82,7 +82,11 @@ func testProjection(t *testing.T, admin *pgx.Conn) {
         AND NOT has_any_column_privilege('app.accounts','SELECT,INSERT,UPDATE')
         AND NOT has_function_privilege('app.apply_posting()','EXECUTE')`)
 	check(t, f.app, "wallets only, never demo cash", `SELECT count(*)=3 AND bool_and(balance=1000000) FROM app.wallets`)
+	// The view adds up row and shards, so nobody can write through it. The
+	// missing privilege is checked above.
 	_, err := f.app.Exec(t.Context(), "UPDATE app.wallets SET balance=balance+1")
+	state(t, err, "0A000")
+	_, err = f.app.Exec(t.Context(), "UPDATE app.wallets SET id=id")
 	state(t, err, "42501")
 
 	owner := connect(t, f.db, "wallet_migrator")

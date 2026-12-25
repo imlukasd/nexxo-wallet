@@ -90,7 +90,9 @@ func (s service) decided(parent context.Context, p payment) (found bool, err err
 
 // Never retry an uncertain COMMIT. A durable, matching receipt on a fresh
 // checkout can settle it. An absent row cannot establish rollback.
-func (s service) send(parent context.Context, p payment) (receipt, error) {
+// Locks have one fixed order, so a deadlock points to a fault or to a wallet
+// that was unmarked meanwhile. deadlocked reports each one that is repeated.
+func (s service) send(parent context.Context, p payment, deadlocked func()) (receipt, error) {
 	ctx, cancel := context.WithTimeout(parent, storeTimeout)
 	defer cancel()
 	for attempt := 0; ; attempt++ {
@@ -110,6 +112,9 @@ func (s service) send(parent context.Context, p payment) (receipt, error) {
 		// Only confirmed transaction aborts allow another complete attempt.
 		if !retryableAbort(err) || attempt >= 2 {
 			return result, err
+		}
+		if sqlState(err) == "40P01" {
+			deadlocked()
 		}
 		select {
 		case <-ctx.Done():

@@ -151,6 +151,14 @@ func Reject(w http.ResponseWriter, r *http.Request, status int, code, outcome st
 	Fail(w, status, code)
 }
 
+// Note logs an event that does not decide the response of this request.
+func Note(w http.ResponseWriter, r *http.Request, outcome string) {
+	slog.Warn("edge",
+		"request_id", w.Header().Get("X-Request-ID"),
+		"route", knownRoute(r),
+		"outcome", outcome)
+}
+
 func knownRoute(r *http.Request) string {
 	switch r.URL.Path {
 	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/logout-all", "/v1/password", "/v1/pin", "/v1/me", "/v1/recipient", "/v1/wallet", "/v1/transfers", "/v1/receipt", "/readyz":

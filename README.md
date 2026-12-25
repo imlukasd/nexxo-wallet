@@ -39,7 +39,7 @@ A wallet, because it shows the hard part of a payment system in a small space: m
 | Path | Code |
 |---|---|
 | Opening credit | Trigger on every new user in [002_money.sql](db/002_money.sql) |
-| Transfer | Function `app.send`, current version in [010_approved_send.sql](db/010_approved_send.sql) |
+| Transfer | Function `app.send`, current version in [011_busy_wallets.sql](db/011_busy_wallets.sql) |
 | Request handling | [internal/money](internal/money) |
 
 - **Two legs.** Each posted entry debits one account and credits another by the same whole number of VND. No floating point is used.
@@ -47,7 +47,7 @@ A wallet, because it shows the hard part of a payment system in a small space: m
 - **Who gets it.** Before paying, the page asks whether the recipient exists, since when, and whether you have paid them before. This catches a handle nobody has. It cannot catch a typing error that is someone else's handle.
 - **Who pays.** The sender always comes from the session, never from the request body.
 - **Who approves.** Every new transfer needs the sender's [PIN](#how-a-transfer-is-approved). The key is looked up first, so repeating a finished transfer returns its receipt without a PIN.
-- **Races.** `app.send` locks both wallets in a fixed order, then reads the balance. Of two 600,000 sends from 1,000,000, one is posted and one is denied.
+- **Races.** `app.send` locks what it changes in a fixed order, always including the sender's wallet, then reads the balance. Of two 600,000 sends from 1,000,000, one is posted and one is denied.
 - **Retries.** Each transfer has a key. The same key always returns the first result, including a denial, even after a restart. Keys never expire.
 - **Lost replies.** The page keeps the pending transfer and looks up its receipt. It never sends again by itself. This works within the same tab. Closing the tab loses the pending transfer. The browser asks first, but check the history before paying again.
 - **Stored balances.** A trigger moves each wallet's balance with every entry. The ledger remains the source of truth.
@@ -79,7 +79,7 @@ Trade-offs: a PIN is not a second factor, since the password can replace it, and
 
 ## Evidence
 
-The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [latest log](agent-log/20261224-113434-auth-005-green.md) repeats every group on the current code, except the API contract check, which CI runs.
+The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [latest log](agent-log/20261225-105912-money-007-green.md) repeats every group on the current code, except the API contract check, which CI runs.
 
 | Question | Test | Observed | Limitation |
 |---|---|---|---|
@@ -121,7 +121,7 @@ Everyone who pays the same wallet, such as a shop, waits for its lock. Before ch
 1. **Checking the PIN comes first.** Two password or PIN hashes run at once, and the others wait up to a second, then get 429. This hides the lock completely. More servers solve it, because hashes are independent, once the request limits no longer live in one process.
 2. **The lock of a busy wallet comes next.** More servers make it worse, because they all wait for the same row. By these numbers it would show at about six servers paying one wallet.
 
-**Decision:** split the balance of a busy wallet into 16 parts, so that payments to it stop queueing, while payments from it stay strictly checked. In a prototype the ledger step rose from 355 to 3,692. It is planned and **not in the app yet**. It will not make today's single server faster, and the [plan](docs/extensions.md#money-007--busy-wallet-with-sharded-credits) says so. It also covers the alternatives and the deadlocks the prototype exposed.
+**Decision:** the owner can split the balance of a busy wallet into 64 parts, so that payers on different parts do not wait for each other, while payments from it stay strictly checked. The part is random, so two payers can still meet. In a later measurement of the final code, with 64 people paying, the ledger step rose from 519 to 3,450 transfers per second. **No wallet on the live link is marked.** It does not make today's single server faster, and the [plan](docs/extensions.md#money-007--busy-wallet-with-sharded-credits) says so. It also covers the alternatives and the deadlocks the prototype exposed.
 
 ## Limits and next steps
 

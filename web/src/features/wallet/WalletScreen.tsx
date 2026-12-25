@@ -1,6 +1,6 @@
 // nexxo-fp: abe28e1f
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { wallet, type Identity, type Wallet } from '../../api/contract.ts'
+import { wallet, type Identity } from '../../api/contract.ts'
 import { clockSkew, readJSON, request } from '../../api/http.ts'
 import type { Appearance } from '../../appearance.ts'
 import { Disclosure, IconButton } from '../../components.tsx'
@@ -15,7 +15,7 @@ import { createTransferSession } from '../transfer/session.ts'
 import { Outcome, PastReceipt } from '../transfer/Slip.tsx'
 import { Status } from '../transfer/Status.tsx'
 import { Activity } from './Activity.tsx'
-import { append, contacts, entries, type Entry } from './ledger.ts'
+import { append, contacts, entries, type Entry, type History } from './ledger.ts'
 import { Overview } from './Overview.tsx'
 import { Account, Covers, Panel, Password, Receive, Search } from './Panels.tsx'
 import { People, Thread } from './People.tsx'
@@ -58,7 +58,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   const needsRecovery = useRef(true)
   const sequence = useRef(0)
   const checkingAccess = useRef(false)
-  const [data, setData] = useState<Wallet | null>(null)
+  const [data, setData] = useState<History | null>(null)
   const [skew, setSkew] = useState(0)
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
@@ -96,7 +96,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   const currentSession = useCallback(() =>
     active.current === generation && isVerified(generation), [generation, isVerified])
 
-  const refresh = useCallback(async (previous?: Wallet) => {
+  const refresh = useCallback(async (previous?: History) => {
     if (!currentSession()) return
     const number = ++sequence.current
     setBusy(true)
@@ -118,9 +118,10 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
       if (response.status !== 200) throw new Error('Wallet unavailable')
       const received = wallet(await readJSON(response))
       if (!current()) return
-      const next = previous ? append(previous, received) : received
+      const skew = clockSkew(response)
+      const next = previous ? append(previous, received) : { ...received, readAt: Date.now() + skew }
       checkingAccess.current = false
-      setSkew(clockSkew(response))
+      setSkew(skew)
       setData(next)
     } catch {
       if (current()) setError(previous ? 'Could not load older activity.' : 'Balance refresh failed.')

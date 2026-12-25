@@ -57,6 +57,17 @@ same "repaired: transfer" 201 "$(send alice shop 10000 "$(uuid4)")"
 same "repaired: ledger" 0 "$(job reconcile.sh)"
 pass "a changed shard stops writes, and the documented repair counts no money twice"
 
+# A payment to a shard that is gone stops all writes. The check finds it first.
+sql "UPDATE app.busy_wallets SET shards = 17" >/dev/null
+same "missing shard: exit" 1 "$(job reconcile.sh)"
+same "missing shard: wallets" 1 "$(count shards)"
+same "missing shard: early resume" 1 "$(job resume.sh)"
+same "missing shard: mark again" 0 "$(job mark-busy.sh shop 17)"
+same "missing shard: resume" 0 "$(job resume.sh)"
+dc restart app >/dev/null 2>&1
+await /readyz 200
+pass "a missing shard is found before a payment needs it"
+
 [ "$(sharded)" -gt 0 ] || fail "no money in shards before the backup"
 digest >"$tmp/before"
 admin backup.sh >"$tmp/wallet.dump" 2>"$tmp/job.log" || fail "backup: $(cat "$tmp/job.log")"

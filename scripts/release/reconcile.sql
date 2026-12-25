@@ -5,12 +5,20 @@
 -- psql treats a variable that was never set as false.
 -- One statement sees one snapshot, so running transfers cause no false alarm.
 -- It derives movements from the decisions, not from the views it would trust.
-SELECT to_regclass('app.wallets') IS NOT NULL AS stored \gset
-\if :stored
+SELECT to_regclass('app.wallets') IS NOT NULL AS stored, to_regclass('app.balance_shards') IS NOT NULL AS sharded \gset
+\if :sharded
+    -- A busy wallet keeps part of its money in shards, also after it is unmarked.
+    \set stored_balance '(a.balance + COALESCE((SELECT sum(s.balance) FROM app.balance_shards AS s WHERE s.wallet = a.id), 0))'
+    -- A credit to a shard without a row fails and stops all writes.
+    \set missing_shards '(SELECT count(*) FROM app.busy_wallets AS b, generate_series(0, b.shards - 1) AS n WHERE NOT EXISTS (SELECT FROM app.balance_shards AS s WHERE s.wallet = b.wallet AND s.shard = n))'
+\elif :stored
+    -- A backup from before migration 011.
     \set stored_balance a.balance
+    \set missing_shards 0
 \else
     -- A backup from before migration 004 has no stored balances yet.
     \set stored_balance l.total
+    \set missing_shards 0
 \endif
 WITH movements AS (
     SELECT m.wallet, m.delta, d.seq
@@ -18,7 +26,8 @@ WITH movements AS (
     CROSS JOIN LATERAL (VALUES (d.debit, -d.amount), (d.credit, d.amount)) AS m (wallet, delta)
     WHERE d.outcome = 'posted' AND m.wallet <> '00000000-0000-0000-0000-000000000000'
 ), running AS (
-    -- seq is assigned under the wallet's lock, so it orders each wallet's entries.
+    -- Payments from a wallet take seq under its lock and after the credits they
+    -- spend. Credits of a busy wallet may commit in another order, which only adds.
     SELECT wallet, delta, sum(delta) OVER (PARTITION BY wallet ORDER BY seq ROWS UNBOUNDED PRECEDING) AS balance
     FROM movements
 ), ledger AS (
@@ -39,11 +48,12 @@ WITH movements AS (
         -- Handles never change, so a credited wallet must still own the name.
         (SELECT count(*) FROM app.decisions AS d LEFT JOIN app.users AS u ON u.handle = d.target
          WHERE d.kind = 'send' AND d.credit IS NOT NULL AND u.id IS DISTINCT FROM d.credit) AS recipient,
-        (SELECT count(*) FROM ledger WHERE lowest < 0) AS overdraft
+        (SELECT count(*) FROM ledger WHERE lowest < 0) AS overdraft,
+        :missing_shards AS shards
 )
-SELECT ownership + opening + balance + recipient + overdraft = 0 AS clean,
-    CASE WHEN balance > 0 AND ownership + opening + recipient + overdraft = 0
+SELECT ownership + opening + balance + recipient + overdraft + shards = 0 AS clean,
+    CASE WHEN balance > 0 AND ownership + opening + recipient + overdraft + shards = 0
         THEN 'balances differ from the ledger: ' ELSE 'ledger check: ' END ||
-    format('ownership=%s opening=%s balance=%s recipient=%s overdraft=%s',
-        ownership, opening, balance, recipient, overdraft) AS report
+    format('ownership=%s opening=%s balance=%s recipient=%s overdraft=%s shards=%s',
+        ownership, opening, balance, recipient, overdraft, shards) AS report
 FROM faults \gset
