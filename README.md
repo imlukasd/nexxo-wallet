@@ -109,14 +109,26 @@ Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evalu
 - **I asked for evidence before approving the tests.** For CI and restore, I asked the agent to back four behaviours with documentation. Two changed. CI no longer cancels runs on main, so no commit there goes unchecked. A restored wallet now starts with writes stopped, so the ledger can be compared first. [Log](agent-log/20261222-094127-ops-001-wave-c.md)
 - **Failures left no trace.** An isolation check showed that three causes of a 403 looked the same and logged nothing. I asked for that fix, then extended it to the silent 429, 500 and 503 errors and asked for JSON logs. Each now records its cause and a request ID, never the raw error text. [Log](agent-log/20261222-043958-rejection-logs.md)
 
+## Two bottlenecks, measured
+
+Everyone who pays the same wallet, such as a shop, waits for its lock. Before changing that, I measured whether it is what slows the app down. Transfers per second on one laptop:
+
+| 64 people paying at once | All to one wallet | Each to their own |
+|---|---|---|
+| Ledger step only, without the PIN check | 396 | 4,740 |
+| Whole request, as the app runs today | 67 | 68 |
+
+1. **Checking the PIN comes first.** Two password or PIN hashes run at once, and the others wait up to a second, then get 429. This hides the lock completely. More servers solve it, because hashes are independent, once the request limits no longer live in one process.
+2. **The lock of a busy wallet comes next.** More servers make it worse, because they all wait for the same row. By these numbers it would show at about six servers paying one wallet.
+
+**Decision:** split the balance of a busy wallet into 16 parts, so that payments to it stop queueing, while payments from it stay strictly checked. In a prototype the ledger step rose from 355 to 3,692. It is planned and **not in the app yet**. It will not make today's single server faster, and the [plan](docs/extensions.md#money-007--busy-wallet-with-sharded-credits) says so. It also covers the alternatives and the deadlocks the prototype exposed.
+
 ## Limits and next steps
 
 - **Reconciliation runs outside requests.** A [command](docs/local-development.md#when-writes-stop) compares every wallet with the ledger and stops writes on a mismatch. It took about 7 s for 2 million entries. On the live host it runs by hand: the free plan has no scheduled jobs, and nothing sends an alert. A payment rewritten consistently in every table needs a record outside this database.
 - **One instance.** Request limits live in memory, so a restart clears them and a second instance would double them. Behind a proxy they follow the client address the proxy reports, which was [measured on the chosen host](docs/local-development.md#live-settings) before release.
 - **Refused transfers are stored.** They no longer slow reads but use space, up to 20 a minute per user.
-- **Hashing is the slowest step of a transfer.** Two password or PIN checks run at once and the others wait up to a second, then get 429. In one local run, 32 people paying at once took about 0.45 s each, at about 65 transfers a second.
 - **Rolling back to the image before the PIN blocks transfers** for everyone who has set one. They get an error and no money moves. Users without a PIN can send without one there. The rest of the wallet works.
-- **Busy recipients.** Everyone who pays the same wallet waits for its lock. A large product would post incoming credits separately.
 - **Migrations 004, 005 and 008 block transfers while they run.** 004 and 005 took 0.8 s and 2.9 s on about 2 million entries. 008 took 1.7 s. 007 briefly blocks sign-in too. A live system would need an online migration.
 - **One currency, two legs.** Fees, splits or exchange rates need a richer journal.
 - **Not production ready.** A regulated product also needs identity checks, an audit trail, backups with point-in-time recovery, alerting and a way to reverse payments.
