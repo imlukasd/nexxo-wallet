@@ -1,18 +1,19 @@
 <!-- nexxo-fp: e2c2031f -->
 # Extensions after the first release
 
-Three proposals, written on 2026-12-24 against `a171cd1`. The candidate chose the PIN as the next task. It is built and live since 2026-12-24. On 2026-12-25 the candidate decided to build the busy wallet too. It is built and measured on branch `money-007`, and not live. Deposits are optional.
+Proposals, first written on 2026-12-24 against `a171cd1`. The candidate chose the PIN as the next task. It is built and live since 2026-12-24. On 2026-12-25 the candidate decided to build the busy wallet too. It is built, measured and merged, and not live. On 2026-12-26 the candidate asked for payments to several people with one confirmation. Deposits are optional.
 
 | Task | Goal | Status |
 |---|---|---|
 | [AUTH-005](#auth-005--transfer-pin) | Each new transfer needs a six-digit PIN | Done |
 | [MONEY-007](#money-007--busy-wallet-with-sharded-credits) | Payers on different parts of one wallet do not wait for each other | Built, not live |
+| [MONEY-009](#money-009--pay-several-people-with-one-confirmation) | One PIN pays up to 20 people, all or nobody | In progress |
 | [MONEY-008](#money-008--simulated-deposits-optional) | Money enters through a simulated bank, not a button | Optional |
 
-## Rules for all three
+## Rules for all of them
 
 - `main` stays submittable. Work on a branch per task and merge only when every group of `scripts/check.sh`, the web checks and an independent review pass. An unfinished task is dropped, not merged.
-- All three touch money, sessions or migrations, so they use the Standard tier: separate approvals for the brief, the failing tests, their commit and the final result.
+- They all touch money, sessions or migrations, so they use the Standard tier: separate approvals for the brief, the failing tests, their commit and the final result.
 - Values marked **D** are recommendations. The candidate confirms or changes them in the brief.
 - Migrations only go forward. The previous image must keep running on the new schema without losing a guarantee. Take the next free number at the time of work: the PIN takes 009 and 010.
 - Load and fault tests run on disposable databases, never on the live link.
@@ -325,6 +326,103 @@ A payment out of that wallet while 64 people pay in, 17 to 30 per round. With sh
 7. With separate approvals: merge, push, run the Railway `jobs` service **before** the new app image, deploy, repeat the live checks. Marking a live wallet is one more decision.
 
 **Done when** both cases pass on one revision, every older money suite passes with unchanged expectations (one exception, approved on 2026-12-25: a write through `app.wallets` now fails with `0A000` instead of `42501`, and a second write proves the missing privilege), the review has no open finding, the final code is measured again, and the candidate can explain which bottleneck this removes, which it does not, and why money out needs a stricter lock than money in.
+
+---
+
+## MONEY-009 · Pay several people with one confirmation
+
+**Problem.** Paying five people for a dinner takes five transfers and five PINs. If the third fails, two were paid and the payer has to work out what is left.
+
+**Result.** The payer writes 2 to 20 lines, sees the total and enters the PIN once. Everybody receives the written amount, or nobody receives anything.
+
+**The page (WEB-004) must** keep every line after a refusal and mark the bad ones, keep a draft across a reload, check each name while it is typed, and lock the list while a result is unknown. Only a confirmed refusal opens it again, and the corrected list is a new intent with a new key. Editing earlier could pay everybody twice.
+
+**Not covered.** Partial payment, more than 20 lines, saved groups, schedules and money that leaves this wallet. The page is WEB-004. The plan was to merge both together. On 2026-12-26 the candidate decided to merge this part first, so until then batches exist only in the API.
+
+### Why all or nobody
+
+Banks usually report each line on its own, because another bank can refuse one line and accept the next. Nobody outside can refuse here: every wallet is in this database and handles never change. A wrong recipient is found before any money moves. Too little money, a replaced PIN and a write stop concern the payer, so they concern every line.
+
+Paying as much as possible would let the order of the lines decide who is paid. With 380,000 VND and lines of 250,000, 120,000 and 30,000, one order leaves out the third person and the reverse order leaves out the first.
+
+This would change with an outside bank, with hundreds of lines, or with recipients that can be blocked. The next step then is to reserve the total first and settle line by line.
+
+### Decisions
+
+The candidate confirmed B1 on 2026-12-26 after weighing it against partial payment, and asked to continue with the brief that holds the others.
+
+| | Decision | Why | Cost |
+|---|---|---|---|
+| B1 | All or nobody, without a mode switch | See above | One dong short refuses the whole batch |
+| B2 | 2 to 20 lines | Bounds how many wallets one transaction locks | Larger groups need several batches |
+| B3 | At most 1,000,000 VND in total | One PIN approves no more money than today | The same |
+| B4 | Each recipient once, otherwise 400 | A repeated name is usually a mistake | The payer adds the amounts up |
+| B5 | An unknown recipient or the payer answers 422, is stored, and all bad lines are named at once | A transfer stores its refusal too. One correction is enough | A new outcome, `line_refused` |
+| B6 | One key belongs to one batch or one transfer. The other use answers 409, also without a PIN | Two tables have two unique constraints that do not know each other | One more lookup in `app.decide_send` |
+| B7 | Lines are compared in their order | Simple, and the page resends what it stored | Another order needs a new key |
+| B8 | At most 60 lines a minute for keys that are not decided yet, counted after the PIN, also when the attempt then fails | Each line tells whether a handle exists. Counting requests alone would allow 400 | Three full batches a minute |
+| B9 | A recipient sees an ordinary payment | What others received is not their business | They cannot ask about a batch |
+| B10 | A new function. `app.decide_send` keeps its logic | It is the most tested code of the project | Two functions can drift apart. A test compares a batch of one with a transfer |
+
+### Design
+
+**Storage, migration 012 (money).**
+
+```sql
+app.batches     (id, debit, k, total, line_count, outcome, recorded_at)   -- UNIQUE (debit, k)
+app.batch_lines (batch_id, line, target, amount, problem, decision_id)    -- PRIMARY KEY (batch_id, line)
+app.batch_receipts                                                        -- view, all that the runtime may read
+app.send_batch(actor, key, targets[], amounts[], pin_version) RETURNS (outcome, batch_id)
+```
+
+Each paid line is an ordinary row of `app.decisions` with its own ID and a key made by the server. The journal, the postings, the balance trigger and the history do not change. A refused batch stores its lines and no decision.
+
+**`app.send_batch`, in this order:**
+
+1. Check the arguments, resolve every recipient, create the decision IDs and so the shards.
+2. Lock the payer and all recipients that are not busy, by UUID, in one statement.
+3. Write stop, key lookup among batches and transfers, PIN version, opening entries.
+4. Refuse if a line can never be paid. Then compare the **total** with the row, and with the shards if the row is too small.
+5. Lock all shards that are needed in one statement by wallet and shard. Look again for a stop and a replaced PIN. Empty the payer's shards into the row.
+6. Insert the header, the lines and the decisions. The caller commits once.
+
+### Traps
+
+A throwaway copy of the database with the real migrations showed the first four on 2026-12-26.
+
+- **A loop over `app.send` in one transaction is not all or nobody.** It returns `insufficient_funds` as a normal result. From 1,000,000 VND, lines of 600,000, 600,000 and 300,000 paid the first and the third.
+- **The same loop deadlocks** when two batches name the same people in opposite order.
+- **Locking the ordinary wallets first is not enough.** Two batches to two busy wallets still deadlocked at the shards.
+- **A slow recipient holds up others.** While a batch waits for one wallet, people who pay its other recipients wait too: 1,016 ms against 15 ms line by line. The limit of 20 lines and the timeout of 2.5 s bound it.
+- **`WALLET_WRITES=stopped` works by path** in `internal/edge/breaker.go`. A route that is not listed there keeps moving money during a hold.
+- **Do not add a batch ID to `/v1/wallet`.** The page accepts only the exact set of fields, so an open page of the previous version would call the wallet damaged.
+- **The previous app image** shows the lines as ordinary payments but has no route to look a batch up.
+
+The independent review found two more:
+
+- **A lost commit can meet a decision with another ID.** The connection breaks before the commit, a repeat of the same key is decided first, and the lookup finds that one. The first version took it for a damaged ledger and stopped writes for everybody. It now answers 503 like a transfer, and the next repeat returns the stored result.
+- **Two new foreign keys can deadlock with live traffic.** Migration 012 needs accounts and decisions. With a pause between its two tables it failed under load. It now locks accounts first, as every writer of decisions does.
+
+### Measured
+
+One laptop, PostgreSQL 18.6 in a container, 1,000 wallets, 20 lines per batch, 4 s per cell, two rounds on 2026-12-26. Only the ledger step, without HTTP or the PIN.
+
+| Payments per second | 20 single transfers | One batch of 20 |
+|---|---|---|
+| 1 payer at a time, different recipients | 680 and 600 | 2,585 and 2,285 |
+| 8 payers, different recipients | 3,505 and 3,345 | 8,535 and 7,940 |
+| 8 payers, every batch also pays one shop | 3,525 and 3,415 | 2,685 and 2,645 |
+| The same, with the shop [marked busy](#money-007--busy-wallet-with-sharded-credits) | 3,435 and 3,400 | 8,455 and 8,180 |
+
+A batch needs one commit instead of 20. In these cells it was slower only where all batches shared one ordinary wallet, because each holds that wallet until all its lines are written. Marking the wallet as busy removes this.
+
+### Expected results, written as failing tests first
+
+BATCH-01 and BATCH-02 in the [catalogue](invariants-and-tests.md#acceptance-catalogue): `test/hot/batch_*.go`, `test/pin/batch_test.go`, `test/money/http/batch_test.go`, `internal/edge/batch_test.go` and `scripts/ops001/batch.sh`.
+
+Planted faults that must be caught: a loop over `app.send`, each line compared with the balance instead of the total, locks in the order of the lines, shards locked line by line, no second look after the shard wait, a refusal that rolls back, no key check on either side, swapped amounts, and a breaker without the route.
+
+**Done when** both cases pass on one revision, the older suites pass with unchanged expectations (except the lists of functions, routes and migrations), the planted faults are caught, the previous image runs on schema 12, the speed of the final function is measured and the independent review has no open finding.
 
 ---
 

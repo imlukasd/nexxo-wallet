@@ -5,7 +5,8 @@
 -- psql treats a variable that was never set as false.
 -- One statement sees one snapshot, so running transfers cause no false alarm.
 -- It derives movements from the decisions, not from the views it would trust.
-SELECT to_regclass('app.wallets') IS NOT NULL AS stored, to_regclass('app.balance_shards') IS NOT NULL AS sharded \gset
+SELECT to_regclass('app.wallets') IS NOT NULL AS stored, to_regclass('app.balance_shards') IS NOT NULL AS sharded,
+    to_regclass('app.batches') IS NOT NULL AS batched \gset
 \if :sharded
     -- A busy wallet keeps part of its money in shards, also after it is unmarked.
     \set stored_balance '(a.balance + COALESCE((SELECT sum(s.balance) FROM app.balance_shards AS s WHERE s.wallet = a.id), 0))'
@@ -19,6 +20,14 @@ SELECT to_regclass('app.wallets') IS NOT NULL AS stored, to_regclass('app.balanc
     -- A backup from before migration 004 has no stored balances yet.
     \set stored_balance l.total
     \set missing_shards 0
+\endif
+\if :batched
+    -- All lines were paid as written, or none was. Balances cannot show this.
+    -- Same rules as storedBatch.consistent, which stops writes when they fail.
+    \set broken_batches '(SELECT count(*) FROM app.batches AS b WHERE (SELECT count(*) = b.line_count AND sum(l.amount) = b.total AND (count(l.problem) > 0) = (b.outcome = $$line_refused$$) AND bool_and(CASE WHEN b.outcome = $$posted$$ THEN d.id IS NOT NULL AND d.kind = $$send$$ AND d.outcome = $$posted$$ AND d.debit = b.debit AND d.target = l.target AND d.amount = l.amount ELSE l.decision_id IS NULL END) FROM app.batch_lines AS l LEFT JOIN app.decisions AS d ON d.id = l.decision_id WHERE l.batch_id = b.id) IS NOT TRUE)'
+\else
+    -- A backup from before migration 012.
+    \set broken_batches 0
 \endif
 WITH movements AS (
     SELECT m.wallet, m.delta, d.seq
@@ -49,11 +58,12 @@ WITH movements AS (
         (SELECT count(*) FROM app.decisions AS d LEFT JOIN app.users AS u ON u.handle = d.target
          WHERE d.kind = 'send' AND d.credit IS NOT NULL AND u.id IS DISTINCT FROM d.credit) AS recipient,
         (SELECT count(*) FROM ledger WHERE lowest < 0) AS overdraft,
-        :missing_shards AS shards
+        :missing_shards AS shards,
+        :broken_batches AS batch
 )
-SELECT ownership + opening + balance + recipient + overdraft + shards = 0 AS clean,
-    CASE WHEN balance > 0 AND ownership + opening + recipient + overdraft + shards = 0
+SELECT ownership + opening + balance + recipient + overdraft + shards + batch = 0 AS clean,
+    CASE WHEN balance > 0 AND ownership + opening + recipient + overdraft + shards + batch = 0
         THEN 'balances differ from the ledger: ' ELSE 'ledger check: ' END ||
-    format('ownership=%s opening=%s balance=%s recipient=%s overdraft=%s shards=%s',
-        ownership, opening, balance, recipient, overdraft, shards) AS report
+    format('ownership=%s opening=%s balance=%s recipient=%s overdraft=%s shards=%s batch=%s',
+        ownership, opening, balance, recipient, overdraft, shards, batch) AS report
 FROM faults \gset

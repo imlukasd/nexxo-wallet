@@ -15,6 +15,7 @@ Build a public signup-to-transfer demo in English for the Nexxo Wallet assignmen
 6. Before the review, check that the recipient exists. A missing recipient blocks the transfer. A first transfer to someone and the month their wallet was opened are shown. Hold the transfer while the check runs, for at most three seconds. If it fails, say so and let the user go on, because the transfer resolves the handle again.
 7. A session ends after 15 minutes without use. The page asks the server about a minute before, since another tab may be in use, and then offers to stay signed in. Only the user can extend a session: a check by the page must never do it. Changing the password keeps this device signed in and signs out all others.
 8. Every new transfer needs the sender's six-digit PIN, whatever the amount. Without one, the review leads to a separate screen that sets it with the password, then returns to the same transfer. Signing in, reading and receiving need no PIN. Five wrong tries in a row lock it until the password sets a new one. The page shows the tries left. A PIN can be replaced in the account panel but not removed.
+9. Through the API, one PIN pays 2 to 20 different people, together at most 1,000,000 VND. Everybody receives the written amount or nobody receives anything. A refusal names every line that can never be paid. The page for it is WEB-004.
 
 ## Wire contract
 

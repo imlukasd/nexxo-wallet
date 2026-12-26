@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"nexxo.local/wallet/internal/edge"
 )
 
@@ -81,33 +82,51 @@ func (s service) receipt(w http.ResponseWriter, r *http.Request, user edge.User)
 	}
 }
 
-func (s service) decided(parent context.Context, p payment) (found bool, err error) {
-	ctx, cancel := context.WithTimeout(parent, storeTimeout)
+// approved returns the version of the PIN that approves a new key, or nil for a
+// key that a transfer or a batch already used. That key is answered without a
+// PIN. The ledger looks it up again under its locks, so an outdated answer here
+// can only cause a refusal.
+func (s service) approved(w http.ResponseWriter, r *http.Request, user edge.User, key string, pin *string) (*int, error) {
+	ctx, cancel := context.WithTimeout(r.Context(), storeTimeout)
 	defer cancel()
-	err = s.pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM app.receipts WHERE debit=$1 AND k=$2)", p.actor, p.key).Scan(&found)
-	return found, err
+	var decided bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM app.receipts WHERE debit=$1 AND k=$2)
+        OR EXISTS (SELECT FROM app.batch_receipts WHERE debit=$1 AND k=$2)`, user.ID, key).Scan(&decided)
+	if err != nil || decided {
+		return nil, err
+	}
+	var digits string
+	if pin != nil {
+		digits = *pin
+	}
+	version, err := s.approve(w, r, user.ID, digits)
+	return &version, err
 }
 
+// decide runs one ledger call in a transaction of its own and settles its commit.
+// Transfers and batches share it, so both treat a lost connection alike. call
+// makes the decision and reads it back. stored looks up what call returned, on
+// another connection, and must refuse a decision that differs from the request.
+//
 // Never retry an uncertain COMMIT. A durable, matching receipt on a fresh
 // checkout can settle it. An absent row cannot establish rollback.
 // Locks have one fixed order, so a deadlock points to a fault or to a wallet
 // that was unmarked meanwhile. deadlocked reports each one that is repeated.
-func (s service) send(parent context.Context, p payment, deadlocked func()) (receipt, error) {
+func decide[T any](parent context.Context, pool *pgxpool.Pool, deadlocked func(),
+	call func(context.Context, pgx.Tx) (T, error), stored func(context.Context, T) (T, error)) (T, error) {
+	var none T
 	ctx, cancel := context.WithTimeout(parent, storeTimeout)
 	defer cancel()
 	for attempt := 0; ; attempt++ {
-		result, err := s.attempt(ctx, p)
+		result, err := try(ctx, pool, call)
 		if errors.Is(err, errUncertain) || sqlState(err) == "23505" {
 			recovery, stop := context.WithTimeout(parent, time.Second)
 			defer stop()
-			stored, lookupErr := readReceipt(recovery, s.pool, p.actor, p.key, result.ID)
+			settled, lookupErr := stored(recovery, result)
 			if lookupErr != nil {
-				return receipt{}, errors.Join(errUncertain, err, lookupErr)
+				return none, errors.Join(errUncertain, err, lookupErr)
 			}
-			if !p.matches(stored) || (result.ID != "" && result != stored) {
-				return receipt{}, errors.Join(errUncertain, errIntegrity)
-			}
-			return stored, nil
+			return settled, nil
 		}
 		// Only confirmed transaction aborts allow another complete attempt.
 		if !retryableAbort(err) || attempt >= 2 {
@@ -118,10 +137,22 @@ func (s service) send(parent context.Context, p payment, deadlocked func()) (rec
 		}
 		select {
 		case <-ctx.Done():
-			return receipt{}, ctx.Err()
+			return none, ctx.Err()
 		case <-time.After(time.Duration(5+rand.IntN(20)) * time.Millisecond):
 		}
 	}
+}
+
+func (s service) send(parent context.Context, p payment, deadlocked func()) (receipt, error) {
+	return decide(parent, s.pool, deadlocked,
+		func(ctx context.Context, tx pgx.Tx) (receipt, error) { return p.decide(ctx, tx) },
+		func(ctx context.Context, result receipt) (receipt, error) {
+			stored, err := readReceipt(ctx, s.pool, p.actor, p.key, result.ID)
+			if err == nil && (!p.matches(stored) || (result.ID != "" && result != stored)) {
+				err = errIntegrity
+			}
+			return stored, err
+		})
 }
 
 func sqlState(err error) string {
@@ -151,23 +182,41 @@ func rollback(tx pgx.Tx, err *error) {
 	}
 }
 
-func (s service) attempt(ctx context.Context, p payment) (result receipt, err error) {
-	conn, err := s.pool.Acquire(ctx)
+func try[T any](ctx context.Context, pool *pgxpool.Pool, call func(context.Context, pgx.Tx) (T, error)) (result T, err error) {
+	var none T
+	conn, err := pool.Acquire(ctx)
 	if err != nil {
-		return receipt{}, err
+		return none, err
 	}
 	defer conn.Release()
 	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
-		return receipt{}, err
+		return none, err
 	}
 	defer rollback(tx, &err)
 	if _, err = tx.Exec(ctx, `SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='2500ms'`); err != nil {
-		return receipt{}, err
+		return none, err
 	}
+	if result, err = call(ctx, tx); err != nil {
+		return none, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		if retryableAbort(err) || errors.Is(err, pgx.ErrTxCommitRollback) {
+			return none, err
+		}
+		// Even a server error can leave COMMIT unresolved (08007, 40003).
+		// Retire this session before looking up the decision on another one.
+		cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		return result, errors.Join(errUncertain, err, conn.Conn().Close(cleanup))
+	}
+	return result, nil
+}
+
+func (p payment) decide(ctx context.Context, tx pgx.Tx) (receipt, error) {
 	var outcome string
 	var id *string
-	err = tx.QueryRow(ctx, `SELECT outcome,decision_id::text FROM app.send($1,$2,$3,$4,$5)`,
+	err := tx.QueryRow(ctx, `SELECT outcome,decision_id::text FROM app.send($1,$2,$3,$4,$5)`,
 		p.actor, p.key, p.to, p.amount, p.pinVersion).Scan(&outcome, &id)
 	if err != nil {
 		return receipt{}, err
@@ -180,7 +229,7 @@ func (s service) attempt(ctx context.Context, p payment) (result receipt, err er
 	}
 
 	// Read our own write on this transaction, including a stored denial or replay.
-	result, err = readReceipt(ctx, tx, p.actor, p.key, *id)
+	result, err := readReceipt(ctx, tx, p.actor, p.key, *id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return receipt{}, errIntegrity
 	}
@@ -189,17 +238,6 @@ func (s service) attempt(ctx context.Context, p payment) (result receipt, err er
 	}
 	if !p.matches(result) || result.Outcome != outcome {
 		return receipt{}, errIntegrity
-	}
-
-	if err = tx.Commit(ctx); err != nil {
-		if retryableAbort(err) || errors.Is(err, pgx.ErrTxCommitRollback) {
-			return receipt{}, err
-		}
-		// Even a server error can leave COMMIT unresolved (08007, 40003).
-		// Retire this session before looking up the decision on another one.
-		cleanup, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		return result, errors.Join(errUncertain, err, conn.Conn().Close(cleanup))
 	}
 	return result, nil
 }

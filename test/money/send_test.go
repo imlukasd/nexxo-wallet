@@ -161,7 +161,8 @@ func testWriterBoundary(t *testing.T, f fixture) {
             AND x.oid NOT IN (p.oid,'app.stop_writes(text)'::regprocedure,
                 'app.touch_session(bytea)'::regprocedure,'app.end_sessions(bytea,integer)'::regprocedure,
                 'app.change_password(bytea,integer,text,bytea)'::regprocedure,
-                'app.send(uuid,uuid,text,bigint,integer)'::regprocedure,'app.set_pin(bytea,integer,text)'::regprocedure,
+                'app.send(uuid,uuid,text,bigint,integer)'::regprocedure,
+                'app.send_batch(uuid,uuid,text[],bigint[],integer)'::regprocedure,'app.set_pin(bytea,integer,text)'::regprocedure,
                 'app.reserve_pin_try(uuid)'::regprocedure,'app.clear_pin_tries(uuid,integer,integer)'::regprocedure) AND has_function_privilege(x.oid,'EXECUTE'))
         AND NOT EXISTS (SELECT FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND has_function_privilege(x.oid,'EXECUTE')
             AND (NOT x.prosecdef OR x.proowner<>p.proowner OR 'search_path=pg_catalog, pg_temp'<>ALL(COALESCE(x.proconfig,'{}'))

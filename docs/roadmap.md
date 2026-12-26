@@ -48,7 +48,7 @@ Use the [security model](security.md). Try another user's key, a revoked cookie 
 
 ## Phase 5 · Release and technical defense
 
-Prepare the image and automation in parallel when practical. Rehearse setup from a clean clone and restart without losing data. Check the selected artifact, license, history and test evidence before requesting release authorization. Publication and deployment each require the candidate's permission. AUTH-005 adds a transfer PIN before the final audit. MONEY-007 lets many payers pay one wallet at once and also comes before the final audit. MONEY-008 is optional. The [extension plan](extensions.md) describes all three.
+Prepare the image and automation in parallel when practical. Rehearse setup from a clean clone and restart without losing data. Check the selected artifact, license, history and test evidence before requesting release authorization. Publication and deployment each require the candidate's permission. AUTH-005 adds a transfer PIN before the final audit. MONEY-007 lets many payers pay one wallet at once and also comes before the final audit. MONEY-009, WEB-004 and MONEY-008 are optional. The [extension plan](extensions.md) describes all three.
 
 **Pass when** an authorized live smoke test succeeds, the public revision is accounted for, every case in the catalogue has complete evidence and the candidate can reproduce one negative control and defend one engineering decision. Report actual preparation, learning and build time separately. A local-only build leaves this phase open.
 

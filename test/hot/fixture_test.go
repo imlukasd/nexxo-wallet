@@ -1,7 +1,7 @@
 // nexxo-fp: ee533b93
-// Package hot_test covers wallets whose incoming money is split into shards.
-// It calls app.send once per payment, because the retries of the application
-// would hide a deadlock.
+// Package hot_test covers wallets whose incoming money is split into shards, and
+// batches, which lock many wallets and shards at once. It calls the ledger
+// once per payment, because the retries of the application would hide a deadlock.
 package hot_test
 
 import (

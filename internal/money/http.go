@@ -28,13 +28,16 @@ var (
 type service struct {
 	pool    *pgxpool.Pool
 	approve edge.Approve
+	lines   edge.Spend
 }
 
 // Register uses the same session guard and per-actor send budget for all routes.
 func Register(mux *http.ServeMux, pool *pgxpool.Pool, guard edge.Guard, approve edge.Approve) {
-	s := service{pool, approve}
+	s := service{pool, approve, edge.Budget(linesPerMinute)}
 	mux.HandleFunc("POST /v1/transfers", guard(s.transfer))
 	mux.HandleFunc("GET /v1/receipt", guard(s.receipt))
+	mux.HandleFunc("POST /v1/batches", guard(s.batch))
+	mux.HandleFunc("GET /v1/batch-receipt", guard(s.batchReceipt))
 	mux.HandleFunc("GET /v1/wallet", guard(s.wallet))
 	mux.HandleFunc("GET /v1/recipient", guard(edge.Limit(30, s.recipient)))
 }
@@ -102,19 +105,7 @@ func (s service) transfer(w http.ResponseWriter, r *http.Request, user edge.User
 		return
 	}
 	p := payment{actor: user.ID, key: key, to: body.To, amount: amount}
-	// A decided key is answered without a PIN. The ledger looks it up again under
-	// its locks, so an outdated answer here can only cause a refusal.
-	decided, err := s.decided(r.Context(), p)
-	if err == nil && !decided {
-		var pin string
-		if body.PIN != nil {
-			pin = *body.PIN
-		}
-		var version int
-		version, err = s.approve(w, r, user.ID, pin)
-		p.pinVersion = &version
-	}
-	if err != nil {
+	if p.pinVersion, err = s.approved(w, r, user, key, body.PIN); err != nil {
 		fail(w, r, err)
 		return
 	}

@@ -43,7 +43,7 @@ func routes(origin string) http.Handler {
 	for _, pattern := range []string{
 		"POST /v1/signup", "POST /v1/login", "POST /v1/logout", "POST /v1/logout-all", "POST /v1/password", "GET /v1/me",
 		"GET /v1/pin", "POST /v1/pin",
-		"GET /v1/wallet", "POST /v1/transfers", "GET /v1/receipt",
+		"GET /v1/wallet", "POST /v1/transfers", "GET /v1/receipt", "POST /v1/batches", "GET /v1/batch-receipt",
 		"GET /v1/recipient",
 	} {
 		mux.HandleFunc(pattern, unavailable)

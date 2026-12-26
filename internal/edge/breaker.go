@@ -17,7 +17,7 @@ const WritesStopped = "WS001"
 // saveInterval limits how often one process writes a stop to the database.
 const saveInterval = 5 * time.Second
 
-// Breaker stops signup and transfers for every user once a ledger fault is
+// Breaker stops signup, transfers and batches for every user once a ledger fault is
 // seen. The flag lives in this process. Save also records the stop in the
 // database, which then refuses writes from every process and after a restart.
 // A write admitted before the fault was seen may still finish. With Hold an
@@ -35,7 +35,8 @@ type Breaker struct {
 
 type breakerKey struct{}
 
-// Wrap guards the API mux. Reads, login and logout stay available so users can
+// Wrap guards the API mux by path, so a new route that writes to the ledger
+// must be added here. Reads, login and logout stay available so users can
 // still see their money and receipts. A detected fault also fails readiness.
 // During a hold it does not: the operator already knows, and a read-only
 // service must keep its traffic.
@@ -43,7 +44,7 @@ func (b *Breaker) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		refuse := false
 		switch r.URL.Path {
-		case "/v1/signup", "/v1/transfers":
+		case "/v1/signup", "/v1/transfers", "/v1/batches":
 			refuse = b.Hold || b.tripped.Load()
 		case "/readyz":
 			refuse = !b.Hold && (b.tripped.Load() || b.saved(r))

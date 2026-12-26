@@ -2,13 +2,15 @@
 package edge
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"io"
 	"net/http"
 )
 
-// StrictJSON accepts a single flat object with exactly spelled string fields.
+// StrictJSON accepts a single object with exactly spelled fields. Every value
+// is a string, or an object or list of strings where dst has one.
 // Callers supply a tagged struct and validate required fields and domain values.
 // On false the response is complete.
 func StrictJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
@@ -17,7 +19,7 @@ func StrictJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		Fail(w, 413, "too_large")
 		return false
 	}
-	if err != nil || !stringObject(data) || json.Unmarshal(data, dst, json.RejectUnknownMembers(true)) != nil {
+	if err != nil || !onlyStrings(data) || json.Unmarshal(data, dst, json.RejectUnknownMembers(true)) != nil {
 		Fail(w, 400, "invalid_request")
 		return false
 	}
@@ -26,15 +28,17 @@ func StrictJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 // JSON v2 rejects duplicate decoded names and invalid Unicode. Check token
 // kinds separately because null can otherwise silently zero a string field.
-func stringObject(data []byte) bool {
-	var fields map[string]jsontext.Value
-	if json.Unmarshal(data, &fields) != nil || fields == nil {
-		return false
-	}
-	for _, value := range fields {
-		if value.Kind() != '"' {
+func onlyStrings(data []byte) bool {
+	tokens := jsontext.NewDecoder(bytes.NewReader(data))
+	for {
+		token, err := tokens.ReadToken()
+		if err != nil {
+			return err == io.EOF
+		}
+		switch token.Kind() {
+		case '"', '{', '}', '[', ']':
+		default:
 			return false
 		}
 	}
-	return true
 }

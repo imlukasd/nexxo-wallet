@@ -29,7 +29,7 @@ func NewGuard(resolve Resolve) Guard {
 	limits := actorLimits{perMinute: 20, actors: make(map[string]window)}
 	return func(next Endpoint) http.HandlerFunc {
 		return authorize(func(w http.ResponseWriter, r *http.Request, user User) {
-			if r.Method == http.MethodPost && !limits.admit(w, r, user) {
+			if r.Method == http.MethodPost && !limits.admit(w, r, user, 1) {
 				return
 			}
 			next(w, r, user)
@@ -78,10 +78,19 @@ type window struct {
 func Limit(perMinute int, next Endpoint) Endpoint {
 	limits := actorLimits{perMinute: perMinute, actors: make(map[string]window)}
 	return func(w http.ResponseWriter, r *http.Request, user User) {
-		if limits.admit(w, r, user) {
+		if limits.admit(w, r, user, 1) {
 			next(w, r, user)
 		}
 	}
+}
+
+// Spend takes n units of an actor's budget. On false the response is complete.
+type Spend func(w http.ResponseWriter, r *http.Request, user User, n int) bool
+
+// Budget is for requests that differ in how much they do, such as batches.
+func Budget(perMinute int) Spend {
+	limits := actorLimits{perMinute: perMinute, actors: make(map[string]window)}
+	return limits.admit
 }
 
 type actorLimits struct {
@@ -92,8 +101,8 @@ type actorLimits struct {
 	sweep  time.Time
 }
 
-func (l *actorLimits) admit(w http.ResponseWriter, r *http.Request, user User) bool {
-	delay := l.retryAfter(user.ID)
+func (l *actorLimits) admit(w http.ResponseWriter, r *http.Request, user User, n int) bool {
+	delay := l.retryAfter(user.ID, n)
 	if delay > 0 {
 		w.Header().Set("Retry-After", strconv.Itoa(delay))
 		Reject(w, r, 429, "rate_limited", "rate_limited")
@@ -103,7 +112,7 @@ func (l *actorLimits) admit(w http.ResponseWriter, r *http.Request, user User) b
 
 // Fixed one-minute windows are local to this process. At capacity, refuse
 // new actors briefly instead of evicting an existing actor's active limit.
-func (l *actorLimits) retryAfter(actor string) int {
+func (l *actorLimits) retryAfter(actor string, n int) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
@@ -122,10 +131,10 @@ func (l *actorLimits) retryAfter(actor string) int {
 	if !now.Before(w.until) {
 		w = window{until: now.Add(time.Minute)}
 	}
-	if w.count >= l.perMinute {
+	if w.count+n > l.perMinute {
 		return int((w.until.Sub(now) + time.Second - 1) / time.Second)
 	}
-	w.count++
+	w.count += n
 	l.actors[actor] = w
 	return 0
 }

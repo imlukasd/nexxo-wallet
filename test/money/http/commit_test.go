@@ -123,6 +123,7 @@ func TestResponseObserver(t *testing.T) {
 type commitLoss struct {
 	after                bool
 	claimed, cut, lookup atomic.Bool
+	overtake             func() // runs once, just before the lookup
 }
 
 type faultSocket struct {
@@ -144,8 +145,11 @@ func (l *commitLoss) configure(c *pgxpool.Config) {
 }
 
 func (l *commitLoss) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
-	if l.cut.Load() && strings.Contains(strings.ToLower(q.SQL), "app.receipts") {
-		l.lookup.Store(true)
+	sql := strings.ToLower(q.SQL)
+	if l.cut.Load() && (strings.Contains(sql, "app.receipts") || strings.Contains(sql, "app.batch_receipts")) {
+		if !l.lookup.Swap(true) && l.overtake != nil {
+			l.overtake()
+		}
 	}
 	return ctx
 }

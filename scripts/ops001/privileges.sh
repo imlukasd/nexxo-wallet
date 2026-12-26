@@ -37,6 +37,11 @@ for name in 'set_pin(bytea,integer,text)' 'reserve_pin_try(uuid)' 'clear_pin_tri
 done
 extra "shard update" "GRANT UPDATE (balance) ON app.balance_shards TO wallet_app" "REVOKE UPDATE (balance) ON app.balance_shards FROM wallet_app"
 extra "marking a wallet" "GRANT INSERT ON app.busy_wallets TO wallet_app" "REVOKE INSERT ON app.busy_wallets FROM wallet_app"
+extra "batch update" "GRANT UPDATE (total) ON app.batches TO wallet_app" "REVOKE UPDATE (total) ON app.batches FROM wallet_app"
+extra "batch line insert" "GRANT INSERT ON app.batch_lines TO wallet_app" "REVOKE INSERT ON app.batch_lines FROM wallet_app"
+extra "batch receipt view delete" "GRANT DELETE ON app.batch_receipts TO wallet_app" "REVOKE DELETE ON app.batch_receipts FROM wallet_app"
+extra "batch function revoked" "REVOKE EXECUTE ON FUNCTION app.send_batch(uuid,uuid,text[],bigint[],integer) FROM wallet_app" \
+    "GRANT EXECUTE ON FUNCTION app.send_batch(uuid,uuid,text[],bigint[],integer) TO wallet_app"
 extra "create in public" "GRANT CREATE ON SCHEMA public TO wallet_app" "REVOKE CREATE ON SCHEMA public FROM wallet_app"
 extra "ledger trigger" "GRANT TRIGGER ON app.decisions TO wallet_app" "REVOKE TRIGGER ON app.decisions FROM wallet_app"
 # The privilege functions ignore rights that need an explicit SET ROLE.

@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: Wallet sandbox
-  version: 2.2.0
+  version: 2.3.0
   description: Same-origin contract for demo VND. Reject duplicate JSON fields, duplicate security
     headers, trailing JSON values and bodies over 8192 bytes before accepting a request. Strict parsing,
     authorization and retry semantics require implementation tests. The session scheme names the live
@@ -483,6 +483,103 @@ paths:
           $ref: '#/components/responses/Error500'
         '503':
           $ref: '#/components/responses/Error503'
+  /v1/batches:
+    post:
+      operationId: sendBatch
+      description: >-
+        Pay 2 to 20 different recipients with one key and one PIN. Either every line is paid or none is.
+        Checks, order and PIN rules are those of sendTransfer. A total above 1000000 VND or a repeated
+        recipient is an invalid body (400). The order of the lines belongs to the payload. A key is one
+        payment: a key of a transfer answers 409 here, and a key of a batch answers 409 there.
+        At most 60 lines a minute are tried per user (429). A request counts once its PIN is approved,
+        also if it then fails with 503. A decided key does not count.
+        A 422 is stored and final for its key, and nobody was paid. line_refused names every line whose
+        recipient is unknown or the sender. It comes before insufficient_funds.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      - $ref: '#/components/parameters/Actor'
+      - $ref: '#/components/parameters/Intent'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Batch'
+      responses:
+        '201':
+          description: Committed batch, including a replay.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchPosted'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/ErrorTransferRefused'
+        '409':
+          $ref: '#/components/responses/ErrorKeyReused'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          description: Stored business denial, including a replay. No funds moved.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchDenied'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/batch-receipt:
+    get:
+      operationId: getBatchReceipt
+      description: Read a batch by authenticated actor and key. Does not submit or retry. Compare the
+        stored lines and total to the pending intent. A key of a single transfer is unresolved here, and
+        a key of a batch is unresolved at getReceipt. Ask the route that the intent was sent to.
+      parameters:
+      - $ref: '#/components/parameters/Actor'
+      - $ref: '#/components/parameters/Intent'
+      responses:
+        '200':
+          description: Previously committed success or denial.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchReceipt'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
 components:
   securitySchemes:
     Session:
@@ -799,6 +896,139 @@ components:
       oneOf:
       - $ref: '#/components/schemas/Posted'
       - $ref: '#/components/schemas/Denied'
+    Batch:
+      type: object
+      additionalProperties: false
+      required:
+      - lines
+      properties:
+        lines:
+          type: array
+          description: Different recipients, together at most 1000000 VND.
+          minItems: 2
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - to
+            - amount
+            properties:
+              to:
+                $ref: '#/components/schemas/Handle'
+              amount:
+                $ref: '#/components/schemas/Amount'
+        pin:
+          $ref: '#/components/schemas/Pin'
+      examples:
+      - lines:
+        - to: binh
+          amount: '250000'
+        - to: chi
+          amount: '120000'
+        pin: '482915'
+    BatchPosted:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - actorId
+      - key
+      - outcome
+      - total
+      - currency
+      - lines
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        actorId:
+          $ref: '#/components/schemas/UUID'
+        key:
+          $ref: '#/components/schemas/IntentKey'
+        outcome:
+          type: string
+          enum:
+          - posted
+        total:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          type: string
+          enum:
+          - VND
+        lines:
+          type: array
+          minItems: 2
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - id
+            - to
+            - amount
+            properties:
+              id:
+                $ref: '#/components/schemas/UUID'
+                description: The entry of this payment in the history.
+              to:
+                $ref: '#/components/schemas/Handle'
+              amount:
+                $ref: '#/components/schemas/Amount'
+    BatchDenied:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - actorId
+      - key
+      - outcome
+      - total
+      - currency
+      - lines
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        actorId:
+          $ref: '#/components/schemas/UUID'
+        key:
+          $ref: '#/components/schemas/IntentKey'
+        outcome:
+          type: string
+          enum:
+          - insufficient_funds
+          - line_refused
+        total:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          type: string
+          enum:
+          - VND
+        lines:
+          type: array
+          minItems: 2
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - to
+            - amount
+            - problem
+            properties:
+              to:
+                $ref: '#/components/schemas/Handle'
+              amount:
+                $ref: '#/components/schemas/Amount'
+              problem:
+                description: Null on every line unless the outcome is line_refused.
+                enum:
+                - recipient_not_found
+                - self_transfer
+                - null
+    BatchReceipt:
+      oneOf:
+      - $ref: '#/components/schemas/BatchPosted'
+      - $ref: '#/components/schemas/BatchDenied'
     HistoryItem:
       oneOf:
       - type: object
