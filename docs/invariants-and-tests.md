@@ -40,6 +40,7 @@ For each case link the existing log or CI artifact with the revision, command, e
 | Same actor and key yield one decision | Unique decision, no expiry, compare typed fields | ID-01 through ID-04 and UX-01 |
 | No other money writes | Restricted writer, no direct runtime mutation | DB-01, DB-02 and permission inspection |
 | A new transfer needs the current PIN, and at most five wrong ones in a row are compared | Version compared under the wallet lock, try counted before the comparison | PIN-01, PIN-02 |
+| One list of people is paid once and never shown as paid or failed without its stored result | Key minted with the draft, one pending slot, every line compared with the answer | BATCH-03 |
 | History and session isolation | Recheck session, expected actor, owner-scoped SQL | AUTH-01 through AUTH-03, UX-02 |
 
 ## INTENT-01 · Correct totals can still hide a misdirected transfer

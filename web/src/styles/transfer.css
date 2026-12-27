@@ -877,3 +877,127 @@ div.payTo:hover {
     forced-color-adjust: none;
   }
 }
+
+/* A list of people: composing, reviewing and its result. */
+.several {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  background: var(--surface);
+}
+
+.lines, .payees {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lines li + li {
+  margin-top: 8px;
+}
+
+.lines .row {
+  gap: 7px;
+}
+
+.lines .field {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 46px;
+  padding: 0 10px;
+  gap: 5px;
+}
+
+.lines .sumField {
+  flex: 0 0 98px;
+}
+
+.lines .sumField input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lines input {
+  min-width: 0;
+  width: 100%;
+}
+
+.lines .icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  background: none;
+}
+
+.lines .hint:not(:empty) {
+  margin: 4px 2px 0;
+}
+
+.lineTools {
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.lineTools .ghost {
+  background: var(--surface);
+}
+
+.lineTools .ghost:disabled {
+  opacity: .5;
+}
+
+.batch .end .submit {
+  margin-top: 4px;
+}
+
+.payees li {
+  gap: 11px;
+  padding: 8px 0;
+  font-size: .94rem;
+}
+
+.payees li + li {
+  border-top: 1px solid var(--line);
+}
+
+.payees .fill {
+  min-width: 0;
+}
+
+/* Never shorten a name here: two long ones may differ only at the end. */
+.payees .name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.payees small {
+  font-size: .81rem;
+}
+
+.payees .bad small {
+  color: var(--danger);
+}
+
+.payees .sumOf {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.paper .payees {
+  padding: 12px 23px 0;
+}
+
+.editList {
+  align-self: flex-start;
+}
+
+/* A bar that stays at the bottom would cover lines that must be read first. */
+.end.afterList {
+  position: static;
+}
+
+.rControls .hint {
+  margin: 0 8px 12px;
+}

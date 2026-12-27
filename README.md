@@ -28,7 +28,7 @@ Open `http://localhost:8080`. The command starts PostgreSQL, applies the migrati
 
 A wallet, because it shows the hard part of a payment system in a small space: money must move exactly once, even when requests race or replies get lost.
 
-- **In scope:** signup, sign-in, password change, transfer PIN, balance, transfers, payments to several people at once through the API, receipts, paged history and recovery after a lost reply.
+- **In scope:** signup, sign-in, password change, transfer PIN, balance, transfers, payments to several people with one PIN, receipts, paged history and recovery after a lost reply.
 - **Left out:** top-ups, withdrawals, fees, currencies, reversals, email and recovery of a forgotten password. Simulated funds are enough to test every rule about moving money.
 - **Stack:** Go and PostgreSQL behind a React and TypeScript page, served from one image and one origin.
 
@@ -50,6 +50,7 @@ A wallet, because it shows the hard part of a payment system in a small space: m
 - **Races.** `app.send` locks what it changes in a fixed order, always including the sender's wallet, then reads the balance. Of two 600,000 sends from 1,000,000, one is posted and one is denied.
 - **Retries.** Each transfer has a key. The same key always returns the first result, including a denial, even after a restart. Keys never expire.
 - **Lost replies.** The page keeps the pending transfer and looks up its receipt. It never sends again by itself. This works within the same tab. Closing the tab loses the pending transfer. The browser asks first, but check the history before paying again.
+- **Lists of people.** The key of a list is chosen when it is started, so a duplicated tab asks for the same payment. A refused list comes back with its bad lines marked and a new key. While a result is unknown, the list cannot be edited. [Details](docs/extensions.md#web-004--the-page-for-several-people).
 - **Stored balances.** A trigger moves each wallet's balance with every entry. The ledger remains the source of truth.
 
 ## How sign-in works
@@ -79,7 +80,7 @@ Trade-offs: a PIN is not a second factor, since the password can replace it, and
 
 ## Evidence
 
-The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [latest log](agent-log/20261226-160401-money-009-batch.md) repeats every group on the current code, except the API contract check, which CI runs, and the secret scan, which reads commits.
+The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [batch log](agent-log/20261226-160401-money-009-batch.md) repeats every group on the current server code, except the API contract check, which CI runs, and the secret scan, which reads commits. The [latest log](agent-log/20261227-140258-web-004-batch-page.md) repeats the web and browser groups on the current page.
 
 | Question | Test | Observed | Limitation |
 |---|---|---|---|
@@ -127,7 +128,7 @@ Everyone who pays the same wallet, such as a shop, waits for its lock. Before ch
 
 - **Reconciliation runs outside requests.** A [command](docs/local-development.md#when-writes-stop) compares every wallet with the ledger and stops writes on a mismatch. It took about 7 s for 2 million entries. On the live host it runs by hand: the free plan has no scheduled jobs, and nothing sends an alert. A payment rewritten consistently in every table needs a record outside this database.
 - **One instance.** Request limits live in memory, so a restart clears them and a second instance would double them. Behind a proxy they follow the client address the proxy reports, which was [measured on the chosen host](docs/local-development.md#live-settings) before release.
-- **A batch is all or nobody.** One line that cannot be paid refuses all of them, and one slow wallet holds up the others for up to 2.5 s. That fits up to 20 people inside this wallet, not a payroll or another bank. The [plan](docs/extensions.md#money-009--pay-several-people-with-one-confirmation) says when to change it. The page for it is not built yet.
+- **A batch is all or nobody.** One line that cannot be paid refuses all of them, and one slow wallet holds up the others for up to 2.5 s. That fits up to 20 people inside this wallet, not a payroll or another bank. The [plan](docs/extensions.md#money-009--pay-several-people-with-one-confirmation) says when to change it.
 - **Refused transfers are stored.** They no longer slow reads but use space, up to 20 a minute per user.
 - **Rolling back to the image before the PIN blocks transfers** for everyone who has set one. They get an error and no money moves. Users without a PIN can send without one there. The rest of the wallet works.
 - **Migrations 004, 005 and 008 block transfers while they run.** 004 and 005 took 0.8 s and 2.9 s on about 2 million entries. 008 took 1.7 s. 007 briefly blocks sign-in too. A live system would need an online migration.

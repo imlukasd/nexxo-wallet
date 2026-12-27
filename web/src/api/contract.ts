@@ -96,6 +96,47 @@ export function receipt(value: unknown): value is Receipt {
     value.outcome === 'recipient_not_found' || value.outcome === 'self_transfer')
 }
 
+export type Line = { to: string; amount: string }
+export const maxLines = 20
+export const maxTotal = 1_000_000n
+export function sum(lines: readonly Line[]) {
+  return lines.reduce((total, line) => total + BigInt(line.amount), 0n)
+}
+
+// What one key and one PIN may pay: 2 to 20 different people, within the limit.
+export function payable(value: unknown): value is Line[] {
+  return Array.isArray(value) && value.length >= 2 && value.length <= maxLines &&
+    value.every(line => fields(line, 'to amount') && handle(line.to) && amount(line.amount)) &&
+    new Set(value.map(line => line.to)).size === value.length && sum(value) <= maxTotal
+}
+
+export type Problem = 'recipient_not_found' | 'self_transfer'
+export function problem(value: unknown): value is Problem {
+  return value === 'recipient_not_found' || value === 'self_transfer'
+}
+
+type BatchHead = { id: string; actorId: string; key: string; total: string; currency: 'VND' }
+export type BatchReceipt = BatchHead & (
+  | { outcome: 'posted'; lines: (Line & { id: string })[] }
+  | { outcome: 'insufficient_funds' | 'line_refused'; lines: (Line & { problem: Problem | null })[] })
+
+// All lines were paid or none was. Anything in between is no answer.
+export function batchReceipt(value: unknown): value is BatchReceipt {
+  if (!fields(value, 'id actorId key outcome total currency lines') || !uuid(value.id) || !uuid(value.actorId) ||
+      !intentKey(value.key) || value.currency !== 'VND' || !Array.isArray(value.lines)) return false
+  const lines: unknown[] = value.lines
+  const plain = lines.map(line => line && typeof line === 'object' && 'to' in line && 'amount' in line ?
+    { to: line.to, amount: line.amount } : null)
+  if (!payable(plain) || value.total !== sum(plain).toString()) return false
+  if (value.outcome === 'posted') {
+    const ids = lines.map(line => fields(line, 'id to amount') && uuid(line.id) ? line.id : null)
+    return !ids.includes(null) && new Set(ids).size === ids.length
+  }
+  const problems = lines.map(line => fields(line, 'to amount problem') ? line.problem : undefined)
+  return problems.every(reason => reason === null || problem(reason)) &&
+    (value.outcome === 'line_refused' ? problems.some(problem) : value.outcome === 'insufficient_funds' && !problems.some(problem))
+}
+
 const numberFormat = new Intl.NumberFormat('en-US')
 export function grouped(digits: string) {
   return numberFormat.format(BigInt(digits))

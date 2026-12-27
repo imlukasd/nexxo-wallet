@@ -87,7 +87,7 @@ export function Fact({ name, children }: { name: string; children: ReactNode }) 
   return <div className="split item"><dt>{name}</dt><dd>{children}</dd></div>
 }
 
-export function CopyID({ id, copied }: { id: string; copied: (message: string) => void }) {
+export function CopyID({ id, of = 'transfer', copied }: { id: string; of?: string; copied: (message: string) => void }) {
   const [done, setDone] = useState(false)
   const text = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -99,13 +99,13 @@ export function CopyID({ id, copied }: { id: string; copied: (message: string) =
     try {
       await navigator.clipboard.writeText(id)
       setDone(true)
-      copied('Transfer ID copied')
+      copied(`${of[0]?.toUpperCase()}${of.slice(1)} ID copied`)
     } catch {
       if (text.current) getSelection()?.selectAllChildren(text.current)
       copied('ID selected. Use Copy on your device.')
     }
   }
-  return <button type="button" className="ref" aria-label={'Copy transfer ID ' + id} onClick={() => void copy()}>
+  return <button type="button" className="ref" aria-label={`Copy ${of} ID ${id}`} onClick={() => void copy()}>
     <code ref={text}>{id}</code><Icon name={done ? 'check' : 'copy'} size={16} />
   </button>
 }

@@ -105,7 +105,7 @@ const left = (tries: number) => tries === 1 ? '1 try left' : tries + ' tries lef
 
 // Asks for the PIN of one transfer, or offers to choose one if there is none to enter.
 // The state is a hint. If it cannot be read, the server still decides.
-export function PinGate({ actor, reason, earlier, fresh, ready, label, choose, submit }: {
+export function PinGate({ actor, reason, earlier, fresh, ready, consent = () => true, label, choose, submit }: {
   actor: string
   // Why the server refused the last request of this transfer.
   reason?: PinReason
@@ -114,6 +114,8 @@ export function PinGate({ actor, reason, earlier, fresh, ready, label, choose, s
   // The PIN was chosen a moment ago, so an earlier refusal no longer counts.
   fresh: boolean
   ready: boolean
+  // Asked last. False keeps the typed PIN, because the page explains what is missing.
+  consent?: () => boolean
   label: string
   choose: (locked: boolean) => void
   submit: (pin: string) => void
@@ -151,6 +153,7 @@ export function PinGate({ actor, reason, earlier, fresh, ready, label, choose, s
       form.current?.querySelector('input')?.focus()
       return
     }
+    if (!consent()) return
     event.currentTarget.reset()
     submit(pin)
   }

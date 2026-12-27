@@ -6,6 +6,7 @@ import { useAppearance } from './appearance.ts'
 import { Brand } from './components.tsx'
 import { Auth } from './features/auth/Auth.tsx'
 import { Idle } from './features/auth/Idle.tsx'
+import { dropDraft, tabStorage } from './features/transfer/draft.ts'
 import { WalletScreen } from './features/wallet/WalletScreen.tsx'
 
 // The server asks for one second when it is only busy, and for the rest of the
@@ -260,6 +261,8 @@ export function App() {
     if (writing.current) return
     writing.current = true
     ++ticket.current
+    // Somebody else may use this device next. A session that merely ended keeps the list.
+    if (user) dropDraft(tabStorage, user.id)
     setUser(null)
     setAccess('checking')
     setNotice('')

@@ -8,6 +8,8 @@ import { Icon } from '../../icons.tsx'
 import { useMobile } from '../../media.ts'
 import { Modal } from '../../Modal.tsx'
 import { enter } from '../../motion.ts'
+import { Batch, BatchOutcome, people, type Found } from '../transfer/Batch.tsx'
+import { dropDraft, filled, newDraft, readDraft, saveDraft, tabStorage as storage, type BatchDraft } from '../transfer/draft.ts'
 import { Export, usePrint } from '../transfer/Export.tsx'
 import { PinSetup, type SavePin } from '../transfer/Pin.tsx'
 import { Send, type Draft, type Step } from '../transfer/Send.tsx'
@@ -37,7 +39,7 @@ type Props = {
   look: Appearance
 }
 type View =
-  | { kind: 'send' | 'result' | 'search' | 'receive' | 'account' | 'password' | 'pin' | 'covers' }
+  | { kind: 'send' | 'batch' | 'result' | 'search' | 'receive' | 'account' | 'password' | 'pin' | 'covers' }
   | { kind: 'thread'; handle: string }
   | { kind: 'receipt'; entry: Entry; from?: string }
   | { kind: 'export'; entry: Entry; back: View }
@@ -45,13 +47,6 @@ type Screen = { label: string; className: string; stage: string; body: ReactNode
 
 const blank: Draft = { to: '', amount: '' }
 const names = { search: 'Search activity', receive: 'Receive money', account: 'Your account', password: 'Change password', pin: 'Transfer PIN', covers: 'Wallet cover' }
-
-// Accessing sessionStorage itself can throw under browser privacy policies.
-const storage = {
-  getItem: (name: string) => sessionStorage.getItem(name),
-  setItem: (name: string, value: string) => sessionStorage.setItem(name, value),
-  removeItem: (name: string) => sessionStorage.removeItem(name),
-}
 
 export function WalletScreen({ user, ready, suspended, generation, isVerified, verify, logout, logoutAll, changePassword, savePin, notice, look }: Props) {
   const active = useRef<number | null>(null)
@@ -73,6 +68,10 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   const [draft, setDraft] = useState(blank)
   const [step, setStep] = useState<Step>(0)
   const [leaving, setLeaving] = useState(false)
+  const [batch, setBatch] = useState(() => readDraft(storage, user.id) ?? newDraft(user.id))
+  const [reviewing, setReviewing] = useState(false)
+  const [unsaved, setUnsaved] = useState(false)
+  const [found] = useState<Found>(() => new Map())
   const [hidden, setHidden] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -144,16 +143,19 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
     if (!currentSession()) return
     const next = session.snapshot()
     setState(next)
+    // The session moves a list out of the draft and, after a refusal, back into it.
+    setBatch(readDraft(storage, user.id) ?? newDraft(user.id))
     if (next.phase === 'reauth') {
       await verify()
     } else if (next.phase === 'refused') {
       // Back to the review with the same draft. It asks for the PIN again.
-      setView({ kind: 'send' })
+      setReviewing(true)
+      setView({ kind: next.batch ? 'batch' : 'send' })
     } else if (next.phase === 'posted' || next.phase === 'denied') {
       if (next.phase === 'posted') setData(null)
       void refresh()
     }
-  }, [session, refresh, verify, currentSession])
+  }, [session, refresh, verify, currentSession, user.id])
 
   useEffect(() => {
     if (!ready || !currentSession()) return
@@ -224,16 +226,35 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
       (drawer ? main.current : rail.current)?.querySelector<HTMLElement>('.icon')?.focus({ preventScroll: true })
     })
   }
+  // A refused PIN belongs to the payment that was tried, not to the next one.
+  function forget() {
+    session.dismiss()
+    setState(session.snapshot())
+  }
   // A new intent starts only when no earlier one is waiting for its answer.
   function compose(next: Draft = blank) {
     if (locked) {
       show({ kind: 'result' })
       return
     }
+    forget()
     setDraft(next)
     setStep(next.to ? 1 : 0)
     setLeaving(false)
     show({ kind: 'send' })
+  }
+  function openBatch() {
+    if (locked) {
+      show({ kind: 'result' })
+      return
+    }
+    forget()
+    setReviewing(false)
+    show({ kind: 'batch' })
+  }
+  function keepBatch(next: BatchDraft) {
+    setBatch(next)
+    setUnsaved(!(next.lines.some(filled) ? saveDraft(storage, next) : dropDraft(storage, user.id)))
   }
   function home() {
     session.dismiss()
@@ -244,7 +265,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   }
   // Leaving a transfer also releases its settled state and its draft.
   function leave() {
-    const fromTransfer = view?.kind === 'send' || view?.kind === 'result' ||
+    const fromTransfer = view?.kind === 'send' || view?.kind === 'batch' || view?.kind === 'result' ||
       (view?.kind === 'export' && view.back.kind === 'result')
     if (fromTransfer) home()
     else setView(null)
@@ -318,13 +339,30 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
       }
       case 'send': return {
         label: 'Send money', className: 'transfer', stage: 'send' + step + leaving,
-        body: <Send key="send" actorId={user.id} funds={funds} list={list} skew={skew} draft={draft} step={step} leaving={leaving} change={setDraft} go={setStep}
+        body: <Send key="send" actorId={user.id} funds={funds} list={list} skew={skew} draft={draft} step={step} leaving={leaving} change={setDraft} go={setStep} several={openBatch}
           leave={dismiss} resume={() => setLeaving(false)} discard={home}
           reason={state.phase === 'refused' ? state.reason : undefined} savePin={savePin}
           confirm={pin => void run(() => session.confirm({ actorId: user.id, ...draft }, pin))} />,
       }
+      case 'batch': return {
+        label: 'Pay several people', className: 'transfer', stage: 'batch' + reviewing,
+        body: <Batch key="batch" actorId={user.id} funds={funds} list={list} skew={skew} found={found} draft={batch} unsaved={unsaved} reviewing={reviewing}
+          change={lines => keepBatch({ ...batch, lines })} clear={undo => keepBatch(undo ?? newDraft(user.id))} review={setReviewing}
+          back={() => compose()} leave={dismiss} reason={state.phase === 'refused' ? state.reason : undefined} savePin={savePin}
+          confirm={pin => void run(() => session.confirm({ actorId: user.id, key: batch.key, lines: batch.lines.filter(filled) }, pin))} />,
+      }
       case 'result': {
         if ('receipt' in state) {
+          if ('lines' in state.receipt) return {
+            label: 'Payment result', className: 'receipt success', stage: 'outcome',
+            body: <BatchOutcome key={state.receipt.id} receipt={state.receipt} hidden={hidden} cleanupFailed={state.cleanupFailed}
+              refreshFailed={error !== ''} close={home} correct={() => {
+                session.dismiss()
+                setState(session.snapshot())
+                setReviewing(false)
+                show({ kind: 'batch' })
+              }} />,
+          }
           const { to, id } = state.receipt
           return {
             label: 'Transfer receipt', className: 'receipt success', stage: 'outcome',
@@ -345,7 +383,8 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
               session.dismiss()
               setState(session.snapshot())
               setStep(1)
-              show({ kind: 'send' })
+              setReviewing(false)
+              show({ kind: state.phase === 'rejected' && state.batch ? 'batch' : 'send' })
             }} activity={() => {
               home()
               go('activity')
@@ -360,6 +399,9 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
     {notice && <p className="caveat" role="alert"><Icon name="warning" /><span>{notice}</span></p>}
     {locked && closed && <p className="caveat" role="status"><Icon name="clock" />
       <span>Check your previous transfer before starting another.</span></p>}
+    {!locked && closed && batch.lines.some(filled) && <p className="caveat" role="status"><Icon name="people" />
+      <span className="fill">You have an unsent list for {people(batch.lines.filter(filled))}.</span>
+      <button type="button" className="link" onClick={openBatch}>Continue list</button></p>}
     {error && view?.kind !== 'result' && <p className="caveat" role="alert"><Icon name="warning" />
       <span>{error} {data && 'Showing the last available data.'}</span></p>}
   </>
@@ -400,7 +442,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
       </div>}
       <footer className="fineprint">
         <Disclosure />
-        <p>Tabs share your sign-in. Pending transfers are saved in this tab, including on shared devices. Closing it or
+        <p>Tabs share your sign-in. Pending transfers and unsent lists are saved in this tab, including on shared devices. Closing it or
           clearing storage can lose recovery details. Check activity before sending again.</p>
       </footer>
     </main>

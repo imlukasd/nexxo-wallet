@@ -14,8 +14,8 @@ import { PinGate, PinScreen, type SavePin } from './Pin.tsx'
 export type Draft = { to: string; amount: string }
 export type Step = 0 | 1 | 2
 const steps = ['Recipient', 'Amount', 'Review'] as const
-const handleRule = 'Use 3–20 lowercase letters, numbers or underscores.'
-const amountRule = 'Enter 1 to 1,000,000 VND. Digits only, no leading zeros or separators.'
+export const handleRule = 'Use 3–20 lowercase letters, numbers or underscores.'
+export const amountRule = 'Enter 1 to 1,000,000 VND. Digits only, no leading zeros or separators.'
 
 type Props = {
   actorId: string
@@ -27,6 +27,7 @@ type Props = {
   leaving: boolean
   change: (draft: Draft) => void
   go: (step: Step) => void
+  several: () => void
   leave: () => void
   resume: () => void
   discard: () => void
@@ -60,10 +61,10 @@ function useLookup(actor: string, to: string, chosen: boolean): Lookup {
   return found?.to === to ? found.result : 'checking'
 }
 
-const month = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+export const month = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 export function Send(props: Props) {
-  const { actorId, funds, list, skew, draft, step, leaving, change, go, leave, resume, discard, reason, savePin, confirm } = props
+  const { actorId, funds, list, skew, draft, step, leaving, change, go, several, leave, resume, discard, reason, savePin, confirm } = props
   const body = useRef<HTMLDivElement>(null)
   const previous = useRef<Step | null>(null)
   const mobile = useMobile()
@@ -114,7 +115,7 @@ export function Send(props: Props) {
         onClick={() => go(step === 0 ? 1 : step === 1 ? 0 : 1)} />}
       <Title dialog focus={false}>{step === 2 ? 'Review transfer' : 'Send money'}</Title>
     </header>
-    {step === 0 && <Recipient key="to" funds={funds} list={list} choose={to => {
+    {step === 0 && <Recipient key="to" funds={funds} list={list} several={several} choose={to => {
       change({ ...draft, to })
       go(1)
     }} />}
@@ -130,13 +131,15 @@ export function Send(props: Props) {
 }
 
 // A pasted line break is dropped by the input, which could join two numbers.
-function multiline(event: ClipboardEvent, reject: () => void) {
+export function multiline(event: ClipboardEvent, reject: () => void) {
   if (!/[\r\n]/.test(event.clipboardData.getData('text'))) return
   event.preventDefault()
   reject()
 }
 
-function Recipient({ funds, list, choose }: { funds: Funds; list: readonly Entry[]; choose: (to: string) => void }) {
+function Recipient({ funds, list, several, choose }: {
+  funds: Funds; list: readonly Entry[]; several: () => void; choose: (to: string) => void
+}) {
   const [text, setText] = useState('')
   const [checked, setChecked] = useState(false)
   const field = useRef<HTMLInputElement>(null)
@@ -168,6 +171,7 @@ function Recipient({ funds, list, choose }: { funds: Funds; list: readonly Entry
     </div></div>
     <p id="to-info" className={invalid ? 'hint error' : 'hint'} aria-live="polite">{own ? 'This is your own wallet.' :
       checked || (text && !handle(to)) ? handleRule : ''}</p>
+    {!text && <button type="button" className="ghost several" onClick={several}><Icon name="people" size={17} />Pay several people</button>}
     {handle(to) && !own && !known.includes(to) && <>
       <div className="listTitle">New recipient</div>
       <div className="choices"><button className="opt row">

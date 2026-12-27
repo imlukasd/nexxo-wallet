@@ -12,7 +12,7 @@ const explanations: Record<Exclude<Outcome, 'posted'>, string> = {
   insufficient_funds: 'There was not enough money in your wallet.',
 }
 
-function useArrival(done: boolean) {
+export function useArrival(done: boolean) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const slip = ref.current
@@ -30,9 +30,9 @@ function useArrival(done: boolean) {
   return ref
 }
 
-function Paper({ title, top, close, tick, total, tone, person, children }: {
+export function Paper({ title, top, close, tick, total, tone, person, list, children }: {
   title: string; top: ReactNode; close: () => void; tick: 'check' | 'close'; total: ReactNode
-  tone: string; person: ReactNode; children: ReactNode
+  tone: string; person: ReactNode; list?: ReactNode; children: ReactNode
 }) {
   return <div className="paper">
     <div className="rArt split">{top}<IconButton icon="close" label="Close" onClick={close} /></div>
@@ -43,11 +43,12 @@ function Paper({ title, top, close, tick, total, tone, person, children }: {
       <div className="rPerson row">{person}</div>
     </div>
     <div className="perforation" />
+    {list}
     <dl className="rFacts">{children}</dl>
   </div>
 }
 
-const Demo = () => <Fact name="Currency">Demo VND · no cash value</Fact>
+export const Demo = () => <Fact name="Currency">Demo VND · no cash value</Fact>
 const Hidden = () => <><span aria-hidden="true">••••••</span><span className="sr">Hidden</span></>
 
 // The answer to a transfer from this tab. Date and balance arrive with the next wallet read.

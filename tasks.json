@@ -505,7 +505,7 @@
       "phase": 5,
       "title": "Compose, review and recover a batch on the page",
       "owner": "web",
-      "status": "pending",
+      "status": "in_progress",
       "dependsOn": ["MONEY-009"],
       "scope": ["web/", "scripts/flow001/", "README.md", "docs/"],
       "acceptanceTests": ["BATCH-03"],

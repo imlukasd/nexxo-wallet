@@ -7,7 +7,8 @@ Proposals, first written on 2026-12-24 against `a171cd1`. The candidate chose th
 |---|---|---|
 | [AUTH-005](#auth-005--transfer-pin) | Each new transfer needs a six-digit PIN | Done |
 | [MONEY-007](#money-007--busy-wallet-with-sharded-credits) | Payers on different parts of one wallet do not wait for each other | Built, not live |
-| [MONEY-009](#money-009--pay-several-people-with-one-confirmation) | One PIN pays up to 20 people, all or nobody | In progress |
+| [MONEY-009](#money-009--pay-several-people-with-one-confirmation) | One PIN pays up to 20 people, all or nobody | Built, not live |
+| [WEB-004](#web-004--the-page-for-several-people) | The page for MONEY-009: write, review and recover a list | Built, not live |
 | [MONEY-008](#money-008--simulated-deposits-optional) | Money enters through a simulated bank, not a button | Optional |
 
 ## Rules for all of them
@@ -337,7 +338,7 @@ A payment out of that wallet while 64 people pay in, 17 to 30 per round. With sh
 
 **The page (WEB-004) must** keep every line after a refusal and mark the bad ones, keep a draft across a reload, check each name while it is typed, and lock the list while a result is unknown. Only a confirmed refusal opens it again, and the corrected list is a new intent with a new key. Editing earlier could pay everybody twice.
 
-**Not covered.** Partial payment, more than 20 lines, saved groups, schedules and money that leaves this wallet. The page is WEB-004. The plan was to merge both together. On 2026-12-26 the candidate decided to merge this part first, so until then batches exist only in the API.
+**Not covered.** Partial payment, more than 20 lines, saved groups, schedules and money that leaves this wallet. The page is WEB-004. The plan was to merge both together. On 2026-12-26 the candidate decided to merge this part first, so for one day batches existed only in the API.
 
 ### Why all or nobody
 
@@ -423,6 +424,26 @@ BATCH-01 and BATCH-02 in the [catalogue](invariants-and-tests.md#acceptance-cata
 Planted faults that must be caught: a loop over `app.send`, each line compared with the balance instead of the total, locks in the order of the lines, shards locked line by line, no second look after the shard wait, a refusal that rolls back, no key check on either side, swapped amounts, and a breaker without the route.
 
 **Done when** both cases pass on one revision, the older suites pass with unchanged expectations (except the lists of functions, routes and migrations), the planted faults are caught, the previous image runs on schema 12, the speed of the final function is measured and the independent review has no open finding.
+
+---
+
+## WEB-004 · The page for several people
+
+**Problem.** The server pays a key once. The page chooses the key, so a page that chooses two keys for one list pays everybody twice. A draft that survives a reload adds two ways to do that: the paid list comes back as a draft, or a duplicated tab confirms its own copy.
+
+The candidate agreed to these decisions on 2026-12-27:
+
+| | Decision | Why | Cost |
+|---|---|---|---|
+| W1 | Confirming moves the list from the draft to the pending slot | A paid list cannot come back as a draft | A refusal has to rebuild the draft |
+| W2 | The key is minted with the draft | A duplicated tab sends the same key and gets the first result | If the two copies were edited differently, the later one gets 409 and that tab is blocked |
+| W3 | Lists and transfers share one pending slot and one state machine. A list is stored as `version: 2` | A tab has one open payment. A page from before this change cannot read it and blocks | `session.ts` handles two kinds |
+| W4 | A name is checked when the field is left or after a pause. A name that was found is not asked again until the page reloads. Somebody this user has paid in the loaded history is never asked about | 30 checks a minute are shared with single transfers | Beyond that the page only warns |
+| W5 | Signing out removes the draft. An ended session keeps it | Shared devices | Signing out loses an unsent list |
+
+**What the page cannot see.** Two tabs in which the same list was typed separately have two keys. So have two duplicated tabs that were both refused and then both corrected. The warning about a payment repeated within ten minutes is all that is left there, and it only sees the loaded history.
+
+**Tests.** BATCH-03: `web/tests/batch*.test.mts` and `web/tests/browser/batch*.spec.ts` with simulated answers, and the last steps of `scripts/flow001/browser.sh` against a real server.
 
 ---
 
