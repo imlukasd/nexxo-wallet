@@ -218,6 +218,40 @@ async function verifyPair(alice, binh, receipt) {
   console.log('PASS ' + step + ': 880000 / 1120000, one send, matching IDs, sender-only receipt')
 }
 
+// Three people have a wallet by now. The page pays two of them with one PIN.
+async function several(browser, alice, binh) {
+  const chi = await profile(browser, 'chi')
+  await chi.page.goto('/')
+  await authenticate(chi, true)
+  step = 'one PIN pays two people'
+  const { page } = alice
+  await button(page, 'Send money').click()
+  await button(page, 'Pay several people').click()
+  for (const [index, [to, amount]] of [['binh', '250000'], ['chi', '30000']].entries()) {
+    await page.getByLabel('Recipient ' + (index + 1), { exact: true }).fill(to)
+    await page.getByLabel('Amount ' + (index + 1), { exact: true }).fill(amount)
+  }
+  await button(page, 'Review list').click()
+  await page.getByLabel('Transfer PIN', { exact: true }).fill(pin)
+  const response = await clickFor(page, 'Pay 2 people 280,000 VND', '/v1/batches', 201)
+  const receipt = await response.json()
+  await expect(page.getByRole('heading', { name: 'Payments recorded' })).toBeVisible()
+  expect(receipt.lines.map(({ to, amount }) => [to, amount])).toEqual([['binh', '250000'], ['chi', '30000']])
+  expect(sql(`SELECT string_agg(u.handle || '=' || w.balance, ' ' ORDER BY u.handle)
+    FROM app.wallets w JOIN app.users u ON u.id=w.id`)).toBe('alice=600000 binh=1370000 chi=1030000')
+  expect(sql(`SELECT (SELECT count(*) FROM app.batches WHERE outcome='posted'),
+    count(*) FILTER (WHERE kind='send') FROM app.decisions`)).toBe('1|3')
+  const headers = { ...actorHeader(alice.id), 'Idempotency-Key': receipt.key }
+  const lookup = await alice.api.get('/v1/batch-receipt', { headers })
+  expect(await lookup.json()).toEqual(receipt)
+  expect((await binh.api.get('/v1/batch-receipt', { headers: { ...headers, ...actorHeader(binh.id) } })).status()).toBe(404)
+  await button(page, 'Done').click()
+  await expect(page.getByLabel('Available balance', { exact: true })).toHaveText('600,000 VND')
+  await button(binh.page, 'Refresh').click()
+  await expect(binh.page.getByLabel('Available balance', { exact: true })).toHaveText('1,370,000 VND')
+  console.log('PASS ' + step + ': 600000 / 1370000 / 1030000, one batch, sender-only receipt')
+}
+
 async function run(browser) {
   const alice = await profile(browser, 'alice')
   const binh = await profile(browser, 'binh')
@@ -255,6 +289,7 @@ async function run(browser) {
   }
   step = 'sign in again'
   await verifyPair(alice, binh, receipt)
+  await several(browser, alice, binh)
   expect(blocked).toBe(0)
 }
 
