@@ -480,15 +480,25 @@
       "phase": 5,
       "title": "Pay several recipients with one confirmation, all or nobody",
       "owner": "money",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": ["MONEY-007"],
       "scope": ["db/", "internal/", "cmd/wallet/", "api/", "test/", "scripts/", "README.md", "docs/"],
       "acceptanceTests": ["BATCH-01", "BATCH-02"],
       "acceptance": "One key and one PIN pay 2 to 20 recipients. Every line is posted as its own payment or none is. A key pays once, whether it was used for a batch or a transfer. No deadlock between batches, transfers and busy wallets. The ledger check finds a batch that disagrees with its payments. Never blocks the release. Plan: docs/extensions.md.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain why a loop over app.send in one transaction is neither atomic nor free of deadlocks."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "Candidate said in chat on 2026-12-27 that the task is finished and waived a separate acceptance",
+      "evidence": [
+        {
+          "revision": "6cff70f750b0e0a53d2d6abf3a1dd16b3ea5858b",
+          "ref": "agent-log/20261227-124821-close-money-009.md",
+          "passed": [
+            "BATCH-01",
+            "BATCH-02"
+          ]
+        }
+      ]
     },
     {
       "id": "WEB-004",
