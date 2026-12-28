@@ -104,15 +104,16 @@ export function Assistant({ actor, verify }: { actor: string; verify: () => Prom
     <Copy label="Address" value={list.endpoint} />
     <Copy label="Token" value={made.token} />
     <p className="hint">The assistant sends the token as the header <code>Authorization: Bearer</code>.</p>
-    <p className="caveat"><Icon name="warning" /><span>This is the only time we show the token. Whoever has it can read your wallet until you disconnect it.</span></p>
+    <p className="caveat"><Icon name="warning" /><span>This is the only time we show the token. Whoever has it can read your wallet and prepare transfers until you disconnect it.</span></p>
     {alert}
     <button type="button" className="submit" onClick={() => setMade(null)}>Done</button>
   </>
   const items = list?.items ?? []
   return <>
-    <p>Ask Claude or another assistant about your balance, history and totals.</p>
+    <p>Ask Claude or another assistant about your balance, history and totals, or let it prepare a transfer.</p>
     <div className="facts">
-      <p>It can see your balance and your transfers, with names and amounts. It cannot send money.</p>
+      <p>It can see your balance and your transfers, with names and amounts.</p>
+      <p>It can look up names and prepare transfers, which only you can confirm with your PIN. It cannot send money.</p>
       <p>To answer you, the company that runs the assistant receives this data. Disconnecting does not delete it there.</p>
       <p>A connection ends after 30 days, or when you change your password or sign out on all devices.</p>
     </div>
