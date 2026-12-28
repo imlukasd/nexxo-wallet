@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -429,24 +428,5 @@ func TestPREP03Logs(t *testing.T) {
 		if strings.Contains(log, private) {
 			t.Errorf("the log contains %q", private)
 		}
-	}
-}
-
-// PREP-03: the assistant itself has no new tool yet, and the old ones still work.
-func TestPREP03NoToolYet(t *testing.T) {
-	f, _, secret := ready(t)
-	f.prepare(secret, lunch...)
-	var got struct{ Tools []struct{ Name string } }
-	f.result(f.mcp(secret, "tools/list", map[string]any{}), &got)
-	var names []string
-	for _, tool := range got.Tools {
-		names = append(names, tool.Name)
-	}
-	slices.Sort(names)
-	if want := []string{"get_balance", "list_transactions", "summarize_transactions"}; !slices.Equal(names, want) {
-		t.Fatalf("expected the tools %v, got %v", want, names)
-	}
-	if got := f.answer(secret, "get_balance", nil)["balance"]; got != "1000000" {
-		t.Fatalf("expected 1000000, got %v", got)
 	}
 }

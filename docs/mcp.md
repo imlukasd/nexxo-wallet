@@ -25,6 +25,7 @@ Plan, written on 2026-12-27 against `805de85` and changed by the candidate on 20
 | M6 | Official MCP Go SDK 1.9.1. A token lives 30 days, five per user, 60 requests a minute and user. Days are days in Viet Nam unless the question names another time zone | 2026-12-28 |
 | M7 | The claim of an intent and its payment are one transaction. An intent keeps the name of its assistant, not a link to the token. At most five wait, for 30 minutes. Ending a connection leaves its waiting intents to the user | 2026-12-28 |
 | M8 | The user pays a prepared transfer as it is or declines it. The wallet has no edit button: a change is a new request in the chat. A link that carries the names and amounts itself was rejected, because opening it twice could pay twice and anybody could write one | 2026-12-28 |
+| M9 | An assistant can try 60 names a minute and user, counted over `find_recipient` and every line of `prepare_transfer`. A limit on calls would allow 1,200. The state is asked for by `intentId` only. Warnings stay on the review page, where an assistant cannot hide them | 2026-12-28 |
 
 MCP-001, MCP-002 and MCP-005 were dropped with M2. MCP-003 took over the read tools and the token. Values marked **D** below are recommendations. The candidate confirms or changes them in the brief of the task.
 
@@ -151,9 +152,9 @@ What holds for either choice:
 | `get_balance` | MCP-003 | none | `balance`, `currency`, `asOf` | Owner of the token only |
 | `list_transactions` | MCP-003 | `direction?`, `counterparty?`, `from?`, `to?`, `timezone?`, `cursor?` | Up to 20 rows, `next`, `complete` | An unknown name gives an empty page |
 | `summarize_transactions` | MCP-003 | `from`, `to`, `timezone?`, `groupBy?` (month or person) | Sent, received, counts, opening credit | The server adds, never the model. At most 366 days and 20 people. Too slow means no answer, never a partial total |
-| `find_recipient` | MCP-008 | `query` | Handles, `paidBefore` | Partial match only among people this user **has paid**. Anyone else needs the exact handle. 30 per minute |
-| `prepare_transfer` | MCP-008 | `lines[1..20] {to, amount}` | `intentId`, lines, total, `expiresAt`, `reviewUrl`, warnings | Refuses a PIN field. Never returns the idempotency key. At most five open intents (**D**) |
-| `get_transfer_status` | MCP-008 | `intentId` or `transactionId` | State, transaction IDs | Derived from the ledger. Somebody else's ID answers `not_found` |
+| `find_recipient` | MCP-008 | `query` | Handles, `paidBefore` | Partial match only among people this user **has paid**. Anyone else needs the exact handle. At most 10 people. 60 names a minute, shared with `prepare_transfer` |
+| `prepare_transfer` | MCP-008 | `lines[1..20] {to, amount}` | `intentId`, lines, total, `expiresAt`, `reviewUrl`, a note that no money has moved | Refuses a PIN field. Never returns the idempotency key. At most five open intents |
+| `get_transfer_status` | MCP-008 | `intentId` | State, reason, transaction IDs | Derived from the ledger. Somebody else's ID answers `not_found` |
 
 - Every tool is built as if a hostile program called it.
 - The whole answer is in the text of a result, because Claude reads `structuredContent` only when there is no text [S3].
@@ -241,6 +242,7 @@ A widget could technically show a PIN field. The user cannot see the address of 
 | Role | `wallet_agent`, created in `scripts/release/bootstrap.sh`, with its own password in Compose and on the host. **No right on any table or view.** It may run only the agent functions. Connections and statement time are limited on the role itself |
 | 013 · MCP-003 | `app.agent_tokens`: digests only, bound to `auth_version` like sessions. Four functions for the agent, two for the wallet, and indexes on wallet and `recorded_at` for posted rows. One of them replaces the pair index of 008 |
 | 014 · MCP-006 | `app.intents(id, owner, k, total, prepared_by, created_at, expires_at, dismissed_at)` with unique `(owner, k)`, and `app.intent_lines`. `app.claim_intent` and `app.dismiss_intent` for the wallet, `app.agent_prepare` and `app.agent_intent` for the agent. There is no link to the token, because ended tokens are deleted. The previous image closes `/mcp` on this schema, because it accepts exactly four functions |
+| 015 · MCP-008 | `app.agent_recipients` for the agent, the seventh function. The previous image closes `/mcp` on this schema, because it accepts exactly six |
 | Agent functions | Each takes the **token digest**, never a user ID, as `app.set_pin` does with the session. A wrong query cannot reach another user |
 | MCP route | `/mcp`. MCP-004 adds the OAuth routes |
 | Wallet routes | `GET` and `POST /v1/agent-tokens`, `POST /v1/agent-tokens/revoke`. MCP-006 adds `GET /v1/intents`, `GET /v1/intent` and `POST /v1/intents/dismiss`. Paying keeps its two routes. A change is always a POST, because only a POST has its origin checked |
@@ -320,7 +322,7 @@ flowchart LR
 - **Files.** `db/` for `find_recipient`, `internal/agent/`, `cmd/wallet/`, `test/`, `README.md`, `docs/`.
 - **Approach.** The card shows recipients, amounts and "No money has moved" until the ledger says otherwise. It opens the wallet with `ui/open-link` and reads the state with the same tool as the agent.
 - **Accept when.** The agent finds the recipient, the user confirms in the wallet, and the agent reports the state from the ledger.
-- **Tests.** End to end for one transfer and one list. Vietnamese phrases such as "100k", two people named An and "split by three" measure usefulness. They are not evidence of safety.
+- **Tests.** PREP-07 to PREP-09 in the [catalogue](invariants-and-tests.md#acceptance-catalogue). **Negative controls** that must be caught: granting `app.send`, counting calls instead of names, a wildcard in the search, suggesting people who only sent money, returning the key, a link built from the request, a card that believes the assistant, calling a lost answer "not stored". Vietnamese phrases such as "100k", two people named An and "split by three" measure usefulness. They are not evidence of safety.
 
 ### MCP-004 · Connect by signing in (optional)
 

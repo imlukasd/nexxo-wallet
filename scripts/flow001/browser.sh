@@ -35,15 +35,15 @@ if ! command -v node >/dev/null && command -v node.exe >/dev/null; then
 fi
 (cd web && "$node" node_modules/vite/bin/vite.js build --outDir "$dist")
 
-# Publish only a random loopback port. TCP admits just the disposable app role.
-db=$(docker run -d --rm -p 127.0.0.1::5432 --user postgres --entrypoint sleep "$image" 300)
+# Publish only a random loopback port. TCP admits just the two disposable logins of the wallet.
+db=$(docker run -d --rm -p 127.0.0.1::5432 --user postgres --entrypoint sleep "$image" 420)
 port=$(docker port "$db" 5432/tcp | cut -d: -f2)
 password=$(openssl rand -hex 32)
 tar -cf - db -C "$tmp" goose | docker exec -i "$db" sh -ec '
     cd /tmp
     tar -xf -
     initdb -D data -A trust -E UTF8 --no-locale >/dev/null
-    printf "%s\n" "local all all trust" "host flow wallet_app 0.0.0.0/0 scram-sha-256" >data/pg_hba.conf
+    printf "%s\n" "local all all trust" "host flow wallet_app,wallet_agent 0.0.0.0/0 scram-sha-256" >data/pg_hba.conf
     pg_ctl -D data -l server.log -o "-k /tmp -h 0.0.0.0" -w start >/dev/null
 '
 docker exec -i "$db" psql -Xq -h /tmp -v ON_ERROR_STOP=1 <<SQL
@@ -51,7 +51,7 @@ CREATE ROLE wallet_owner NOLOGIN;
 CREATE ROLE wallet_migrator LOGIN NOINHERIT;
 GRANT wallet_owner TO wallet_migrator WITH INHERIT FALSE, SET TRUE;
 CREATE ROLE wallet_app LOGIN PASSWORD '$password';
-CREATE ROLE wallet_agent LOGIN;
+CREATE ROLE wallet_agent LOGIN PASSWORD '$password';
 CREATE DATABASE flow;
 GRANT CREATE ON DATABASE flow TO wallet_owner;
 \connect flow
@@ -62,7 +62,7 @@ docker exec "$db" sh -ec '
     cd /tmp
     export GOOSE_DRIVER=postgres
     export GOOSE_DBSTRING="host=/tmp sslmode=disable dbname=flow user=wallet_migrator role=wallet_owner"
-    ./goose -dir db -table migration.goose_db_version up-to 14
+    ./goose -dir db -table migration.goose_db_version up-to 15
     # The application checks the migration version before serving traffic.
     psql -Xq -h /tmp -U postgres -d flow -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA migration TO wallet_app" \
         -c "GRANT SELECT ON migration.goose_db_version TO wallet_app"
@@ -85,7 +85,7 @@ fi
     exec env -i PATH="$PATH" WALLET_HTTP_PORT="$http" PGHOST=127.0.0.1 PGPORT="$port" \
         PGDATABASE=flow PGUSER=wallet_app PGSSLMODE=disable sh -ec '
             read -r PGPASSWORD
-            export PGPASSWORD
+            export PGPASSWORD WALLET_AGENT_PASSWORD="$PGPASSWORD"
             exec ./wallet
         ' <<EOF
 $password
@@ -105,6 +105,7 @@ done
 "$node" scripts/flow001/payment.mjs "$http" "$db"
 "$node" scripts/flow001/batch.mjs "$http" "$db"
 "$node" scripts/flow001/prepared.mjs "$http" "$db"
+"$node" scripts/flow001/assistant.mjs "$http" "$db"
 docker exec "$db" pg_ctl -D /tmp/data -w stop >/dev/null
 status=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{http_code}' "$origin/readyz")
 [ "$status" = 503 ] || { echo "Expected readiness 503 with DB offline, got $status" >&2; exit 1; }

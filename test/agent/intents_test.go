@@ -436,6 +436,7 @@ func TestPREP01Hostile(t *testing.T) {
 			{"prepare", "SELECT outcome FROM app.agent_prepare($1,$2,$3)", []any{digest, targets, sums}},
 			{"intent", "SELECT state FROM app.agent_intent($1,$2)", []any{digest, id}},
 			{"identity", "SELECT handle FROM app.agent_identity($1)", []any{digest}},
+			{"recipients", "SELECT handle FROM app.agent_recipients($1,$2)", []any{digest, targets[0]}},
 			{"balance", "SELECT balance FROM app.agent_balance($1)", []any{digest}},
 			{"summary", "SELECT sent FROM app.agent_summary($1,'2026-11-01','2026-12-31','UTC','none')", []any{digest}},
 			{"list", "SELECT id::text FROM app.agent_transactions($1,NULL,NULL,NULL,NULL,NULL,20)", []any{digest}},
@@ -458,7 +459,7 @@ func TestPREP01Hostile(t *testing.T) {
 		intents, err = pgx.CollectRows(rows, pgx.RowTo[string])
 		must(t, err)
 	}
-	for _, name := range []string{"prepare", "intent", "balance", "list"} {
+	for _, name := range []string{"prepare", "intent", "balance", "list", "recipients"} {
 		if answered[name] == 0 {
 			t.Errorf("control: %s never succeeded", name)
 		}

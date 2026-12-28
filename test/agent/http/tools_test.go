@@ -34,8 +34,12 @@ func TestAGENT02Conversation(t *testing.T) {
 	}
 	f.result(f.mcp(secret, "initialize", map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{},
 		"clientInfo": map[string]any{"name": "test", "version": "1"}}), &hello)
-	if hello.ProtocolVersion != "2025-11-25" || hello.ServerInfo.Name == "" || !slices.Equal(slices.Collect(maps.Keys(hello.Capabilities)), []string{"tools"}) {
+	if hello.ProtocolVersion != "2025-11-25" || hello.ServerInfo.Name == "" || !slices.Equal(slices.Sorted(maps.Keys(hello.Capabilities)), []string{"extensions", "resources", "tools"}) {
 		t.Fatalf("unexpected introduction %+v", hello)
+	}
+	// Without it a host does not look for the card.
+	if extensions, _ := hello.Capabilities["extensions"].(map[string]any); extensions["io.modelcontextprotocol/ui"] == nil {
+		t.Fatalf("expected the extension for cards, got %v", extensions)
 	}
 	f.mcp(secret, "notifications/initialized", nil).want(202)
 
@@ -54,14 +58,18 @@ func TestAGENT02Conversation(t *testing.T) {
 	f.result(f.mcp(secret, "tools/list", map[string]any{}), &offered)
 	inputs := map[string][]string{}
 	for _, tool := range offered.Tools {
-		if !tool.Annotations.ReadOnlyHint || tool.Description == "" || tool.InputSchema.AdditionalProperties != false {
-			t.Errorf("%s: expected a described, read-only tool with a closed input, got %+v", tool.Name, tool)
+		// Only preparing stores something. The hint helps a host and protects nothing.
+		if tool.Annotations.ReadOnlyHint == (tool.Name == "prepare_transfer") || tool.Description == "" || tool.InputSchema.AdditionalProperties != false {
+			t.Errorf("%s: expected a described tool with the right hint and a closed input, got %+v", tool.Name, tool)
 		}
 		inputs[tool.Name] = slices.Sorted(maps.Keys(tool.InputSchema.Properties))
 	}
 	same(t, "tools and their inputs", inputs, map[string][]string{
+		"find_recipient":         {"query"},
 		"get_balance":            nil,
+		"get_transfer_status":    {"intentId"},
 		"list_transactions":      {"counterparty", "cursor", "direction", "from", "timezone", "to"},
+		"prepare_transfer":       {"lines"},
 		"summarize_transactions": {"from", "groupBy", "timezone", "to"},
 	})
 

@@ -48,7 +48,7 @@ async function run() {
   expect((await context.request.post('/v1/pin', { data: { password, pin }, headers: { ...write, 'X-Actor-ID': id } })).status()).toBe(204)
 
   step = 'prepare as the assistant'
-  // No tool can prepare before MCP-008, so call its function under its own role.
+  // Call the function under its own role, so this scenario does not depend on the tool.
   const digest = createHash('sha256').update(randomUUID()).digest('hex')
   sql(`INSERT INTO app.agent_tokens (user_id, token_digest, name, auth_version)
     SELECT id, decode('${digest}', 'hex'), 'Claude', auth_version FROM app.users WHERE id='${id}'`)

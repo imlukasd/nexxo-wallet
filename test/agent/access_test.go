@@ -10,9 +10,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// AGENT-01: the role behind /mcp can read, prepare an intent and do nothing
+// AGENT-01: the role behind /mcp can read, find a recipient, prepare an intent and do nothing
 // else. The lists come from the catalog, so a later table is covered as well.
-func TestAGENT01OnlySixFunctions(t *testing.T) {
+func TestAGENT01OnlySevenFunctions(t *testing.T) {
 	f := setup(t)
 	names := func(sql string) []string {
 		t.Helper()
@@ -24,7 +24,7 @@ func TestAGENT01OnlySixFunctions(t *testing.T) {
 	}
 	got := names(`SELECT proname::text FROM pg_proc WHERE pronamespace='app'::regnamespace
         AND has_function_privilege('wallet_agent',oid,'EXECUTE') ORDER BY 1`)
-	want := []string{"agent_balance", "agent_identity", "agent_intent", "agent_prepare", "agent_summary", "agent_transactions"}
+	want := []string{"agent_balance", "agent_identity", "agent_intent", "agent_prepare", "agent_recipients", "agent_summary", "agent_transactions"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("expected wallet_agent to run %v, got %v", want, got)
 	}
@@ -39,7 +39,7 @@ func TestAGENT01OnlySixFunctions(t *testing.T) {
         AND NOT has_schema_privilege(r.oid,'app','CREATE') AND NOT has_schema_privilege(r.oid,'public','CREATE')
         AND NOT has_database_privilege(r.oid,current_database(),'CREATE') FROM pg_roles r WHERE rolname='wallet_agent'`)
 	// Every function runs as its owner, so an open search path would be a way in.
-	f.expect("a fixed search path on every new function", `SELECT count(*)=8 AND bool_and(prosecdef AND 'search_path=pg_catalog, pg_temp'=ANY(proconfig))
+	f.expect("a fixed search path on every new function", `SELECT count(*)=9 AND bool_and(prosecdef AND 'search_path=pg_catalog, pg_temp'=ANY(proconfig))
         FROM pg_proc WHERE pronamespace='app'::regnamespace AND proname LIKE '%agent_%'`)
 
 	// The catalog says so. Now try it.
