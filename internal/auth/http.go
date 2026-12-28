@@ -29,12 +29,16 @@ func (s *Service) Register(mux *http.ServeMux) {
 	guard := edge.Authorize(s.Resolve)
 	mux.HandleFunc("POST /v1/password", guard(s.changePassword))
 	mux.HandleFunc("POST /v1/logout-all", guard(s.logoutAll))
-	// The page asks for the state by itself, so that does not extend the session.
-	mux.HandleFunc("GET /v1/pin", edge.Authorize(func(r *http.Request) (edge.User, error) {
+	// The page asks for these by itself, so that does not extend the session.
+	look := edge.Authorize(func(r *http.Request) (edge.User, error) {
 		current, err := s.session(r)
 		return current.user, err
-	})(s.pinState))
+	})
+	mux.HandleFunc("GET /v1/pin", look(s.pinState))
 	mux.HandleFunc("POST /v1/pin", guard(s.setPIN))
+	mux.HandleFunc("GET /v1/agent-tokens", look(s.agentTokens))
+	mux.HandleFunc("POST /v1/agent-tokens", guard(s.createAgentToken))
+	mux.HandleFunc("POST /v1/agent-tokens/revoke", guard(s.revokeAgentToken))
 }
 
 // fail maps an error to its response. Busy and storage branches are logged;

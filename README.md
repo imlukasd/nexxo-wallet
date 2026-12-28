@@ -28,7 +28,7 @@ Open `http://localhost:8080`. The command starts PostgreSQL, applies the migrati
 
 A wallet, because it shows the hard part of a payment system in a small space: money must move exactly once, even when requests race or replies get lost.
 
-- **In scope:** signup, sign-in, password change, transfer PIN, balance, transfers, payments to several people with one PIN, receipts, paged history and recovery after a lost reply.
+- **In scope:** signup, sign-in, password change, transfer PIN, balance, transfers, payments to several people with one PIN, receipts, paged history, recovery after a lost reply and [read access for an AI assistant](#ask-an-ai-assistant).
 - **Left out:** top-ups, withdrawals, fees, currencies, reversals, email and recovery of a forgotten password. Simulated funds are enough to test every rule about moving money.
 - **Stack:** Go and PostgreSQL behind a React and TypeScript page, served from one image and one origin.
 
@@ -52,6 +52,15 @@ A wallet, because it shows the hard part of a payment system in a small space: m
 - **Lost replies.** The page keeps the pending transfer and looks up its receipt. It never sends again by itself. This works within the same tab. Closing the tab loses the pending transfer. The browser asks first, but check the history before paying again.
 - **Lists of people.** The key of a list is chosen when it is started, so a duplicated tab asks for the same payment. A refused list comes back with its bad lines marked and a new key. While a result is unknown, the list cannot be edited. [Details](docs/extensions.md#web-004--the-page-for-several-people).
 - **Stored balances.** A trigger moves each wallet's balance with every entry. The ledger remains the source of truth.
+
+## Ask an AI assistant
+
+A user can connect Claude, or another assistant that supports MCP, and ask in the chat: "How much did I send to bao last month?" The answer comes from three tools: balance, transfers and totals. [How to connect](docs/local-development.md#connect-an-ai-assistant).
+
+- **It cannot pay.** `/mcp` uses its own database login, which can run four read functions and nothing else. No prompt or tool description is counted as protection.
+- **It reads one wallet.** The user creates a token with the password. It ends after 30 days, on request, or with a password change. The session cookie does not work on `/mcp`, and the token does not work on the rest of the API.
+- **The server adds up, not the model.** Totals are computed in the database. A summary that takes too long gives an error, never part of a total.
+- **What it costs:** the company that runs the assistant receives the balance, names and amounts. The page says so before a token is created.
 
 ## How sign-in works
 
@@ -131,6 +140,6 @@ Everyone who pays the same wallet, such as a shop, waits for its lock. Before ch
 - **A batch is all or nobody.** One line that cannot be paid refuses all of them, and one slow wallet holds up the others for up to 2.5 s. That fits up to 20 people inside this wallet, not a payroll or another bank. The [plan](docs/extensions.md#money-009--pay-several-people-with-one-confirmation) says when to change it.
 - **Refused transfers are stored.** They no longer slow reads but use space, up to 20 a minute per user.
 - **Rolling back to the image before the PIN blocks transfers** for everyone who has set one. They get an error and no money moves. Users without a PIN can send without one there. The rest of the wallet works.
-- **Migrations 004, 005 and 008 block transfers while they run.** 004 and 005 took 0.8 s and 2.9 s on about 2 million entries. 008 took 1.7 s. 007 briefly blocks sign-in too. A live system would need an online migration.
+- **Migrations 004, 005, 008 and 013 block transfers while they run.** 004 and 005 took 0.8 s and 2.9 s on about 2 million entries. 008 took 1.7 s. 007 briefly blocks sign-in too. 013 also blocks wallet reads and was not measured at that size. A live system would need an online migration.
 - **One currency, two legs.** Fees, splits or exchange rates need a richer journal.
 - **Not production ready.** A regulated product also needs identity checks, an audit trail, backups with point-in-time recovery, alerting and a way to reverse payments.

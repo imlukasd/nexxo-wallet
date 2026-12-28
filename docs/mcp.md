@@ -226,7 +226,7 @@ A widget could technically show a PIN field. The user cannot see the address of 
 | Kind | Change |
 |---|---|
 | Role | `wallet_agent`, created in `scripts/release/bootstrap.sh`, with its own password in Compose and on the host. **No right on any table or view.** It may run only the agent functions. Connections and statement time are limited on the role itself |
-| 013 · MCP-003 | `app.agent_tokens`: digests only, bound to `auth_version` like sessions. Four functions for the agent, two for the wallet, and indexes on wallet and `recorded_at` for posted rows |
+| 013 · MCP-003 | `app.agent_tokens`: digests only, bound to `auth_version` like sessions. Four functions for the agent, two for the wallet, and indexes on wallet and `recorded_at` for posted rows. One of them replaces the pair index of 008 |
 | 014 · MCP-006 | `app.intents(id, owner, token_id, k, total, created_at, expires_at, claimed_at, dismissed_at)` with unique `(owner, k)`, and `app.intent_lines`. `app.claim_intent`, `app.dismiss_intent` |
 | Agent functions | Each takes the **token digest**, never a user ID, as `app.set_pin` does with the session. A wrong query cannot reach another user |
 | MCP route | `/mcp`. MCP-004 adds the OAuth routes |

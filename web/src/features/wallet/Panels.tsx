@@ -9,8 +9,9 @@ import { enter } from '../../motion.ts'
 import { Rows, Scope, SearchField } from './Activity.tsx'
 import { search, type Entry } from './ledger.ts'
 
-export function Panel({ title, close, back, children }: {
-  title: string; close: () => void; back?: () => void; children: ReactNode
+export function Panel({ title, wrap = false, close, back, children }: {
+  // A title of our own may take two lines. A handle is cut instead.
+  title: string; wrap?: boolean; close: () => void; back?: () => void; children: ReactNode
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -26,7 +27,7 @@ export function Panel({ title, close, back, children }: {
   return <div className="panel" ref={ref}>
     <header className="row">
       {back && <IconButton icon="prev" label="Back" onClick={back} />}
-      <h2 className="fill ell">{title}</h2>
+      <h2 className={wrap ? 'fill' : 'fill ell'}>{title}</h2>
       <IconButton icon="close" label="Close" onClick={close} />
     </header>
     {children}
@@ -74,8 +75,8 @@ export function Receive({ handle }: { handle: string }) {
   </>
 }
 
-export function Account({ handle, signOut, signOutAll, password, pin }: {
-  handle: string; signOut: () => void; signOutAll: () => void; password: () => void; pin: () => void
+export function Account({ handle, signOut, signOutAll, password, pin, assistant }: {
+  handle: string; signOut: () => void; signOutAll: () => void; password: () => void; pin: () => void; assistant: () => void
 }) {
   return <>
     <div className="row"><Avatar handle={handle} /><div>{handle}<small className="block">Demo account</small></div></div>
@@ -83,6 +84,7 @@ export function Account({ handle, signOut, signOutAll, password, pin }: {
     <button type="button" className="submit" onClick={signOut}>Sign out</button>
     <button type="button" className="naked" onClick={password}>Change password</button>
     <button type="button" className="naked" onClick={pin}>Transfer PIN</button>
+    <button type="button" className="naked" onClick={assistant}>Connect an AI assistant</button>
     <button type="button" className="naked" onClick={signOutAll}>Sign out on all devices</button>
     <Disclosure />
   </>

@@ -311,9 +311,18 @@ func (f *fixture) story() {
 	}
 }
 
-// logged reports whether one line has all of these fields.
+// logged requires one line with all of these fields. The wallet writes it before
+// it answers, but the line can reach this process a moment later.
 func (f *fixture) logged(fields map[string]any) {
 	f.t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); !f.hasLine(fields); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			f.t.Fatalf("no log line with %v in\n%s", fields, f.log)
+		}
+	}
+}
+
+func (f *fixture) hasLine(fields map[string]any) bool {
 	for line := range strings.Lines(f.log.String()) {
 		var got map[string]any
 		if json.Unmarshal([]byte(line), &got) != nil {
@@ -324,8 +333,8 @@ func (f *fixture) logged(fields map[string]any) {
 			matches = matches && fmt.Sprint(got[name]) == fmt.Sprint(value)
 		}
 		if matches {
-			return
+			return true
 		}
 	}
-	f.t.Fatalf("no log line with %v in\n%s", fields, f.log)
+	return false
 }

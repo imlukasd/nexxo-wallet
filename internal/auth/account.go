@@ -50,7 +50,7 @@ func (s *Service) changePassword(w http.ResponseWriter, r *http.Request, user ed
 		fail(w, r, err)
 		return
 	}
-	done(w, r, "password_changed")
+	done(w, r, "password_changed", http.StatusNoContent)
 	http.SetCookie(w, s.sessionCookie(token))
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -89,12 +89,12 @@ func (s *Service) logoutAll(w http.ResponseWriter, r *http.Request, _ edge.User)
 		fail(w, r, err)
 		return
 	}
-	done(w, r, "sessions_ended")
+	done(w, r, "sessions_ended", http.StatusNoContent)
 	http.SetCookie(w, s.sessionCookie(""))
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// endSessions runs a function of migration 007 or 009. Each is a single atomic
+// endSessions runs a function of migration 007, 009 or 013. Each is a single atomic
 // statement that refuses a session or version that is no longer current.
 func (s *Service) endSessions(r *http.Request, sql string, args ...any) error {
 	ctx, cancel := context.WithTimeout(r.Context(), storeTimeout)
@@ -108,9 +108,9 @@ func (s *Service) endSessions(r *http.Request, sql string, args ...any) error {
 }
 
 // done records a completed security change without naming the user.
-func done(w http.ResponseWriter, r *http.Request, outcome string) {
+func done(w http.ResponseWriter, r *http.Request, outcome string, status int) {
 	slog.Info("auth", "request_id", w.Header().Get("X-Request-ID"), "route", r.URL.Path,
-		"outcome", outcome, "status", http.StatusNoContent)
+		"outcome", outcome, "status", status)
 }
 
 // reserveGuess counts one password attempt before hashing, so concurrent

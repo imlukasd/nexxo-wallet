@@ -17,6 +17,7 @@ import { createTransferSession } from '../transfer/session.ts'
 import { Outcome, PastReceipt } from '../transfer/Slip.tsx'
 import { Status } from '../transfer/Status.tsx'
 import { Activity } from './Activity.tsx'
+import { Assistant } from './Assistant.tsx'
 import { append, contacts, entries, type Entry, type History } from './ledger.ts'
 import { Overview } from './Overview.tsx'
 import { Account, Covers, Panel, Password, Receive, Search } from './Panels.tsx'
@@ -39,14 +40,14 @@ type Props = {
   look: Appearance
 }
 type View =
-  | { kind: 'send' | 'batch' | 'result' | 'search' | 'receive' | 'account' | 'password' | 'pin' | 'covers' }
+  | { kind: 'send' | 'batch' | 'result' | 'search' | 'receive' | 'account' | 'password' | 'pin' | 'assistant' | 'covers' }
   | { kind: 'thread'; handle: string }
   | { kind: 'receipt'; entry: Entry; from?: string }
   | { kind: 'export'; entry: Entry; back: View }
 type Screen = { label: string; className: string; stage: string; body: ReactNode }
 
 const blank: Draft = { to: '', amount: '' }
-const names = { search: 'Search activity', receive: 'Receive money', account: 'Your account', password: 'Change password', pin: 'Transfer PIN', covers: 'Wallet cover' }
+const names = { search: 'Search activity', receive: 'Receive money', account: 'Your account', password: 'Change password', pin: 'Transfer PIN', assistant: 'Connect an AI assistant', covers: 'Wallet cover' }
 
 export function WalletScreen({ user, ready, suspended, generation, isVerified, verify, logout, logoutAll, changePassword, savePin, notice, look }: Props) {
   const active = useRef<number | null>(null)
@@ -308,15 +309,17 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
 
   function screen(current: View): Screen {
     const panel = (kind: keyof typeof names, body: ReactNode, back?: () => void): Screen =>
-      ({ label: names[kind], className: '', stage: kind, body: <Panel key={kind} title={names[kind]} close={dismiss} back={back}>{body}</Panel> })
+      ({ label: names[kind], className: '', stage: kind, body: <Panel key={kind} title={names[kind]} wrap={kind === 'assistant'} close={dismiss} back={back}>{body}</Panel> })
     switch (current.kind) {
       case 'search': return panel('search', <Search data={data} list={list} hidden={hidden} open={openEntry} />)
       case 'receive': return panel('receive', <Receive handle={user.handle} />)
       case 'account': return panel('account', <Account handle={user.handle} signOut={() => void logout()}
-        signOutAll={() => void logoutAll()} password={() => show({ kind: 'password' })} pin={() => show({ kind: 'pin' })} />)
+        signOutAll={() => void logoutAll()} password={() => show({ kind: 'password' })} pin={() => show({ kind: 'pin' })}
+        assistant={() => show({ kind: 'assistant' })} />)
       case 'password': return panel('password', <Password handle={user.handle} change={changePassword} />,
         () => show({ kind: 'account' }))
       case 'pin': return panel('pin', <PinSetup save={savePin} />, () => show({ kind: 'account' }))
+      case 'assistant': return panel('assistant', <Assistant actor={user.id} verify={verify} />, () => show({ kind: 'account' }))
       case 'covers': return panel('covers', <Covers look={look} done={dismiss} />)
       case 'thread': return {
         label: current.handle, className: '', stage: 'thread',

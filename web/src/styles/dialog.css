@@ -395,6 +395,33 @@ dialog[open] {
   -webkit-text-stroke: 0;
 }
 
+.panel .facts {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.panel .facts p {
+  margin: 0;
+}
+
+.panel .links {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.panel .linksTitle {
+  margin-top: 24px;
+}
+
+.panel .links .fill {
+  min-width: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   dialog::backdrop {
     animation: none;

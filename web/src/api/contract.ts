@@ -52,6 +52,28 @@ export function pinState(value: unknown): value is PinState {
     Number.isInteger(value.triesLeft) && Number(value.triesLeft) >= 0 && Number(value.triesLeft) <= 5
 }
 
+function moment(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(value) && !Number.isNaN(Date.parse(value))
+}
+
+// AI assistants that this user connected. Without an endpoint the server has none.
+export type AgentConnection = { id: string; name: string; createdAt: string; expiresAt: string; lastUsedAt: string | null }
+function agentConnection(value: Record<string, unknown>) {
+  return uuid(value.id) && typeof value.name === 'string' && moment(value.createdAt) && moment(value.expiresAt) &&
+    (value.lastUsedAt === null || moment(value.lastUsedAt))
+}
+export type AgentList = { endpoint: string | null; items: AgentConnection[] }
+export function agentList(value: unknown): value is AgentList {
+  return fields(value, 'endpoint items') && (value.endpoint === null || typeof value.endpoint === 'string') &&
+    Array.isArray(value.items) && value.items.every(item => fields(item, 'id name createdAt expiresAt lastUsedAt') && agentConnection(item))
+}
+
+export type NewAgentToken = AgentConnection & { token: string }
+export function newAgentToken(value: unknown): value is NewAgentToken {
+  return fields(value, 'id name createdAt expiresAt lastUsedAt token') && agentConnection(value) &&
+    typeof value.token === 'string' && /^nxw_[A-Za-z0-9_-]{43}$/.test(value.token)
+}
+
 // Why a new transfer was refused. A refusal says nothing about an earlier
 // request with the same key.
 const pinReasons = ['pin_not_set', 'pin_required', 'pin_incorrect', 'pin_locked'] as const

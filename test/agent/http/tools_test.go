@@ -209,13 +209,13 @@ func TestAGENT02Logs(t *testing.T) {
 	made.decode(&secret)
 	f.answer(secret.Token, "list_transactions", map[string]any{"counterparty": "khoa"})
 	f.mcp(secret.Token, "tools/call", map[string]any{"name": "list_transactions", "arguments": map[string]any{"counterparty": "no_such_person"}})
+	f.mcp("nxw_"+strings.Repeat("A", 43), "tools/list", map[string]any{}).want(401)
 	f.exec("ALTER FUNCTION app.agent_balance(bytea) RENAME TO moved")
 	r := f.mcp(secret.Token, "tools/call", map[string]any{"name": "get_balance", "arguments": map[string]any{}})
 	if strings.Contains(string(r.body), "does not exist") {
 		t.Errorf("database text in the answer: %s", r.body)
 	}
 	f.logged(map[string]any{"route": "/mcp", "request_id": r.header.Get("X-Request-ID")})
-	f.mcp(secret.Token[:len(secret.Token)-1]+"A", "tools/list", map[string]any{}).want(401)
 	// Random IDs and times can contain any short number.
 	log := regexp.MustCompile(`"(time|request_id)":"[^"]*"`).ReplaceAllString(f.log.String(), "")
 	for _, private := range []string{secret.Token, secret.Token[8:24], password, agentPassword, "Laptop", "no_such_person", "250000", "30000", f.users["gia"].id} {

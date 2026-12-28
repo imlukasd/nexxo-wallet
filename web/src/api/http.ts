@@ -71,6 +71,14 @@ export function sessionSeconds(response: Response) {
   return /^\d{1,5}$/.test(value) ? Number(value) : null
 }
 
+// The server asks for one second when it is only busy, and for the rest of the
+// minute when the limit is used up. Being busy is not the user's fault.
+export function retryNotice(after: string | null) {
+  if (!after || !/^[1-9]\d{0,3}$/.test(after)) return 'Too many attempts. Please try again later.'
+  return after === '1' ? 'The server is busy. Please try again in a moment.' :
+    `Too many attempts. Please try again in ${after} seconds.`
+}
+
 export function apiError(value: unknown, error: string) {
   return fields(value, 'error') && value.error === error
 }

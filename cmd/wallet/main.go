@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"nexxo.local/wallet/internal/agent"
 	"nexxo.local/wallet/internal/auth"
 	"nexxo.local/wallet/internal/edge"
 	"nexxo.local/wallet/internal/money"
@@ -45,6 +46,7 @@ func routes(origin string) http.Handler {
 		"GET /v1/pin", "POST /v1/pin",
 		"GET /v1/wallet", "POST /v1/transfers", "GET /v1/receipt", "POST /v1/batches", "GET /v1/batch-receipt",
 		"GET /v1/recipient",
+		"GET /v1/agent-tokens", "POST /v1/agent-tokens", "POST /v1/agent-tokens/revoke",
 	} {
 		mux.HandleFunc(pattern, unavailable)
 	}
@@ -55,7 +57,8 @@ func routes(origin string) http.Handler {
 // Files copied from web/public keep a fixed name and must not match.
 var hashedAsset = regexp.MustCompile(`^.+-[A-Za-z0-9_-]{8}\.[a-z0-9]+$`)
 
-func walletRoutes(origin string, live, hold, realIP bool, pool *pgxpool.Pool, dist fs.FS, proxies ...netip.Prefix) http.Handler {
+// Without assistant, a pool of the weaker login, there is no /mcp.
+func walletRoutes(origin string, live, hold, realIP bool, pool, assistant *pgxpool.Pool, dist fs.FS, proxies ...netip.Prefix) http.Handler {
 	mux := baseMux()
 	breaker := &edge.Breaker{
 		Hold: hold,
@@ -72,6 +75,9 @@ func walletRoutes(origin string, live, hold, realIP bool, pool *pgxpool.Pool, di
 	identity := auth.New(pool, live)
 	identity.TrustedProxies = proxies
 	identity.RealIP = realIP
+	if assistant != nil {
+		identity.AgentEndpoint = origin + agent.Path
+	}
 	identity.Register(mux)
 	money.Register(mux, pool, edge.NewGuard(identity.Resolve), identity.ApprovePIN)
 
@@ -92,7 +98,27 @@ func walletRoutes(origin string, live, hold, realIP bool, pool *pgxpool.Pool, di
 		}
 		http.ServeFileFS(w, r, dist, name)
 	})
-	return edge.Middleware(origin, breaker.Wrap(mux))
+	return withAssistant(origin, assistant, edge.Middleware(origin, breaker.Wrap(mux)))
+}
+
+// withAssistant branches before edge.Middleware: an assistant sends no origin and
+// no wallet header, and the rules of the page must not be loosened for it.
+func withAssistant(origin string, pool *pgxpool.Pool, page http.Handler) http.Handler {
+	https := strings.HasPrefix(origin, "https://")
+	door := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		edge.Begin(w, https)
+		edge.Fail(w, http.StatusNotFound, "not_found")
+	})
+	if pool != nil {
+		door = agent.Handler(pool, https).ServeHTTP
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == agent.Path {
+			door(w, r)
+			return
+		}
+		page.ServeHTTP(w, r)
+	})
 }
 
 // publicOrigin returns the exact Origin header browsers send. Live mode needs
@@ -209,6 +235,13 @@ func run(ctx context.Context) error {
 			return err
 		}
 		defer pool.Close()
+		assistant, err := assistantPool(ctx, live, pool.Config())
+		if err != nil {
+			return err
+		}
+		if assistant != nil {
+			defer assistant.Close()
+		}
 		dist, err := os.OpenRoot("web/dist")
 		if err != nil {
 			return errors.New("missing web/dist bundle")
@@ -217,7 +250,7 @@ func run(ctx context.Context) error {
 		if info, err := dist.Stat("index.html"); err != nil || !info.Mode().IsRegular() {
 			return errors.New("missing web/dist/index.html")
 		}
-		handler = walletRoutes(origin, live, hold, realIP, pool, dist.FS(), proxies...)
+		handler = walletRoutes(origin, live, hold, realIP, pool, assistant, dist.FS(), proxies...)
 	}
 	server := http.Server{
 		Addr:              host + ":" + port,

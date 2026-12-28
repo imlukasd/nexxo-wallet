@@ -82,7 +82,7 @@ func (s *Service) setPIN(w http.ResponseWriter, r *http.Request, user edge.User)
 		fail(w, r, err)
 		return
 	}
-	done(w, r, "pin_set")
+	done(w, r, "pin_set", http.StatusNoContent)
 	w.WriteHeader(http.StatusNoContent)
 }
 

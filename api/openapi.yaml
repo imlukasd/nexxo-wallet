@@ -2,11 +2,12 @@
 openapi: 3.1.0
 info:
   title: Wallet sandbox
-  version: 2.3.0
+  version: 2.4.0
   description: Same-origin contract for demo VND. Reject duplicate JSON fields, duplicate security
     headers, trailing JSON values and bodies over 8192 bytes before accepting a request. Strict parsing,
     authorization and retry semantics require implementation tests. The session scheme names the live
-    cookie. Use wallet_dev only for local HTTP.
+    cookie. Use wallet_dev only for local HTTP. AI assistants use /mcp, which speaks the Model
+    Context Protocol and is described in docs/mcp.md.
 security:
 - Session: []
 paths:
@@ -250,6 +251,123 @@ paths:
           $ref: '#/components/responses/ErrorWrongPassword'
         '429':
           $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/agent-tokens:
+    get:
+      operationId: listAgentTokens
+      description: >-
+        List the live connections of this user's AI assistants, never a token. Asking does not
+        extend the session.
+      parameters:
+      - $ref: '#/components/parameters/Actor'
+      responses:
+        '200':
+          description: Address for assistants and live connections, oldest first.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConnections'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+    post:
+      operationId: createAgentToken
+      description: >-
+        Let an AI assistant read this wallet through /mcp for 30 days, after checking the password. The
+        token appears only in this answer. A password change or signing out everywhere ends it. After a
+        lost reply, end the unknown connection and create another. A wrong password counts toward the
+        sign-in limits. Answers 503 where assistants are switched off.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      - $ref: '#/components/parameters/Actor'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentTokenRequest'
+      responses:
+        '201':
+          description: Connection created.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentToken'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/ErrorTooManyTokens'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/ErrorWrongPassword'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/agent-tokens/revoke:
+    post:
+      operationId: revokeAgentToken
+      description: >-
+        End one connection of this user. An ID that is unknown, already ended or somebody else's gets the
+        same answer.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      - $ref: '#/components/parameters/Actor'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentTokenID'
+      responses:
+        '204':
+          description: This user has no live connection with that ID.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
         '500':
           $ref: '#/components/responses/Error500'
         '503':
@@ -749,6 +867,111 @@ components:
           writeOnly: true
         pin:
           $ref: '#/components/schemas/Pin'
+    AgentConnection:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - createdAt
+      - expiresAt
+      - lastUsedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: One line of printable characters without spaces around it.
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          description: Recorded at most once a minute.
+          oneOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+    AgentToken:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - createdAt
+      - expiresAt
+      - lastUsedAt
+      - token
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: One line of printable characters without spaces around it.
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          description: Recorded at most once a minute.
+          oneOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        token:
+          type: string
+          readOnly: true
+          pattern: ^nxw_[A-Za-z0-9_-]{43}$
+    AgentConnections:
+      type: object
+      additionalProperties: false
+      required:
+      - endpoint
+      - items
+      properties:
+        endpoint:
+          description: Address to enter in the assistant. Null where assistants are switched off.
+          oneOf:
+          - type: string
+            format: uri
+          - type: 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentConnection'
+          maxItems: 5
+    AgentTokenRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - password
+      - name
+      properties:
+        password:
+          type: string
+          format: password
+          writeOnly: true
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: One line of printable characters without spaces around it.
+    AgentTokenID:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
     PinState:
       type: object
       additionalProperties: false
@@ -1278,6 +1501,25 @@ components:
                 type: string
                 enum:
                 - unavailable
+    ErrorTooManyTokens:
+      description: This user already has five live connections. Nothing was created.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - too_many_tokens
     ErrorWrongPassword:
       description: The current password is wrong. Nothing changed.
       headers:

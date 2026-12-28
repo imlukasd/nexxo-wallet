@@ -15,6 +15,9 @@ type Service struct {
 	TrustedProxies []netip.Prefix
 	// RealIP reads the client from X-Real-IP instead of X-Forwarded-For.
 	RealIP bool
+	// AgentEndpoint is the address an AI assistant connects to. Empty means that
+	// this server has none, and no token can be created.
+	AgentEndpoint string
 
 	pool            *pgxpool.Pool
 	live            bool

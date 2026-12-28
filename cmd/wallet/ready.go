@@ -34,6 +34,7 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
        SELECT FROM unnest(ARRAY['app.decisions', 'app.accounts', 'app.journal',
            'app.postings', 'app.receipts', 'app.wallets', 'app.write_stops', 'app.live_sessions', 'app.transfer_pins',
            'app.busy_wallets', 'app.balance_shards', 'app.batches', 'app.batch_lines', 'app.batch_receipts',
+           'app.agent_tokens', 'app.live_agent_tokens', 'app.agent_connections',
            'migration.goose_db_version']) AS t(name)
        WHERE has_any_column_privilege(name, 'INSERT,UPDATE') OR has_table_privilege(name, 'DELETE,TRUNCATE,TRIGGER')
    )
@@ -63,6 +64,9 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
    AND has_function_privilege('app.set_pin(bytea,integer,text)', 'EXECUTE')
    AND has_function_privilege('app.reserve_pin_try(uuid)', 'EXECUTE')
    AND has_function_privilege('app.clear_pin_tries(uuid,integer,integer)', 'EXECUTE')
+   AND has_table_privilege('app.agent_connections', 'SELECT')
+   AND has_function_privilege('app.create_agent_token(bytea,integer,bytea,text)', 'EXECUTE')
+   AND has_function_privilege('app.revoke_agent_token(bytea,uuid)', 'EXECUTE')
    AND has_table_privilege('app.write_stops', 'SELECT')
    AND has_function_privilege('app.stop_writes(text)', 'EXECUTE')
    AND EXISTS (
@@ -76,7 +80,7 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
        WHERE tgrelid = 'app.decisions'::regclass AND tgname = 'apply_posting'
          AND tgfoid = 'app.apply_posting()'::regprocedure AND tgenabled IN ('O','A')
    )
-   AND (SELECT max(version_id) >= 12 FROM migration.goose_db_version WHERE is_applied)`
+   AND (SELECT max(version_id) >= 13 FROM migration.goose_db_version WHERE is_applied)`
 
 // errIncompatible means the database answered but its schema, version or
 // privileges are unsafe. Any other failure means it could not be asked.
@@ -147,8 +151,12 @@ func verifies(c *tls.Config, host string) bool {
 }
 
 func openPool(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
-	cfg.ConnConfig.ConnectTimeout = 3 * time.Second
 	cfg.PrepareConn = checkRuntime
+	return newPool(ctx, cfg)
+}
+
+func newPool(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
+	cfg.ConnConfig.ConnectTimeout = 3 * time.Second
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, errors.New("invalid wallet database configuration")

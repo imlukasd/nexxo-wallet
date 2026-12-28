@@ -34,6 +34,7 @@ services:
   bootstrap:
     environment:
       WALLET_APP_PASSWORD: ${LIVE_PASSWORD}
+      WALLET_AGENT_PASSWORD: ${LIVE_AGENT_PASSWORD}
   app:
     environment:
       WALLET_MODE: live
@@ -42,6 +43,7 @@ services:
       WALLET_CLIENT_HEADER: ${LIVE_HEADER}
       PGHOST: ${LIVE_DB}
       PGPASSWORD: ${LIVE_PASSWORD}
+      WALLET_AGENT_PASSWORD: ${LIVE_AGENT_PASSWORD}
       PGSSLMODE: verify-full
       PGSSLROOTCERT: /ca.crt
     volumes: ["${PKI}/${LIVE_CA}.crt:/ca.crt:ro"]
@@ -50,7 +52,8 @@ export PKI="$tmp/pki" DB_SSL=on LIVE_CA=good LIVE_DB=db.wallet.test
 # This script plays the ingress. Docker forwards it from a private gateway address.
 export LIVE_PROXIES=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16 LIVE_HEADER=
 LIVE_PASSWORD=$(openssl rand -hex 24)
-export LIVE_PASSWORD
+LIVE_AGENT_PASSWORD=$(openssl rand -hex 24)
+export LIVE_PASSWORD LIVE_AGENT_PASSWORD
 dc() { docker compose -p "$project" -f "$tmp/src/compose.yaml" -f "$tmp/live.yaml" "$@"; }
 
 up || { tail -20 "$tmp/up.log" >&2; fail "compose up in live mode"; }

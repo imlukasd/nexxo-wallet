@@ -1,21 +1,13 @@
 // nexxo-fp: f59a29d1
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { identity, type Identity } from './api/contract.ts'
-import { readJSON, request, sessionSeconds } from './api/http.ts'
+import { readJSON, request, retryNotice, sessionSeconds } from './api/http.ts'
 import { useAppearance } from './appearance.ts'
 import { Brand } from './components.tsx'
 import { Auth } from './features/auth/Auth.tsx'
 import { Idle } from './features/auth/Idle.tsx'
 import { dropDraft, tabStorage } from './features/transfer/draft.ts'
 import { WalletScreen } from './features/wallet/WalletScreen.tsx'
-
-// The server asks for one second when it is only busy, and for the rest of the
-// minute when the limit is used up. Being busy is not the user's fault.
-function retryNotice(after: string | null) {
-  if (!after || !/^[1-9]\d{0,3}$/.test(after)) return 'Too many attempts. Please try again later.'
-  return after === '1' ? 'The server is busy. Please try again in a moment.' :
-    `Too many attempts. Please try again in ${after} seconds.`
-}
 
 type Access = 'checking' | 'ready' | 'error'
 // When the server ends the session unless a wallet request extends it. Only the

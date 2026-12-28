@@ -24,16 +24,7 @@ func Middleware(origin string, next http.Handler) http.Handler {
 		cookie = "wallet_dev"
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var id [16]byte
-		rand.Read(id[:])
-		h := w.Header()
-		h.Set("X-Request-ID", hex.EncodeToString(id[:]))
-		h.Set("Cache-Control", "no-store")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-		if strings.HasPrefix(origin, "https://") {
-			h.Set("Strict-Transport-Security", "max-age=31536000")
-		}
+		Begin(w, strings.HasPrefix(origin, "https://"))
 		if !admitBody(w, r) {
 			return
 		}
@@ -62,6 +53,20 @@ func Middleware(origin string, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// Begin names the request and sets the headers that every answer carries.
+func Begin(w http.ResponseWriter, https bool) {
+	var id [16]byte
+	rand.Read(id[:])
+	h := w.Header()
+	h.Set("X-Request-ID", hex.EncodeToString(id[:]))
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	if https {
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+	}
 }
 
 // Check actual bytes before authorization, including requests with no declared length.
@@ -161,7 +166,7 @@ func Note(w http.ResponseWriter, r *http.Request, outcome string) {
 
 func knownRoute(r *http.Request) string {
 	switch r.URL.Path {
-	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/logout-all", "/v1/password", "/v1/pin", "/v1/me", "/v1/recipient", "/v1/wallet", "/v1/transfers", "/v1/receipt", "/v1/batches", "/v1/batch-receipt", "/readyz":
+	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/logout-all", "/v1/password", "/v1/pin", "/v1/me", "/v1/recipient", "/v1/wallet", "/v1/transfers", "/v1/receipt", "/v1/batches", "/v1/batch-receipt", "/v1/agent-tokens", "/v1/agent-tokens/revoke", "/mcp", "/readyz":
 		return r.URL.Path
 	}
 	return "other"

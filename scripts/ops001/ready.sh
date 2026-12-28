@@ -66,6 +66,9 @@ unsafe "runtime inherits the owner" \
     "GRANT wallet_owner TO wallet_app" \
     "REVOKE wallet_owner FROM wallet_app"
 
+# Every probe above used one of the ten signups a minute. A restart clears the count.
+dc restart app >/dev/null 2>&1
+await /readyz 200
 # A later compatible migration must not take down the previous image.
 sql "INSERT INTO migration.goose_db_version (version_id, is_applied) VALUES (14, true)"
 same "newer schema" 200 "$(status /readyz)"

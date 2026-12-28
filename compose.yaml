@@ -37,6 +37,7 @@ services:
       PGUSER: postgres
       PGPASSWORD: local-demo-superuser
       WALLET_APP_PASSWORD: local-demo-app
+      WALLET_AGENT_PASSWORD: local-demo-agent
       WALLET_MIGRATOR_PASSWORD: local-demo-migrator
     logging: *logging
     depends_on:
@@ -71,6 +72,8 @@ services:
       PGDATABASE: wallet
       PGUSER: wallet_app
       PGPASSWORD: local-demo-app
+      # Remove it to run without /mcp.
+      WALLET_AGENT_PASSWORD: local-demo-agent
       PGSSLMODE: disable
     ports:
       - "127.0.0.1:${WALLET_HTTP_PORT:-8080}:${WALLET_HTTP_PORT:-8080}"

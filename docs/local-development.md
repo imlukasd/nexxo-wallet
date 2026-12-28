@@ -8,10 +8,10 @@ With Docker Compose and a free port 8080, run `docker compose up --build` and op
 - The passwords in that file are public demo values. The database publishes no port and the app listens only on this computer. Never reuse the file for a deployment.
 - `docker compose down` keeps the ledger in the `pgdata` volume. Adding `-v` deletes it permanently.
 - Set `WALLET_HTTP_PORT` to use another port. The browser origin follows it.
-- `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, the provisioning and balance triggers and migration version 12 or later. A failure is logged as `database_unavailable` or `schema_incompatible`. It also answers 503 with `writes_stopped` [while writes are stopped](#when-writes-stop).
+- `GET /healthz` answers whether the process runs and never asks the database. `GET /readyz` answers whether it may serve: runtime login, privileges, the provisioning and balance triggers and migration version 13 or later. A failure is logged as `database_unavailable` or `schema_incompatible`. It also answers 503 with `writes_stopped` [while writes are stopped](#when-writes-stop).
 - Roll back by starting the previous image. It accepts a newer migration version, so every migration must stay compatible with the previous image. After 010, an image from before the PIN answers 503 to new transfers of users who have one. Never use `goose down` on a database with data: 002 down deletes the ledger.
 
-`scripts/ops001/start.sh`, `migrate.sh`, `ready.sh`, `stop.sh`, `tls.sh`, `breaker.sh`, `busy.sh`, `hold.sh`, `privileges.sh`, `reconcile.sh`, `restore.sh` and `resume.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
+`scripts/ops001/agent.sh`, `start.sh`, `migrate.sh`, `ready.sh`, `stop.sh`, `tls.sh`, `breaker.sh`, `busy.sh`, `hold.sh`, `privileges.sh`, `reconcile.sh`, `restore.sh` and `resume.sh` check this setup on Linux or WSL. Each uses its own disposable project, so they can run in parallel.
 
 ## Live settings
 
@@ -26,6 +26,7 @@ With Docker Compose and a free port 8080, run `docker compose up --build` and op
 | WALLET_TRUSTED_PROXIES | Comma-separated address ranges of every proxy between the browser and the app, for example `10.20.0.0/16`. Only a literal `/0` is refused, so list the narrowest ranges that contain your proxies and no clients |
 | WALLET_CLIENT_HEADER | Leave it unset to read `X-Forwarded-For`. Set `X-Real-IP` only for a host that overwrites that header with the client it saw. Any other value is refused |
 | WALLET_HTTP_HOST | `0.0.0.0` in a container, behind an ingress that ends HTTPS |
+| WALLET_AGENT_PASSWORD | Optional. Its own secret for the `wallet_agent` login. The published demo password is refused. Without it there is no `/mcp` and the wallet works as before |
 
 `scripts/release/bootstrap.sh` and `migrate.sh` read the same PG variables. Set PGSSLMODE=verify-full for them as well: neither script enforces it, and their logins are more powerful than the app's. Bootstrap needs a superuser.
 
@@ -55,7 +56,7 @@ Three services in one project, created in this order. All build from this reposi
 | Service | Dockerfile | Start command | Needs |
 |---|---|---|---|
 | `db` | `deploy/railway/db.Dockerfile` | Default | A volume at `/var/lib/postgresql`, POSTGRES_DB=wallet and POSTGRES_PASSWORD. No public domain |
-| `jobs` | `deploy/railway/db.Dockerfile` | `sh jobs.sh` | PGHOST, PGDATABASE, WALLET_DB_CA, WALLET_SUPERUSER_PASSWORD (the one of `db`), WALLET_MIGRATOR_PASSWORD, WALLET_APP_PASSWORD. Restart policy: never |
+| `jobs` | `deploy/railway/db.Dockerfile` | `sh jobs.sh` | PGHOST, PGDATABASE, WALLET_DB_CA, WALLET_SUPERUSER_PASSWORD (the one of `db`), WALLET_MIGRATOR_PASSWORD, WALLET_APP_PASSWORD and, for assistants, WALLET_AGENT_PASSWORD. Restart policy: never |
 | `wallet` | `Dockerfile` | See below | The [live settings](#live-settings), PORT and WALLET_HTTP_PORT with the same value, WALLET_DB_CA, PGSSLROOTCERT=/tmp/db-ca.crt. Health check on `/readyz`, one replica |
 
 ```sh
@@ -64,8 +65,23 @@ Three services in one project, created in this order. All build from this reposi
 
 - `db` creates its key and certificate on the volume at the first start and prints the certificate. That text is public and becomes WALLET_DB_CA. It is valid for one year. PGHOST is the private domain of `db`, because the certificate names it.
 - `jobs` creates the roles, migrates, checks the ledger and exits. Run it again for a new migration or a ledger check.
-- Use three different random passwords. Never reuse the ones in compose.yaml.
+- Use a different random password for each login. Never reuse the ones in compose.yaml.
 - The free plan has no scheduled jobs, so the ledger check runs by hand. There are no automatic backups.
+
+## Connect an AI assistant
+
+Open "Connect an AI assistant" in the account of the wallet, enter a name and the password, and copy the address and the token. For Claude Code:
+
+```sh
+claude mcp add --transport http nexxo-wallet http://localhost:8080/mcp --header "Authorization: Bearer <token>"
+```
+
+Then ask, for example, "How much did I send to bao this month?". Claude on the web calls from Anthropic's network, so it needs a deployed wallet with a public HTTPS address. That route is untested. The app and the database carry their own time zone data, so update both images together.
+
+- The assistant login is checked on every connection. If it can do more than it should, `/mcp` answers 503 and logs `agent_role_unsafe`. The wallet and its readiness are not affected.
+- To switch assistants off, unset WALLET_AGENT_PASSWORD for the app and for bootstrap, run bootstrap again and restart the app. Bootstrap then removes the password of the login.
+- A restored backup starts without any connection. Users create new ones. Restore with this image or a newer one. An older one would bring ended tokens back.
+- The design is in [mcp.md](mcp.md).
 
 ## When writes stop
 
