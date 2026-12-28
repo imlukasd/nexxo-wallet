@@ -589,15 +589,26 @@
       "phase": 5,
       "title": "Review and confirm a prepared transfer in the wallet",
       "owner": "web",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": ["MCP-006", "WEB-004"],
       "scope": ["web/", "scripts/flow001/", "test/", "README.md", "docs/"],
       "acceptanceTests": ["PREP-04", "PREP-05", "PREP-06"],
       "acceptance": "The user opens an intent from a link or from the list of waiting ones, sees who prepared it, every recipient and amount, and types the PIN on the wallet origin. A closed intent never blocks the tab, and a list that the user was writing survives. Another user's intent shows nothing. Plan: docs/mcp.md.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain why the PIN is never asked for inside the chat."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "Candidate approved the brief, the tests, their corrections and the push to main in chat on 2026-12-28, and wants no separate acceptance after a push",
+      "evidence": [
+        {
+          "revision": "b7169b5b53397b25769efb18c36a3e592cf12941",
+          "ref": "agent-log/20261228-135716-mcp-007-review-prepared-transfer.md",
+          "passed": [
+            "PREP-04",
+            "PREP-05",
+            "PREP-06"
+          ]
+        }
+      ]
     },
     {
       "id": "MCP-008",
