@@ -34,7 +34,13 @@ async function run() {
     step = 'sign up ' + handle
     const context = await browser.newContext({ baseURL: origin })
     const password = randomUUID()
-    const response = await context.request.post('/v1/signup', { data: { handle, password }, headers: write })
+    const signUp = () => context.request.post('/v1/signup', { data: { handle, password }, headers: write })
+    let response = await signUp()
+    // The scenarios before this one share the limit of 10 sign-ups a minute.
+    if (response.status() === 429) {
+      await new Promise(resolve => setTimeout(resolve, Number(response.headers()['retry-after']) * 1000))
+      response = await signUp()
+    }
     expect(response.status()).toBe(201)
     people[handle] = { context, password, id: (await response.json()).user.id }
   }
@@ -57,8 +63,8 @@ async function run() {
   const ledger = () => sql(`SELECT (SELECT string_agg(w.balance::text, ' ' ORDER BY u.handle)
       FROM app.wallets w JOIN app.users u ON u.id=w.id WHERE u.handle LIKE 'prep\\_%'),
     (SELECT count(*) FROM app.decisions d WHERE d.debit='${id}' AND d.outcome='posted'),
-    (SELECT count(*) FROM app.decisions d WHERE d.debit='${id}' AND d.kind='send' AND NOT EXISTS
-      (SELECT FROM app.intents i WHERE i.owner=d.debit AND i.k=d.k))`)
+    (SELECT count(*) FROM app.decisions d LEFT JOIN app.batch_lines l ON l.decision_id=d.id LEFT JOIN app.batches b ON b.id=l.batch_id
+      WHERE d.debit='${id}' AND d.kind='send' AND NOT EXISTS (SELECT FROM app.intents i WHERE i.owner=d.debit AND i.k=COALESCE(b.k, d.k)))`)
   const untouched = '1000000 1000000 1000000|0|0'
 
   const single = prepare([['prep_vinh', 50000]])
@@ -140,6 +146,7 @@ async function run() {
   await page.route(origin + '/v1/transfers', route => route.abort('failed'))
   await button(page, 'Refresh').click()
   await review(page).click()
+  await heading(page, title)
   for (const box of await page.getByRole('dialog').getByRole('checkbox').all()) await box.check()
   await pay(page, 'Send 7,000 VND')
   await heading(page, 'Outcome unknown')

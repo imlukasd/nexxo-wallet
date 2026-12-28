@@ -482,3 +482,201 @@ test('PREP-05: twenty people fit a 320px screen and an intent is paid by keyboar
   await fits()
   expect(server.posts).toHaveLength(1)
 })
+
+test('PREP-05: an intent whose result is unknown is never described as unpaid', async ({ page }) => {
+  const [paid, next] = [prepare(one), prepare(several)]
+  const { server } = await open(page, [paid, next])
+  await review(page).nth(0).click()
+  server.lose = 'reply'
+  await enterPin(page)
+  await button(page, 'Send 50,000 VND').click()
+  await expect(heading(page, 'Outcome unknown')).toBeVisible()
+  await button(page, 'Close').click()
+  await expect(review(page), 'The open payment is offered as if nothing had happened').toHaveCount(1)
+  await expect(waiting(page)).toContainText('150,000 VND')
+  await expect(waiting(page)).not.toContainText(/paid yet|no money has moved/i)
+})
+
+test('PREP-05: a payment waits until the latest payments of others are known', async ({ page }) => {
+  const intent = prepare(one)
+  const { server } = await open(page, [intent])
+  await expect(review(page)).toHaveCount(1)
+  // Paid in another window after this page had read the list.
+  intent.lastPaid.binh = new Date(Date.now() - 5000).toISOString()
+  let down = true
+  await page.route(/\/v1\/intent\?/, route => down ? route.fulfill({ status: 503, json: { error: 'unavailable' } }) : route.fallback())
+  await review(page).click()
+  await expect(dialog(page).getByRole('alert')).toContainText('could not load')
+  await expect(button(page, 'Send 50,000 VND')).toHaveCount(0)
+  down = false
+  await button(page, 'Try again').click()
+  const again = dialog(page).getByRole('checkbox', { name: /paid binh in the last 10 minutes/ })
+  await expect(again).not.toBeChecked()
+  await enterPin(page)
+  await button(page, 'Send 50,000 VND').click()
+  await expect(again).toBeFocused()
+  expect(server.posts).toHaveLength(0)
+})
+
+test('PREP-05: only a payment of the last ten minutes asks again', async ({ page }) => {
+  const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString()
+  await open(page, [prepare(several, { lastPaid: { an_01: ago(570), binh: ago(630) } })])
+  await review(page).click()
+  await expect(dialog(page).getByRole('checkbox', { name: /paid an_01 in the last 10 minutes/ })).toBeVisible()
+  await expect(dialog(page).getByRole('checkbox')).toHaveCount(1)
+})
+
+test('PREP-05: a link survives a session that ended in an open tab', async ({ page }) => {
+  const intent = prepare(one)
+  const { api } = await open(page, [intent])
+  await expect(review(page)).toHaveCount(1)
+  api.user = null
+  await page.evaluate(hash => { location.hash = hash }, '#intent=' + intent.id)
+  await expect(button(page, 'Sign in')).toBeVisible()
+  await field(page, 'Handle').fill('alice')
+  await field(page, 'Password').fill('synthetic demo passphrase')
+  await button(page, 'Sign in').click()
+  await expectReview(page, one)
+  expect(new URL(page.url()).hash).toBe('')
+})
+
+test('PREP-05: a link that waits for an unknown payment says so and survives a reload', async ({ page }) => {
+  const [paid, next] = [prepare(one), prepare(several)]
+  const { server } = await open(page, [paid, next])
+  await review(page).nth(0).click()
+  server.lose = 'reply'
+  await enterPin(page)
+  await button(page, 'Send 50,000 VND').click()
+  await expect(heading(page, 'Outcome unknown')).toBeVisible()
+  await page.evaluate(hash => { location.hash = hash }, '#intent=' + next.id)
+  await button(page, 'Close').click()
+  await expect(page.getByText('A prepared transfer from a link waits until then.')).toBeVisible()
+  await page.reload()
+  await expect(heading(page, 'Transfer recorded')).toBeVisible()
+  await button(page, 'Done').click()
+  await expectReview(page, several)
+  await button(page, 'Close').click()
+  await page.reload()
+  await expect(field(page, 'Available balance')).toBeVisible()
+  await expect(dialog(page), 'A link that was closed opened again').toHaveCount(0)
+})
+
+test('PREP-05: loading older activity does not lose the waiting list', async ({ page }) => {
+  const { api } = await open(page, [prepare(one)])
+  await expect(review(page)).toHaveCount(1)
+  api.wallet.items = Array.from({ length: 25 }, () => ({ ...outgoing, id: randomUUID() }))
+  let release = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/v1/intents', async route => {
+    await held
+    await route.fulfill({ status: 503, json: { error: 'unavailable' } })
+  })
+  await button(page, 'Refresh').click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Balance replay' }).click()
+  const older = page.waitForResponse(/before=/)
+  await button(page, 'Load older').click()
+  await older
+  release()
+  await expect(page.getByText('Could not check for transfers that wait for you.')).toBeVisible()
+})
+
+test('PREP-05: too little money is said before the PIN, because a refusal is final', async ({ page }) => {
+  const intent = prepare(one)
+  const { api } = await open(page, [intent])
+  api.wallet.balance = '10'
+  await button(page, 'Refresh').click()
+  await expect(field(page, 'Available balance')).toHaveText('10 VND')
+  await review(page).click()
+  await expect(dialog(page)).toContainText('There may not be enough money. If the wallet refuses, this transfer ends')
+  await button(page, 'Close').click()
+  await button(page, 'Hide balance').click()
+  await review(page).click()
+  await expect(dialog(page), 'A hidden balance was given away').not.toContainText('There may not be enough money')
+  await expect(dialog(page)).toContainText('If the wallet refuses, this transfer ends')
+})
+
+for (const blocked of [false, true]) test(`PREP-05: a list that this tab cannot store survives a prepared payment${blocked ? ' that was blocked first' : ''}`, async ({ page }) => {
+  await page.addInitScript(() => {
+    const save = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('nexxo:draft:')) throw new Error('full')
+      save.call(this, key, value)
+    }
+  })
+  const intent = prepare(one)
+  const { api } = await open(page, [intent])
+  await button(page, 'Send money').click()
+  await button(page, 'Pay several people').click()
+  await field(page, 'Recipient 1').fill('mai')
+  await field(page, 'Amount 1').fill('10000')
+  await button(page, 'Close').click()
+  if (blocked) await page.route('**/v1/transfers', route => route.fulfill({ status: 409, json: { error: 'key_reused' } }))
+  await review(page).click()
+  await enterPin(page)
+  await button(page, 'Send 50,000 VND').click()
+  if (blocked) {
+    await expect(heading(page, 'Transfer needs attention')).toBeVisible()
+    decide(api, intent)
+    await button(page, 'Check again').click()
+  }
+  await expect(heading(page, 'Transfer recorded')).toBeVisible()
+  await button(page, 'Done').click()
+  await button(page, 'Continue list').click()
+  await expect(field(page, 'Recipient 1')).toHaveValue('mai')
+})
+
+test('PREP-05: closing declines nothing, and a limit on declining is not a decline', async ({ page }) => {
+  const { server } = await open(page, [prepare(one)])
+  await review(page).click()
+  await expectReview(page, one)
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  await review(page).click()
+  await expectReview(page, one)
+  await button(page, 'Close').click()
+  expect(server.dismissals).toHaveLength(0)
+  await page.route('**/v1/intents/dismiss', route => route.fulfill({ status: 429, headers: { 'Retry-After': '30' }, json: { error: 'rate_limited' } }))
+  await review(page).click()
+  await button(page, 'Decline').click()
+  await expect(dialog(page).getByRole('alert')).toContainText(/30 seconds/)
+  await expect(dialog(page)).not.toContainText('You declined')
+  await expect(field(page, 'Transfer PIN')).toBeVisible()
+})
+
+test('PREP-05: an open review asks the server nothing by itself', async ({ page }) => {
+  await page.clock.install()
+  const { server } = await open(page, [prepare(one)])
+  await review(page).click()
+  await expectReview(page, one)
+  await expect(field(page, 'Transfer PIN')).toBeVisible()
+  const seen: string[] = []
+  page.on('request', request => { seen.push(new URL(request.url()).pathname) })
+  const { reads, lists } = server
+  await page.clock.runFor(600_000)
+  expect([server.reads, server.lists]).toEqual([reads, lists])
+  expect(seen.filter(path => path !== '/v1/me')).toEqual([])
+})
+
+test('PREP-05: paying waits while the transfer is read again after a return to the tab', async ({ page }) => {
+  const intent = prepare(one)
+  const { server } = await open(page, [intent])
+  await review(page).click()
+  await expectReview(page, one)
+  await expect(field(page, 'Transfer PIN')).toBeVisible()
+  let release = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route(/\/v1\/intent\?/, async route => {
+    await held
+    await route.fallback()
+  })
+  intent.lastPaid.binh = new Date(Date.now() - 5000).toISOString()
+  await page.evaluate(() => { window.dispatchEvent(new Event('focus')) })
+  await expect(dialog(page).getByText('Checking the latest payments…')).toBeVisible()
+  await enterPin(page)
+  await page.keyboard.press('Enter')
+  await expect(button(page, 'Send 50,000 VND')).toHaveAttribute('aria-disabled', 'true')
+  release()
+  await expect(dialog(page).getByRole('checkbox', { name: /paid binh in the last 10 minutes/ })).toBeVisible()
+  await expect(button(page, 'Send 50,000 VND')).toHaveAttribute('aria-disabled', 'false')
+  expect(server.posts).toHaveLength(0)
+})
