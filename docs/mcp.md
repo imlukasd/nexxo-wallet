@@ -22,6 +22,7 @@ Plan, written on 2026-12-27 against `805de85` and changed by the candidate on 20
 | M3 | Claude first, ChatGPT later | 2026-12-27 |
 | M4 | Memos and their encrypted widget (MCP-009) wait until reading and preparing work | 2026-12-28 |
 | M5 | The user connects with a token created in the wallet. Signing in from the assistant (MCP-004, OAuth) comes after preparing works | 2026-12-28 |
+| M6 | The user pays a prepared transfer as it is or declines it. The wallet has no edit button: a change is a new request in the chat. A link that carries the names and amounts itself was rejected, because opening it twice could pay twice and anybody could write one | 2026-12-28 |
 | M6 | Official MCP Go SDK 1.9.1. A token lives 30 days, five per user, 60 requests a minute and user. Days are days in Viet Nam unless the question names another time zone | 2026-12-28 |
 | M7 | The claim of an intent and its payment are one transaction. An intent keeps the name of its assistant, not a link to the token. At most five wait, for 30 minutes. Ending a connection leaves its waiting intents to the user | 2026-12-28 |
 
@@ -206,7 +207,7 @@ An intent is never deleted. Its key would then pass as that of an ordinary payme
 | Two tabs confirm | Same key, one posting |
 | Dismiss and confirm at the same time | Both lock the intent row. The second one sees what the first one did |
 | Another recipient or amount under the key of an intent | `409 key_reused`, nothing moves |
-| The user edits an amount | The intent is dismissed. The new transfer gets its own key |
+| The user wants another amount or person | They decline the intent and ask the assistant for a new one, which gets its own key |
 | The agent repeats `prepare_transfer` after a timeout | An open intent with the same lines is returned, not a second one |
 | The user already paid, and the agent prepares again | The review warns about the recent payment, using server data |
 | Expired or dismissed without a payment | `403 intent_closed` |
@@ -219,8 +220,11 @@ An intent is never deleted. Its key would then pass as that of an ordinary payme
 ### Traps in the current page
 
 - **A tab that never recovers.** The first request is lost and the intent then expires. Every retry is refused, and the open payment blocks all others in that tab. `intent_closed` must therefore **end** the attempt, also on a retry. That is safe: the decision is looked up first, under the lock, and a key whose intent is closed can never be claimed again.
-- **A lost list.** `release` and the refusal branch of `settle` in `session.ts` save a list as the draft of the tab. For an intent they would overwrite the list that the user is writing.
+- **A lost list.** `release` and the refusal branch of `settle` in `session.ts` save a list as the draft of the tab, and `confirm` and the paid branch delete that draft. For an intent all four would destroy the list that the user is writing. The pending record must therefore name the intent, or a reload forgets the difference.
 - **The wrong key.** `confirm` mints a key for a single transfer. With an intent it must use the stored one, or the same intent could be paid twice.
+- **The wrong page after a wrong PIN.** A refused PIN leads back to the ordinary form, which mints a new key. The intent would stay open and could be paid again.
+- **A PIN for a dead intent.** The PIN is checked before the intent, so a locked PIN hides `intent_closed`. After a missing receipt the page therefore reads `GET /v1/intent`, which needs no PIN and waits for a payment that is still running.
+- **A list that keeps the session alive.** `GET /v1/intents` counts as use. The page asks for it together with the balance and never on a timer.
 - **Signing in first.** The fragment has to survive the sign-in. An intent of another user answers 404 and shows nothing.
 
 ### Why the PIN stays in the wallet
@@ -304,9 +308,9 @@ flowchart LR
 - **Objective.** The user checks what the assistant prepared and types the PIN.
 - **Depends on.** MCP-006, WEB-004.
 - **Files.** `web/`, `scripts/flow001/`, `test/`.
-- **Approach.** Reuse the review and `PinGate`. Add "Prepared by" with the name of the assistant, and an extra confirmation for a first payment to somebody.
+- **Approach.** Reuse the lines and `PinGate`. Add "Prepared by" with the name of the assistant, and an extra confirmation for a first payment to somebody and for anybody who was paid within ten minutes, whatever the amount. The pending record of an intent is version 3. A page from before it cannot read that and blocks, which is safer than paying again. A link never replaces an open payment, and it waits while another dialog is open.
 - **Accept when.** One transfer and one list complete. A list that the user was writing is still there.
-- **Tests.** The four traps above, a reload in the middle, another user's intent, a locked PIN, keyboard use.
+- **Tests.** PREP-04 to PREP-06 in the [catalogue](invariants-and-tests.md#acceptance-catalogue). **Negative controls** that must be caught: a new key for one person, the ordinary form after a wrong PIN, a pending record without the intent, deleting the draft, taking `awaiting` for closed, ignoring `intent_closed` on a retry, dropping the link before signing in, asking for the list on a timer.
 
 ### MCP-008 · Prepare tool and transaction card
 

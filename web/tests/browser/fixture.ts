@@ -101,6 +101,8 @@ export async function mockApi(page: Page) {
       const next = model.wallet.items.length > index + 21 ? items.at(-1)?.id : null
       return reply(200, { ...model.wallet, items, next })
     }
+    // Nothing was prepared for this user. The suite about intents answers these itself.
+    if (endpoint === 'GET /v1/intents') return reply(200, { items: [] })
     const key = headers['idempotency-key']
     if (!key || url.search) return reply(400, { error: 'invalid_request' })
     if (endpoint === 'GET /v1/receipt') {

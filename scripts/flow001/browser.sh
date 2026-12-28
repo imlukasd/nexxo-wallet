@@ -104,6 +104,7 @@ until curl --noproxy '*' --max-time 2 -fs -o /dev/null "$origin/healthz"; do
 done
 "$node" scripts/flow001/payment.mjs "$http" "$db"
 "$node" scripts/flow001/batch.mjs "$http" "$db"
+"$node" scripts/flow001/prepared.mjs "$http" "$db"
 docker exec "$db" pg_ctl -D /tmp/data -w stop >/dev/null
 status=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{http_code}' "$origin/readyz")
 [ "$status" = 503 ] || { echo "Expected readiness 503 with DB offline, got $status" >&2; exit 1; }
