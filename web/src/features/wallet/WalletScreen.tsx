@@ -1,6 +1,6 @@
 // nexxo-fp: abe28e1f
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { wallet, type Identity } from '../../api/contract.ts'
+import { wallet, type Identity, type PreparedIntent } from '../../api/contract.ts'
 import { clockSkew, readJSON, request } from '../../api/http.ts'
 import type { Appearance } from '../../appearance.ts'
 import { Disclosure, IconButton } from '../../components.tsx'
@@ -12,8 +12,9 @@ import { Batch, BatchOutcome, people, type Found } from '../transfer/Batch.tsx'
 import { dropDraft, filled, newDraft, readDraft, saveDraft, tabStorage as storage, type BatchDraft } from '../transfer/draft.ts'
 import { Export, usePrint } from '../transfer/Export.tsx'
 import { PinSetup, type SavePin } from '../transfer/Pin.tsx'
+import { Prepared, readWaiting, WaitingList } from '../transfer/Prepared.tsx'
 import { Send, type Draft, type Step } from '../transfer/Send.tsx'
-import { createTransferSession } from '../transfer/session.ts'
+import { createTransferSession, type State } from '../transfer/session.ts'
 import { Outcome, PastReceipt } from '../transfer/Slip.tsx'
 import { Status } from '../transfer/Status.tsx'
 import { Activity } from './Activity.tsx'
@@ -42,6 +43,7 @@ type Props = {
 type View =
   | { kind: 'send' | 'batch' | 'result' | 'search' | 'receive' | 'account' | 'password' | 'pin' | 'assistant' | 'covers' }
   | { kind: 'thread'; handle: string }
+  | { kind: 'prepared'; id: string }
   | { kind: 'receipt'; entry: Entry; from?: string }
   | { kind: 'export'; entry: Entry; back: View }
 type Screen = { label: string; className: string; stage: string; body: ReactNode }
@@ -49,10 +51,21 @@ type Screen = { label: string; className: string; stage: string; body: ReactNode
 const blank: Draft = { to: '', amount: '' }
 const names = { search: 'Search activity', receive: 'Receive money', account: 'Your account', password: 'Change password', pin: 'Transfer PIN', assistant: 'Connect an AI assistant', covers: 'Wallet cover' }
 
+// The prepared transfer that this tab is paying, or has an answer about.
+const preparedBy = (state: State) => 'intent' in state ? 'prepared' in state.intent ? state.intent.prepared : undefined :
+  'prepared' in state ? state.prepared : undefined
+
+function dropLink(id: string) {
+  if (location.hash === '#intent=' + id) history.replaceState(history.state, '', location.pathname + location.search)
+}
+
 export function WalletScreen({ user, ready, suspended, generation, isVerified, verify, logout, logoutAll, changePassword, savePin, notice, look }: Props) {
   const active = useRef<number | null>(null)
   const needsRecovery = useRef(true)
   const sequence = useRef(0)
+  const asked = useRef(0)
+  // A blocked state no longer names the prepared transfer, so remember it here.
+  const aside = useRef(false)
   const checkingAccess = useRef(false)
   const [data, setData] = useState<History | null>(null)
   const [skew, setSkew] = useState(0)
@@ -73,6 +86,10 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   const [reviewing, setReviewing] = useState(false)
   const [unsaved, setUnsaved] = useState(false)
   const [found] = useState<Found>(() => new Map())
+  const [waitingFor, setWaitingFor] = useState<readonly PreparedIntent[]>([])
+  const [unasked, setUnasked] = useState(false)
+  // The intent of a link, until nothing else is open.
+  const [linked, setLinked] = useState<string | null>(null)
   const [hidden, setHidden] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -96,12 +113,29 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   const currentSession = useCallback(() =>
     active.current === generation && isVerified(generation), [generation, isVerified])
 
+  // Asking counts as use of the session, so this only runs together with the
+  // balance and never by itself.
+  const lookForIntents = useCallback(async () => {
+    // Its own number: loading older activity must not discard this answer.
+    const number = ++asked.current
+    const current = () => number === asked.current && currentSession()
+    try {
+      const next = await readWaiting(user.id)
+      if (!current()) return
+      setWaitingFor(next)
+      setUnasked(false)
+    } catch {
+      if (current()) setUnasked(true)
+    }
+  }, [user.id, currentSession])
+
   const refresh = useCallback(async (previous?: History) => {
     if (!currentSession()) return
     const number = ++sequence.current
     setBusy(true)
     setError('')
     const current = () => number === sequence.current && currentSession()
+    if (!previous) void lookForIntents()
     try {
       const path = previous?.next ? 'wallet?before=' + previous.next : 'wallet'
       const response = await fetch(request(location.origin, path, { actor: user.id }))
@@ -128,10 +162,13 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
     } finally {
       if (current()) setBusy(false)
     }
-  }, [user.id, verify, currentSession])
+  }, [user.id, verify, currentSession, lookForIntents])
 
-  const run = useCallback(async (operation: () => Promise<void>) => {
+  const run = useCallback(async (operation: () => Promise<void>, prepared = false) => {
     if (!currentSession()) return
+    const before = session.snapshot()
+    if (prepared || preparedBy(before)) aside.current = true
+    else if (before.phase === 'idle') aside.current = false
     const task = operation()
     const pending = session.snapshot()
     setState(pending)
@@ -145,13 +182,17 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
     const next = session.snapshot()
     setState(next)
     // The session moves a list out of the draft and, after a refusal, back into it.
-    setBatch(readDraft(storage, user.id) ?? newDraft(user.id))
+    // One that could not be saved exists only here, and a prepared transfer never touches it.
+    if (!aside.current) setBatch(readDraft(storage, user.id) ?? newDraft(user.id))
     if (next.phase === 'reauth') {
       await verify()
     } else if (next.phase === 'refused') {
       // Back to the review with the same draft. It asks for the PIN again.
-      setReviewing(true)
-      setView({ kind: next.batch ? 'batch' : 'send' })
+      // What was prepared must not come back as an ordinary transfer, which would get another key.
+      setReviewing(next.batch === true)
+      setView(next.prepared ? { kind: 'prepared', id: next.prepared } : { kind: next.batch ? 'batch' : 'send' })
+    } else if (next.phase === 'closed') {
+      void refresh()
     } else if (next.phase === 'posted' || next.phase === 'denied') {
       if (next.phase === 'posted') setData(null)
       void refresh()
@@ -165,9 +206,36 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
       void run(session.checkReceipt)
     }
     void refresh()
-    const invalidate = () => { ++sequence.current }
+    const invalidate = () => {
+      ++sequence.current
+      ++asked.current
+    }
     return invalidate
   }, [ready, currentSession, run, session, refresh])
+
+  // The fragment never reaches the server. It stays in the address until the
+  // server has answered for it or the user closes it, so it survives a reload
+  // and signing in again. Opening a link sends no payment.
+  useEffect(() => {
+    function read() {
+      const link = /^#intent=(.*)$/.exec(location.hash)
+      if (link) setLinked(link[1] ?? '')
+    }
+    read()
+    window.addEventListener('hashchange', read)
+    return () => window.removeEventListener('hashchange', read)
+  }, [])
+  // Wait for an open dialog and for a payment without an answer. The snapshot
+  // already knows about a payment that was found a moment ago.
+  useEffect(() => {
+    if (linked !== null && view?.kind === 'prepared' && view.id === linked) {
+      setLinked(null)
+      dropLink(linked)
+    }
+    if (!ready || view || linked === null || session.snapshot().phase !== 'idle') return
+    setLinked(null)
+    setView({ kind: 'prepared', id: linked })
+  }, [ready, view, linked, session, state])
 
   const list = useMemo(() => data ? entries(data) : [], [data])
   const loaded = data !== null
@@ -253,6 +321,14 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
     setReviewing(false)
     show({ kind: 'batch' })
   }
+  function openPrepared(id: string) {
+    if (locked) {
+      show({ kind: 'result' })
+      return
+    }
+    forget()
+    show({ kind: 'prepared', id })
+  }
   function keepBatch(next: BatchDraft) {
     setBatch(next)
     setUnsaved(!(next.lines.some(filled) ? saveDraft(storage, next) : dropDraft(storage, user.id)))
@@ -266,8 +342,9 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   }
   // Leaving a transfer also releases its settled state and its draft.
   function leave() {
-    const fromTransfer = view?.kind === 'send' || view?.kind === 'batch' || view?.kind === 'result' ||
+    const fromTransfer = view?.kind === 'send' || view?.kind === 'batch' || view?.kind === 'prepared' || view?.kind === 'result' ||
       (view?.kind === 'export' && view.back.kind === 'result')
+    if (view?.kind === 'prepared') dropLink(view.id)
     if (fromTransfer) home()
     else setView(null)
   }
@@ -354,12 +431,20 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
           back={() => compose()} leave={dismiss} reason={state.phase === 'refused' ? state.reason : undefined} savePin={savePin}
           confirm={pin => void run(() => session.confirm({ actorId: user.id, key: batch.key, lines: batch.lines.filter(filled) }, pin))} />,
       }
+      case 'prepared': {
+        return {
+          label: 'Prepared transfer', className: 'transfer', stage: 'prepared',
+          body: <Prepared key={'prepared' + current.id} actorId={user.id} id={current.id} funds={funds} found={found} generation={generation} reason={state.phase === 'refused' ? state.reason : undefined} savePin={savePin}
+            verify={verify} answered={dropLink} changed={() => void refresh()} close={dismiss}
+            confirm={({ id, key, lines }, pin) => void run(() => session.confirm({ actorId: user.id, key, prepared: id, lines }, pin), true)} />,
+        }
+      }
       case 'result': {
         if ('receipt' in state) {
           if ('lines' in state.receipt) return {
             label: 'Payment result', className: 'receipt success', stage: 'outcome',
             body: <BatchOutcome key={state.receipt.id} receipt={state.receipt} hidden={hidden} cleanupFailed={state.cleanupFailed}
-              refreshFailed={error !== ''} close={home} correct={() => {
+              refreshFailed={error !== ''} close={home} correct={state.prepared ? undefined : () => {
                 session.dismiss()
                 setState(session.snapshot())
                 setReviewing(false)
@@ -387,7 +472,8 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
               setState(session.snapshot())
               setStep(1)
               setReviewing(false)
-              show({ kind: state.phase === 'rejected' && state.batch ? 'batch' : 'send' })
+              show(state.phase !== 'rejected' ? { kind: 'send' } : state.prepared ? { kind: 'prepared', id: state.prepared } :
+                { kind: state.batch ? 'batch' : 'send' })
             }} activity={() => {
               home()
               go('activity')
@@ -401,7 +487,10 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   const notices = <>
     {notice && <p className="caveat" role="alert"><Icon name="warning" /><span>{notice}</span></p>}
     {locked && closed && <p className="caveat" role="status"><Icon name="clock" />
-      <span>Check your previous transfer before starting another.</span></p>}
+      <span>Check your previous transfer before starting another.{linked !== null && ' A prepared transfer from a link waits until then.'}</span></p>}
+    <WaitingList items={waitingFor.filter(item => item.id !== preparedBy(state))} hidden={hidden} open={openPrepared} />
+    {unasked && <p className="caveat" role="status"><Icon name="warning" />
+      <span>Could not check for transfers that wait for you.</span></p>}
     {!locked && closed && batch.lines.some(filled) && <p className="caveat" role="status"><Icon name="people" />
       <span className="fill">You have an unsent list for {people(batch.lines.filter(filled))}.</span>
       <button type="button" className="link" onClick={openBatch}>Continue list</button></p>}

@@ -26,7 +26,7 @@ type Answer = 'missing' | 'unavailable' | { paidBefore: boolean; since?: string 
 type Check = Answer | 'checking'
 export type Found = Map<string, Answer>
 
-async function ask(actor: string, name: string): Promise<Answer> {
+export async function ask(actor: string, name: string): Promise<Answer> {
   const response = await fetch(request(location.origin, 'recipient', { actor, recipient: name }), { signal: AbortSignal.timeout(3000) })
   const body = await readJSON(response)
   if (response.status === 404 && apiError(body, 'recipient_not_found')) return 'missing'
@@ -266,7 +266,8 @@ export function BatchOutcome({ receipt, hidden, cleanupFailed, refreshFailed, cl
   cleanupFailed: boolean
   refreshFailed: boolean
   close: () => void
-  correct: () => void
+  // Only the user's own list can be corrected here.
+  correct?: () => void
 }) {
   const slip = useArrival(true)
   const [status, setStatus] = useState('')
@@ -288,8 +289,8 @@ export function BatchOutcome({ receipt, hidden, cleanupFailed, refreshFailed, cl
         <span>{posted ? 'Your payments are recorded. ' : ''}Balance refresh failed.</span></p>}
       {posted && !hidden && <p className="hint">Everybody sees an ordinary transfer from you. Each one has its own receipt in your activity.</p>}
       <div className="row rActions">
-        {!posted && !cleanupFailed && <button type="button" className="submit" onClick={correct}>Correct the list</button>}
-        <button type="button" className={posted || cleanupFailed ? 'submit' : 'finish'} onClick={close}>Done</button>
+        {!posted && !cleanupFailed && correct && <button type="button" className="submit" onClick={correct}>Correct the list</button>}
+        <button type="button" className={posted || cleanupFailed || !correct ? 'submit' : 'finish'} onClick={close}>Done</button>
       </div>
       <div className="rStatus" role="status">{status}</div>
     </div>

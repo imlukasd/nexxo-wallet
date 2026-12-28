@@ -299,6 +299,32 @@ aside {
   margin-top: 14px;
 }
 
+.waitlist {
+  margin-top: 14px;
+  padding: 14px 15px 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.waitlist h2 {
+  font-size: 1rem;
+}
+
+.waitlist ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.waitlist li {
+  min-height: 44px;
+  font-size: .9rem;
+}
+
+.waitlist .fill, .by {
+  overflow-wrap: anywhere;
+}
+
 .icon.busy svg {
   animation: turn .9s linear infinite;
 }

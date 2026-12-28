@@ -1,5 +1,5 @@
 // nexxo-fp: 7ba0926e
-import { amount, batchReceipt, fields, handle, intentKey, payable, pinReason, receipt, uuid,
+import { amount, batchReceipt, fields, handle, intentKey, payable, pinReason, preparable, preparedIntent, receipt, uuid,
   type BatchReceipt, type Line, type PinReason, type Receipt } from '../../api/contract.ts'
 import { apiError, parseJSON, readJSON, request } from '../../api/http.ts'
 import { dropDraft, newDraft, saveDraft } from './draft.ts'
@@ -12,12 +12,18 @@ type SessionOptions = {
   isCurrent?: () => boolean
 }
 
-// A list brings the key of its draft. A single transfer gets one when it is confirmed.
-type Review = Readonly<{ actorId: string; to: string; amount: string } | { actorId: string; key: string; lines: readonly Line[] }>
-// Both kinds share one slot, so a tab has one open payment. A page from before
+// A list brings the key of its draft, and what an assistant prepared brings its
+// ID and stored key. A single transfer gets a key when it is confirmed.
+type Review = Readonly<{ actorId: string; to: string; amount: string }
+  | { actorId: string; key: string; prepared?: string; lines: readonly Line[] }>
+// All kinds share one slot, so a tab has one open payment. A page from before
 // batches cannot read version 2 and blocks instead of starting another payment.
+// The same holds for version 3, which names the prepared transfer: after a reload
+// only that tells it apart from a list that the user wrote.
 type Intent = Readonly<{ version: 1; actor: string; key: string; to: string; amount: string }
-  | { version: 2; actor: string; key: string; lines: readonly Line[] }>
+  | { version: 2; actor: string; key: string; lines: readonly Line[] }
+  | { version: 3; actor: string; key: string; prepared: string; lines: readonly Line[] }>
+type Prepared = Extract<Intent, { version: 3 }>
 type Settled<T> = T extends unknown ? Omit<T, 'key' | 'actorId'> : never
 export type BatchDecision = Settled<BatchReceipt>
 type Decision = Settled<Receipt> | BatchDecision
@@ -25,24 +31,33 @@ type TransferState =
   | { phase: 'idle' }
   | { phase: 'sending' | 'checking' | 'unknown'; intent: Intent; note?: string; reason?: PinReason }
   // The PIN did not approve a first request. Nothing was sent and nothing is pending.
-  | { phase: 'refused'; reason: PinReason; batch?: true }
-  | { phase: 'denied' | 'posted'; receipt: Decision; cleanupFailed: boolean }
+  // prepared is the ID of the transfer to show again.
+  | { phase: 'refused'; reason: PinReason; batch?: true; prepared?: string }
+  | { phase: 'denied' | 'posted'; receipt: Decision; cleanupFailed: boolean; prepared?: string }
+  // The prepared transfer was declined or ran out of time. Nothing was or will be paid.
+  | { phase: 'closed' }
   // A list is long, so the page keeps it readable when it can no longer be sent.
   | { phase: 'blocked'; note: string; lines?: readonly Line[]; initialReadFailed?: boolean }
-  | { phase: 'rejected'; note: string; batch?: true }
+  | { phase: 'rejected'; note: string; batch?: true; prepared?: string }
   | { phase: 'reauth' }
 
 export type State = TransferState
 
 function validIntent(value: unknown, actorId: string): value is Intent {
   return ((fields(value, 'version actor key to amount') && value.version === 1 && handle(value.to) && amount(value.amount)) ||
-    (fields(value, 'version actor key lines') && value.version === 2 && payable(value.lines))) &&
+    (fields(value, 'version actor key lines') && value.version === 2 && payable(value.lines)) ||
+    (fields(value, 'version actor key prepared lines') && value.version === 3 && uuid(value.prepared) && preparable(value.lines))) &&
     value.actor === actorId && uuid(value.actor) && intentKey(value.key)
 }
 
 type Content = Readonly<Line | { lines: readonly Line[] }>
 const plain = ({ to, amount }: Line): Line => ({ to, amount })
-const content = (from: Content): Content => 'lines' in from ? { lines: from.lines.map(plain) } : plain(from)
+// One prepared line is an ordinary transfer, for the server and in its receipt.
+const content = (from: Content): Content => {
+  if (!('lines' in from)) return plain(from)
+  const [only, ...others] = from.lines
+  return only && !others.length ? plain(only) : { lines: from.lines.map(plain) }
+}
 // The order of the lines belongs to the instruction, as it does for the server.
 const same = (a: Content, b: Content) => JSON.stringify(content(a)) === JSON.stringify(content(b))
 
@@ -143,7 +158,7 @@ export function createTransferSession(options: SessionOptions) {
       pending.set(actorId, { original: intent, lookupOnlyId: previous ?? '', markerConflict: true })
       const marker = parseJSON(raw)
       // Older tabs only recorded the key and known decision ID.
-      if ((!fields(marker, 'key id') && !fields(marker, 'lines' in intent ? 'key id lines' : 'key id to amount')) ||
+      if ((!fields(marker, 'key id') && !fields(marker, 'lines' in content(intent) ? 'key id lines' : 'key id to amount')) ||
           marker.key !== intent.key || (marker.id !== '' && !uuid(marker.id)) ||
           ('to' in marker && !same(intent, marker as Line)) ||
           ('lines' in marker && !(payable(marker.lines) && same(intent, { lines: marker.lines })))) throw new Error('Invalid recovery marker')
@@ -157,9 +172,10 @@ export function createTransferSession(options: SessionOptions) {
   }
 
   // Nothing was stored under this key. A list becomes a draft again before its
-  // only other copy is deleted.
+  // only other copy is deleted. The server keeps a prepared transfer, and the
+  // draft of this tab is then another list.
   function release(intent: Intent) {
-    return (!('lines' in intent) || saveDraft(storage, { ...newDraft(actorId, intent.lines.map(line => ({ ...line, problem: null }))), key: intent.key })) &&
+    return (!('lines' in intent) || 'prepared' in intent || saveDraft(storage, { ...newDraft(actorId, intent.lines.map(line => ({ ...line, problem: null }))), key: intent.key })) &&
       clear(intent)
   }
 
@@ -171,7 +187,9 @@ export function createTransferSession(options: SessionOptions) {
       const { outcome, total, currency } = result
       // A refusal is final for its key, so the list goes on under a new one.
       // A paid list must not come back as a draft.
-      moved = result.outcome === 'posted' ? dropDraft(storage, actorId) : saveDraft(storage, newDraft(actorId, result.lines))
+      if (!('prepared' in intent)) {
+        moved = result.outcome === 'posted' ? dropDraft(storage, actorId) : saveDraft(storage, newDraft(actorId, result.lines))
+      }
       receipt = { id, outcome, total, currency, lines: result.lines } as BatchDecision
     } else {
       const { outcome, to, amount, currency } = result
@@ -179,14 +197,29 @@ export function createTransferSession(options: SessionOptions) {
     }
     const cleanupFailed = !(moved && clear(intent))
     if (cleanupFailed) restrict(intent, id)
-    state = { phase: receipt.outcome === 'posted' ? 'posted' : 'denied', receipt, cleanupFailed }
+    state = { phase: receipt.outcome === 'posted' ? 'posted' : 'denied', receipt, cleanupFailed,
+      ...('prepared' in intent && { prepared: intent.prepared }) }
   }
 
-  async function attempt(intent: Intent, action: 'first' | 'retry' | 'lookup', extra: { known?: string; pin?: string } = {}) {
-    const { known, pin } = extra
+  // What became of a prepared transfer without a visible receipt. A closed state
+  // is final: the server waits for a payment that is still running before it says so.
+  async function fate(intent: Prepared) {
+    const response = await send(request(origin, 'intent?id=' + intent.prepared, { actor: intent.actor }))
+    const data = await readJSON(response)
+    if (response.status === 401 || response.status === 403) return 'reauth'
+    if (response.status !== 200 || !preparedIntent(data) || data.id !== intent.prepared || !same(intent, data)) return 'unknown'
+    return data.state === 'dismissed' || data.state === 'expired' ? 'closed' : data.state === 'awaiting' ? 'unknown' : 'decided'
+  }
+
+  function close(intent: Intent): State {
+    return clear(intent) ? { phase: 'closed' } : stuck(storageError, intent)
+  }
+
+  async function attempt(intent: Intent, action: 'first' | 'retry' | 'lookup', extra: { known?: string; pin?: string; last?: true } = {}) {
+    const { known, pin, last } = extra
     const lookup = action === 'lookup'
-    const batch = 'lines' in intent
-    const kind = batch && { batch }
+    const batch = 'lines' in content(intent)
+    const kind = 'prepared' in intent ? { prepared: intent.prepared } : batch && { batch }
     const attemptId = ++revision
     state = { phase: lookup ? 'checking' : 'sending', intent }
     const current = () => isCurrent() && revision === attemptId
@@ -209,6 +242,11 @@ export function createTransferSession(options: SessionOptions) {
           release(intent) ? { phase: 'refused', reason, ...kind } : stuck(storageError, intent)
         return
       }
+      // Also on a retry: the server looked for a decision first and found none.
+      if ('prepared' in intent && !lookup && status === 403 && apiError(data, 'intent_closed')) {
+        state = close(intent)
+        return
+      }
       if (status === 401 || status === 403) {
         if (action === 'first' && apiError(data, admission.get(status) ?? '')) release(intent)
         state = { phase: 'reauth' }
@@ -228,6 +266,15 @@ export function createTransferSession(options: SessionOptions) {
           return
         }
         settle(intent, answer)
+        return
+      }
+      // A retry would ask for the PIN before it says that the transfer is closed.
+      if ('prepared' in intent && lookup && known === undefined && !last && status === 404 && apiError(data, 'unresolved')) {
+        const found = await fate(intent)
+        if (!current()) return
+        // It was decided between the two questions, so the receipt is there now.
+        if (found === 'decided') return await attempt(intent, 'lookup', { last: true })
+        state = found === 'closed' ? close(intent) : found === 'reauth' ? { phase: 'reauth' } : uncertain()
         return
       }
       const code = admission.get(status)
@@ -254,8 +301,9 @@ export function createTransferSession(options: SessionOptions) {
       return
     }
     const batch = 'lines' in review
-    if (batch ? !intentKey(review.key) || !payable(review.lines.map(plain)) : !amount(review.amount) || !handle(review.to)) {
-      state = { phase: 'rejected', note: batch ? 'Check the recipients and amounts.' : 'Check the recipient and amount.', ...(batch && { batch }) }
+    const prepared = batch ? review.prepared : undefined
+    if (batch ? !intentKey(review.key) || (prepared === undefined ? !payable(review.lines.map(plain)) : !uuid(prepared) || !preparable(review.lines.map(plain))) : !amount(review.amount) || !handle(review.to)) {
+      state = { phase: 'rejected', note: batch ? 'Check the recipients and amounts.' : 'Check the recipient and amount.', ...(prepared !== undefined ? { prepared } : batch && { batch }) }
       return
     }
     let note = storageError
@@ -266,14 +314,16 @@ export function createTransferSession(options: SessionOptions) {
         return
       }
       // No earlier payment is open, and this one is sent last.
-      note = batch ? unsent + ' Copy the list first, a reload may lose it.' : unsent
-      const intent: Intent = Object.freeze(batch ? { version: 2, actor: actorId, key: review.key, lines: review.lines.map(plain) } :
+      note = batch && prepared === undefined ? unsent + ' Copy the list first, a reload may lose it.' : unsent
+      const intent: Intent = Object.freeze(
+        batch && prepared !== undefined ? { version: 3, actor: actorId, key: review.key, prepared, lines: review.lines.map(plain) } :
+        batch ? { version: 2, actor: actorId, key: review.key, lines: review.lines.map(plain) } :
         { version: 1, actor: actorId, key: crypto.randomUUID(), to: review.to, amount: review.amount })
       storage.setItem(slot, JSON.stringify(intent))
       pending.set(actorId, { original: intent })
       if (!unchanged(intent)) throw new Error('Storage verification failed')
       // The list moves: from here on it is an open payment and no longer a draft.
-      if (batch && !dropDraft(storage, actorId)) throw new Error('Draft remains')
+      if (batch && prepared === undefined && !dropDraft(storage, actorId)) throw new Error('Draft remains')
       // attempt changes phase synchronously, before the first await.
       return attempt(intent, 'first', { pin })
     } catch {
@@ -319,7 +369,7 @@ export function createTransferSession(options: SessionOptions) {
       return true
     },
     dismiss() {
-      if (state.phase === 'rejected' || state.phase === 'refused' ||
+      if (state.phase === 'rejected' || state.phase === 'refused' || state.phase === 'closed' ||
           ((state.phase === 'posted' || state.phase === 'denied') && !state.cleanupFailed)) {
         state = { phase: 'idle' }
       }

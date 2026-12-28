@@ -137,6 +137,41 @@ export function problem(value: unknown): value is Problem {
   return value === 'recipient_not_found' || value === 'self_transfer'
 }
 
+// What an assistant may prepare: one person, or a list that one PIN can pay.
+export function preparable(value: unknown): value is Line[] {
+  return payable(value) || (Array.isArray(value) && value.length === 1 &&
+    value.every(line => fields(line, 'to amount') && handle(line.to) && amount(line.amount)))
+}
+
+const intentStates = ['awaiting', 'posted', 'refused', 'dismissed', 'expired'] as const
+const intentReasons = ['insufficient_funds', 'recipient_not_found', 'self_transfer', 'line_refused'] as const
+export type IntentState = typeof intentStates[number]
+export type PreparedIntent = {
+  id: string
+  // Pays this intent. Only an open one still has it.
+  key: string | null
+  state: IntentState
+  reason: typeof intentReasons[number] | null
+  preparedBy: string
+  total: string
+  currency: 'VND'
+  lines: (Line & { lastPaidAt: string | null })[]
+  transactionIds: string[]
+  createdAt: string
+  expiresAt: string
+}
+export function preparedIntent(value: unknown): value is PreparedIntent {
+  if (!fields(value, 'id key state reason preparedBy total currency lines transactionIds createdAt expiresAt') || !uuid(value.id) ||
+      typeof value.preparedBy !== 'string' || value.preparedBy === '' || value.currency !== 'VND' ||
+      !moment(value.createdAt) || !moment(value.expiresAt) || !Array.isArray(value.lines) || !Array.isArray(value.transactionIds) ||
+      !value.lines.every(line => fields(line, 'to amount lastPaidAt') && (line.lastPaidAt === null || moment(line.lastPaidAt)))) return false
+  const lines = value.lines.map(({ to, amount }) => ({ to, amount }))
+  return preparable(lines) && value.total === sum(lines).toString() && intentStates.some(state => state === value.state) &&
+    (value.state === 'awaiting' ? intentKey(value.key) : value.key === null) &&
+    (value.state === 'refused' ? intentReasons.some(reason => reason === value.reason) : value.reason === null) &&
+    value.transactionIds.length === (value.state === 'posted' ? lines.length : 0) && value.transactionIds.every(uuid)
+}
+
 type BatchHead = { id: string; actorId: string; key: string; total: string; currency: 'VND' }
 export type BatchReceipt = BatchHead & (
   | { outcome: 'posted'; lines: (Line & { id: string })[] }

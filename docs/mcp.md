@@ -22,9 +22,9 @@ Plan, written on 2026-12-27 against `805de85` and changed by the candidate on 20
 | M3 | Claude first, ChatGPT later | 2026-12-27 |
 | M4 | Memos and their encrypted widget (MCP-009) wait until reading and preparing work | 2026-12-28 |
 | M5 | The user connects with a token created in the wallet. Signing in from the assistant (MCP-004, OAuth) comes after preparing works | 2026-12-28 |
-| M6 | The user pays a prepared transfer as it is or declines it. The wallet has no edit button: a change is a new request in the chat. A link that carries the names and amounts itself was rejected, because opening it twice could pay twice and anybody could write one | 2026-12-28 |
 | M6 | Official MCP Go SDK 1.9.1. A token lives 30 days, five per user, 60 requests a minute and user. Days are days in Viet Nam unless the question names another time zone | 2026-12-28 |
 | M7 | The claim of an intent and its payment are one transaction. An intent keeps the name of its assistant, not a link to the token. At most five wait, for 30 minutes. Ending a connection leaves its waiting intents to the user | 2026-12-28 |
+| M8 | The user pays a prepared transfer as it is or declines it. The wallet has no edit button: a change is a new request in the chat. A link that carries the names and amounts itself was rejected, because opening it twice could pay twice and anybody could write one | 2026-12-28 |
 
 MCP-001, MCP-002 and MCP-005 were dropped with M2. MCP-003 took over the read tools and the token. Values marked **D** below are recommendations. The candidate confirms or changes them in the brief of the task.
 
@@ -225,7 +225,8 @@ An intent is never deleted. Its key would then pass as that of an ordinary payme
 - **The wrong page after a wrong PIN.** A refused PIN leads back to the ordinary form, which mints a new key. The intent would stay open and could be paid again.
 - **A PIN for a dead intent.** The PIN is checked before the intent, so a locked PIN hides `intent_closed`. After a missing receipt the page therefore reads `GET /v1/intent`, which needs no PIN and waits for a payment that is still running.
 - **A list that keeps the session alive.** `GET /v1/intents` counts as use. The page asks for it together with the balance and never on a timer.
-- **Signing in first.** The fragment has to survive the sign-in. An intent of another user answers 404 and shows nothing.
+- **Old data in the review.** The list was read earlier, so it can miss a payment of the last ten minutes. The review waits for a fresh answer. A payment from another device while this window stays in front is still missed: asking again on a timer would keep the session alive.
+- **Signing in first.** The fragment has to survive the sign-in, also when the session ends in an open tab. An intent of another user answers 404 and shows nothing.
 
 ### Why the PIN stays in the wallet
 

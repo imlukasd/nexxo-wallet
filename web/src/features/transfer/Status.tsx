@@ -24,8 +24,9 @@ export function Status({ state, actor, funds, check, retry, savePin, edit, close
 }) {
   const waiting = state.phase === 'sending' || state.phase === 'checking'
   const title = state.phase === 'sending' ? 'Sending transfer…' : state.phase === 'checking' ? 'Checking receipt…' :
-    state.phase === 'unknown' ? 'Outcome unknown' : state.phase === 'blocked' ? 'Transfer needs attention' : 'Request interrupted'
-  const batch = 'intent' in state && 'lines' in state.intent
+    state.phase === 'unknown' ? 'Outcome unknown' : state.phase === 'closed' ? 'Nothing was paid' : state.phase === 'blocked' ? 'Transfer needs attention' : 'Request interrupted'
+  // An assistant can also prepare a list with one person, which reads like a transfer.
+  const batch = 'intent' in state && 'lines' in state.intent && state.intent.lines.length > 1
   const again = batch ? 'Retry same list' : 'Retry same transfer'
   const [choosing, setChoosing] = useState<'first' | 'locked' | null>(null)
   const [fresh, setFresh] = useState(false)
@@ -64,6 +65,11 @@ export function Status({ state, actor, funds, check, retry, savePin, edit, close
         <Disclosure />
       </div>
     </>}
+    {state.phase === 'closed' && <>
+      <p className="caveat" role="status"><Icon name="clock" />
+        <span>This prepared transfer was declined or its time is over. No money moved, and none will.</span></p>
+      <div className="end"><button type="button" className="submit" onClick={close}>Done</button><Disclosure /></div>
+    </>}
     {(state.phase === 'blocked' || state.phase === 'rejected' || state.phase === 'reauth') && <>
       <p className="caveat" role="alert"><Icon name="warning" /><span>{state.phase === 'reauth' ?
         'Your session changed. Check for a saved transfer before continuing.' : state.note}</span></p>
@@ -72,7 +78,7 @@ export function Status({ state, actor, funds, check, retry, savePin, edit, close
         <Lines lines={state.lines} />
       </>}
       <div className="end">
-        {state.phase === 'rejected' ? <button type="button" className="submit" onClick={edit}>{state.batch ? 'Edit list' : 'Edit transfer'}</button> :
+        {state.phase === 'rejected' ? <button type="button" className="submit" onClick={edit}>{state.prepared ? 'Back to review' : state.batch ? 'Edit list' : 'Edit transfer'}</button> :
           <button type="button" className="submit" onClick={check}>Check again</button>}
         <button type="button" className="naked" onClick={close}>Back to wallet</button>
         <Disclosure />
