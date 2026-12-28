@@ -47,6 +47,11 @@ extra "agent connection delete" "GRANT DELETE ON app.agent_connections TO wallet
 for name in 'create_agent_token(bytea,integer,bytea,text)' 'revoke_agent_token(bytea,uuid)'; do
     extra "app.$name revoked" "REVOKE EXECUTE ON FUNCTION app.$name FROM wallet_app" "GRANT EXECUTE ON FUNCTION app.$name TO wallet_app"
 done
+extra "intent expiry update" "GRANT UPDATE (expires_at) ON app.intents TO wallet_app" "REVOKE UPDATE (expires_at) ON app.intents FROM wallet_app"
+extra "intent line insert" "GRANT INSERT ON app.intent_lines TO wallet_app" "REVOKE INSERT ON app.intent_lines FROM wallet_app"
+for name in 'claim_intent(uuid,uuid,text[],bigint[])' 'dismiss_intent(uuid,uuid)'; do
+    extra "app.$name revoked" "REVOKE EXECUTE ON FUNCTION app.$name FROM wallet_app" "GRANT EXECUTE ON FUNCTION app.$name TO wallet_app"
+done
 extra "create in public" "GRANT CREATE ON SCHEMA public TO wallet_app" "REVOKE CREATE ON SCHEMA public FROM wallet_app"
 extra "ledger trigger" "GRANT TRIGGER ON app.decisions TO wallet_app" "REVOKE TRIGGER ON app.decisions FROM wallet_app"
 # The privilege functions ignore rights that need an explicit SET ROLE.

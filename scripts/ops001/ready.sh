@@ -69,8 +69,13 @@ unsafe "runtime inherits the owner" \
 # Every probe above used one of the ten signups a minute. A restart clears the count.
 dc restart app >/dev/null 2>&1
 await /readyz 200
+unsafe "migration 14 missing" \
+    "CREATE TABLE migration.saved AS SELECT * FROM migration.goose_db_version WHERE version_id >= 14;
+     DELETE FROM migration.goose_db_version WHERE version_id >= 14" \
+    "INSERT INTO migration.goose_db_version OVERRIDING SYSTEM VALUE SELECT * FROM migration.saved;
+     DROP TABLE migration.saved"
 # A later compatible migration must not take down the previous image.
-sql "INSERT INTO migration.goose_db_version (version_id, is_applied) VALUES (14, true)"
+sql "INSERT INTO migration.goose_db_version (version_id, is_applied) VALUES (15, true)"
 same "newer schema" 200 "$(status /readyz)"
 join alice
 same "ledger" "1|0" "$(ledger)"

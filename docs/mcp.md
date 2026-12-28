@@ -1,7 +1,7 @@
 <!-- nexxo-fp: 553def3b -->
 # MCP V1: read and prepare from an AI assistant
 
-Plan, written on 2026-12-27 against `805de85` and changed by the candidate on 2026-12-28. The status of each task is in [tasks.json](../tasks.json). MCP-003 and MCP-006 to MCP-008 belong to the submission. MCP-004 and MCP-009 are optional.
+Plan, written on 2026-12-27 against `805de85` and changed by the candidate on 2026-12-28, when the brief of MCP-006 also corrected how an intent is confirmed. The status of each task is in [tasks.json](../tasks.json). MCP-003 and MCP-006 to MCP-008 belong to the submission. MCP-004 and MCP-009 are optional.
 
 **MCP** (Model Context Protocol) lets an AI assistant call tools on a server. **The agent** is the model that decides which tool to call. **The host** is the product around it, such as Claude or ChatGPT. **The widget** is a small page of ours that the host shows inside the chat.
 
@@ -23,6 +23,7 @@ Plan, written on 2026-12-27 against `805de85` and changed by the candidate on 20
 | M4 | Memos and their encrypted widget (MCP-009) wait until reading and preparing work | 2026-12-28 |
 | M5 | The user connects with a token created in the wallet. Signing in from the assistant (MCP-004, OAuth) comes after preparing works | 2026-12-28 |
 | M6 | Official MCP Go SDK 1.9.1. A token lives 30 days, five per user, 60 requests a minute and user. Days are days in Viet Nam unless the question names another time zone | 2026-12-28 |
+| M7 | The claim of an intent and its payment are one transaction. An intent keeps the name of its assistant, not a link to the token. At most five wait, for 30 minutes. Ending a connection leaves its waiting intents to the user | 2026-12-28 |
 
 MCP-001, MCP-002 and MCP-005 were dropped with M2. MCP-003 took over the read tools and the token. Values marked **D** below are recommendations. The candidate confirms or changes them in the brief of the task.
 
@@ -174,43 +175,44 @@ stateDiagram-v2
   [*] --> awaiting: prepare_transfer
   awaiting --> expired: 30 minutes
   awaiting --> dismissed: user declines in the wallet
-  awaiting --> confirming: PIN correct, claim succeeds
-  confirming --> posted: ledger posted it
-  confirming --> refused: ledger refused it
-  confirming --> confirming: lost reply, same key again
-  confirming --> dismissed: no decision, one quiet minute
+  awaiting --> awaiting: lost reply and no decision, same key again
+  awaiting --> posted: PIN correct, ledger posted it
+  awaiting --> refused: PIN correct, ledger refused it
 ```
 
-**"Posted" is never stored in the intent.** The state is computed: first the receipt of the key, then `dismissed_at`, `claimed_at` and `expires_at`. Two records of the same fact could disagree.
+**"Posted" is never stored in the intent.** The state is computed: first the receipt of the key, then `dismissed_at` and `expires_at`. Two records of the same fact could disagree.
 
 ### Order of a confirmation
 
 1. `approved` looks up the key. A decided key returns its receipt without a PIN, as today.
 2. `ApprovePIN` checks the PIN.
-3. **New:** `app.claim_intent(actor, key, targets, amounts)` locks the intent row. It checks that the intent is open and that recipients and amounts are exactly the stored ones, then sets `claimed_at`. A key without an intent passes unchanged.
-4. `app.send` or `app.send_batch` decides, as today.
+3. **New, in the transaction of the payment:** `app.claim_intent(actor, key, targets, amounts)` locks the intent row. A key without an intent, or one that the ledger has decided, passes. Otherwise recipients and amounts must be exactly the stored ones, and the intent must be open at that moment.
+4. `app.send` or `app.send_batch` decides in the same transaction, as today.
 
-A claimed intent no longer expires, so a retry after a lost reply still works. Every retry renews `claimed_at`, and dismissal needs one quiet minute, far longer than the three-second limit of a send.
+Nothing is stored about the claim. Whoever dismisses the intent waits for the lock and then looks at the ledger in a new statement, so "dismissed" is only said when no money moved. A claim that was committed on its own would need a rule about how long a payment can still arrive, and a server that pauses for longer would break it. The lock is held for as long as the payment, about three seconds at most. The order is intent, wallets, shards. Preparing and dismissing never lock a wallet.
+
+An intent is never deleted. Its key would then pass as that of an ordinary payment.
 
 ### Failures
 
 | Situation | Result |
 |---|---|
 | Two tabs confirm | Same key, one posting |
-| Dismiss and confirm at the same time | Both lock the intent row, one wins |
+| Dismiss and confirm at the same time | Both lock the intent row. The second one sees what the first one did |
 | Another recipient or amount under the key of an intent | `409 key_reused`, nothing moves |
 | The user edits an amount | The intent is dismissed. The new transfer gets its own key |
 | The agent repeats `prepare_transfer` after a timeout | An open intent with the same lines is returned, not a second one |
 | The user already paid, and the agent prepares again | The review warns about the recent payment, using server data |
-| Expired or dismissed before any claim | `403 intent_closed` |
+| Expired or dismissed without a payment | `403 intent_closed` |
 | Not enough money | Stored refusal, final for this key. The agent prepares a new intent |
-| Server stops after the claim | The intent is on the server and can be reopened on any device |
+| Server stops before the commit | Nothing happened. The intent is still open and can be paid from any device |
+| Nobody has the name of a recipient | Not stored. Somebody else could take the name before the user confirms |
 | Writes are stopped | `prepare_transfer` answers `transfers_paused`. Confirming answers 503, as today |
 | Password change or sign-out everywhere | `auth_version` grows, and every agent token ends |
 
 ### Traps in the current page
 
-- **A tab that never recovers.** The first request is lost and the intent then expires. Every retry is refused, and the open payment blocks all others in that tab. `intent_closed` must therefore **end** the attempt, also on a retry. That is safe: the decision is looked up first, and a key whose intent is closed can never be claimed again.
+- **A tab that never recovers.** The first request is lost and the intent then expires. Every retry is refused, and the open payment blocks all others in that tab. `intent_closed` must therefore **end** the attempt, also on a retry. That is safe: the decision is looked up first, under the lock, and a key whose intent is closed can never be claimed again.
 - **A lost list.** `release` and the refusal branch of `settle` in `session.ts` save a list as the draft of the tab. For an intent they would overwrite the list that the user is writing.
 - **The wrong key.** `confirm` mints a key for a single transfer. With an intent it must use the stored one, or the same intent could be paid twice.
 - **Signing in first.** The fragment has to survive the sign-in. An intent of another user answers 404 and shows nothing.
@@ -227,10 +229,10 @@ A widget could technically show a PIN field. The user cannot see the address of 
 |---|---|
 | Role | `wallet_agent`, created in `scripts/release/bootstrap.sh`, with its own password in Compose and on the host. **No right on any table or view.** It may run only the agent functions. Connections and statement time are limited on the role itself |
 | 013 · MCP-003 | `app.agent_tokens`: digests only, bound to `auth_version` like sessions. Four functions for the agent, two for the wallet, and indexes on wallet and `recorded_at` for posted rows. One of them replaces the pair index of 008 |
-| 014 · MCP-006 | `app.intents(id, owner, token_id, k, total, created_at, expires_at, claimed_at, dismissed_at)` with unique `(owner, k)`, and `app.intent_lines`. `app.claim_intent`, `app.dismiss_intent` |
+| 014 · MCP-006 | `app.intents(id, owner, k, total, prepared_by, created_at, expires_at, dismissed_at)` with unique `(owner, k)`, and `app.intent_lines`. `app.claim_intent` and `app.dismiss_intent` for the wallet, `app.agent_prepare` and `app.agent_intent` for the agent. There is no link to the token, because ended tokens are deleted. The previous image closes `/mcp` on this schema, because it accepts exactly four functions |
 | Agent functions | Each takes the **token digest**, never a user ID, as `app.set_pin` does with the session. A wrong query cannot reach another user |
 | MCP route | `/mcp`. MCP-004 adds the OAuth routes |
-| Wallet routes | `GET` and `POST /v1/agent-tokens`, `POST /v1/agent-tokens/revoke`. MCP-006 adds the intent routes. A change is always a POST, because only a POST has its origin checked |
+| Wallet routes | `GET` and `POST /v1/agent-tokens`, `POST /v1/agent-tokens/revoke`. MCP-006 adds `GET /v1/intents`, `GET /v1/intent` and `POST /v1/intents/dismiss`. Paying keeps its two routes. A change is always a POST, because only a POST has its origin checked |
 | Request checks | `/mcp` branches off **before** `edge.Middleware`. It reads no cookie and refuses every request with an `Origin`. `/v1` does not change |
 | Logs | The new routes in `knownRoute`, or every line says "other". Never log tokens, arguments or amounts |
 | Page | "Connect an AI assistant" in the account. MCP-007 adds "Waiting for you" and opening an intent from the link |
@@ -286,10 +288,10 @@ flowchart LR
 
 - **Objective.** An unchangeable intent that can be confirmed once.
 - **Depends on.** MCP-003.
-- **Files.** `db/`, `internal/money/`, `internal/edge/approval.go`, `api/openapi.yaml`, `test/`.
-- **Approach.** Migration 014. `claim_intent` goes between the PIN check and the send. The ledger functions stay as they are.
+- **Files.** `db/`, `internal/money/`, `internal/edge/`, `cmd/wallet/`, `api/openapi.yaml`, `scripts/`, `test/`.
+- **Approach.** Migration 014. `claim_intent` runs after the PIN check, in the transaction of the send. The ledger functions stay as they are.
 - **Accept when.** A hostile program that calls every tool in random order changes no balance and no row in `app.decisions`.
-- **Tests.** Two tabs, dismiss against confirm, expiry before and after a claim, other amount, lost COMMIT, write stop, six open intents. **Negative control:** granting `app.send` to `wallet_agent` must fail the suite.
+- **Tests.** PREP-01 to PREP-03 in the [catalogue](invariants-and-tests.md#acceptance-catalogue). **Negative controls** that must be caught: granting `app.send` to `wallet_agent`, dismissing in one statement, checking the time before the ledger, no claim, a claim in its own transaction, no comparison of the content.
 
 ### MCP-007 · Review and confirm in the wallet
 
@@ -304,7 +306,7 @@ flowchart LR
 
 - **Objective.** The whole path from "send 100k to An" to the result.
 - **Depends on.** MCP-007.
-- **Files.** `internal/agent/`, `cmd/wallet/`, `test/`, `README.md`, `docs/`.
+- **Files.** `db/` for `find_recipient`, `internal/agent/`, `cmd/wallet/`, `test/`, `README.md`, `docs/`.
 - **Approach.** The card shows recipients, amounts and "No money has moved" until the ledger says otherwise. It opens the wallet with `ui/open-link` and reads the state with the same tool as the agent.
 - **Accept when.** The agent finds the recipient, the user confirms in the wallet, and the agent reports the state from the ledger.
 - **Tests.** End to end for one transfer and one list. Vietnamese phrases such as "100k", two people named An and "split by three" measure usefulness. They are not evidence of safety.
