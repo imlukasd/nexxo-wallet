@@ -615,15 +615,16 @@
       "phase": 5,
       "title": "Prepare a transfer from the chat and report its result",
       "owner": "integrator",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": ["MCP-007"],
       "scope": ["db/", "internal/", "cmd/wallet/", "scripts/", "test/", "README.md", "docs/"],
       "acceptanceTests": ["PREP-07", "PREP-08", "PREP-09"],
       "acceptance": "The agent finds the recipient, prepares one transfer or a list and shows a card that says no money has moved. After the confirmation in the wallet it reports the state from the ledger. Two matching recipients create nothing. A repeated call returns the open intent. The number of recipient names that an assistant can try in a minute is limited. Plan: docs/mcp.md.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain which part of the path stays safe when the agent lies to the user."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "Candidate approved the brief, the tests, their corrections, the new text on the page and the push to main in chat on 2026-12-28, and wants no separate acceptance after a push",
+      "evidence": [{"revision": "ce092d309c68caee4c6558728ead514d4780b73f", "ref": "agent-log/20261228-151619-mcp-008-prepare-from-chat.md", "passed": ["PREP-07", "PREP-08", "PREP-09"]}]
     },
     {
       "id": "MCP-009",
