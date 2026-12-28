@@ -35,6 +35,7 @@ func TestFailClassification(t *testing.T) {
 		{"writes stopped", &pgconn.PgError{Code: "WS001", Message: "secret_row"}, 503, "unavailable", "writes_stopped"},
 		{"wrong PIN", edge.PINIncorrect, 403, "pin_incorrect", "pin_incorrect"},
 		{"PIN replaced", &pgconn.PgError{Code: "PN001", Message: "secret_row"}, 403, "pin_required", "pin_changed"},
+		{"no claim", &pgconn.PgError{Code: "IT003", Message: "secret_row"}, 503, "unavailable", "intent_not_claimed"},
 		{"busy", edge.ErrBusy, 429, "rate_limited", "busy"},
 		{"client left", fmt.Errorf("secret_dsn: %w", context.Canceled), 503, "unavailable", "canceled"},
 		{"deadline", context.DeadlineExceeded, 503, "unavailable", "store_error"},

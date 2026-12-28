@@ -607,7 +607,7 @@
       "dependsOn": ["MCP-007"],
       "scope": ["db/", "internal/", "cmd/wallet/", "test/", "README.md", "docs/"],
       "acceptanceTests": [],
-      "acceptance": "The agent finds the recipient, prepares one transfer or a list and shows a card that says no money has moved. After the confirmation in the wallet it reports the state from the ledger. Two matching recipients create nothing. A repeated call returns the open intent. Plan: docs/mcp.md.",
+      "acceptance": "The agent finds the recipient, prepares one transfer or a list and shows a card that says no money has moved. After the confirmation in the wallet it reports the state from the ledger. Two matching recipients create nothing. A repeated call returns the open intent. The number of recipient names that an assistant can try in a minute is limited. Plan: docs/mcp.md.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain which part of the path stays safe when the agent lies to the user."],
       "humanReview": "pending",

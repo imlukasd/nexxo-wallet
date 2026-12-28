@@ -191,6 +191,12 @@ stateDiagram-v2
 
 Nothing is stored about the claim. Whoever dismisses the intent waits for the lock and then looks at the ledger in a new statement, so "dismissed" is only said when no money moved. A claim that was committed on its own would need a rule about how long a payment can still arrive, and a server that pauses for longer would break it. The lock is held for as long as the payment, about three seconds at most. The order is intent, wallets, shards. Preparing and dismissing never lock a wallet.
 
+The ledger enforces the claim itself. A trigger refuses a payment under the key of an intent that its transaction did not claim, so the previous image or a later route without the claim cannot pay a closed intent or other lines.
+
+"Expired" is final as well. A payment that began in time can still be running when the time ends, so `GET /v1/intent` and `app.agent_intent` wait for its lock before they say it. `app.agent_intent` therefore needs READ COMMITTED and a transaction that may write, unlike the reading tools.
+
+Three limits stay. While a payment runs past the time of its intent, the assistant can already prepare the same transfer again, and paying that one needs the PIN again. The PIN is checked before the intent, so a wrong PIN costs a try on a closed intent, and a locked PIN hides `intent_closed`. With `WALLET_WRITES=stopped` an intent can still be stored, but not paid. A stop saved in the database refuses both.
+
 An intent is never deleted. Its key would then pass as that of an ordinary payment.
 
 ### Failures

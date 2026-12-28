@@ -38,6 +38,9 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, guard edge.Guard, approve 
 	mux.HandleFunc("GET /v1/receipt", guard(s.receipt))
 	mux.HandleFunc("POST /v1/batches", guard(s.batch))
 	mux.HandleFunc("GET /v1/batch-receipt", guard(s.batchReceipt))
+	mux.HandleFunc("GET /v1/intents", guard(s.intents))
+	mux.HandleFunc("GET /v1/intent", guard(s.intent))
+	mux.HandleFunc("POST /v1/intents/dismiss", guard(s.dismiss))
 	mux.HandleFunc("GET /v1/wallet", guard(s.wallet))
 	mux.HandleFunc("GET /v1/recipient", guard(edge.Limit(30, s.recipient)))
 }
@@ -72,6 +75,9 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case sqlState(err) == "PN001":
 		// The PIN was replaced after its check. The transaction was rolled back.
 		edge.Reject(w, r, http.StatusForbidden, string(edge.PINRequired), "pin_changed")
+	case sqlState(err) == "IT003":
+		// A route sent the key of an intent without claiming it. The ledger refused.
+		edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", "intent_not_claimed")
 	case sqlState(err) == edge.WritesStopped:
 		edge.Reject(w, r, http.StatusServiceUnavailable, "unavailable", "writes_stopped")
 	case errors.Is(err, context.Canceled):

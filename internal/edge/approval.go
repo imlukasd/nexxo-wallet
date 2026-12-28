@@ -6,7 +6,7 @@ import (
 	"net/http"
 )
 
-// Refusal is the public code of a new transfer that its PIN did not approve.
+// Refusal is the public code of a new transfer that was not approved.
 type Refusal string
 
 func (r Refusal) Error() string { return string(r) }
@@ -16,6 +16,8 @@ const (
 	PINRequired  Refusal = "pin_required"
 	PINIncorrect Refusal = "pin_incorrect"
 	PINLocked    Refusal = "pin_locked"
+	// The user dismissed what an assistant prepared, or its time is over.
+	IntentClosed Refusal = "intent_closed"
 )
 
 // ErrBusy means that no hashing slot was free. Nothing was compared or counted.

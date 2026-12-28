@@ -35,6 +35,7 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
            'app.postings', 'app.receipts', 'app.wallets', 'app.write_stops', 'app.live_sessions', 'app.transfer_pins',
            'app.busy_wallets', 'app.balance_shards', 'app.batches', 'app.batch_lines', 'app.batch_receipts',
            'app.agent_tokens', 'app.live_agent_tokens', 'app.agent_connections',
+           'app.intents', 'app.intent_lines', 'app.intent_states', 'app.wallet_intents',
            'migration.goose_db_version']) AS t(name)
        WHERE has_any_column_privilege(name, 'INSERT,UPDATE') OR has_table_privilege(name, 'DELETE,TRUNCATE,TRIGGER')
    )
@@ -67,6 +68,9 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
    AND has_table_privilege('app.agent_connections', 'SELECT')
    AND has_function_privilege('app.create_agent_token(bytea,integer,bytea,text)', 'EXECUTE')
    AND has_function_privilege('app.revoke_agent_token(bytea,uuid)', 'EXECUTE')
+   AND has_table_privilege('app.wallet_intents', 'SELECT')
+   AND has_function_privilege('app.claim_intent(uuid,uuid,text[],bigint[])', 'EXECUTE')
+   AND has_function_privilege('app.dismiss_intent(uuid,uuid)', 'EXECUTE')
    AND has_table_privilege('app.write_stops', 'SELECT')
    AND has_function_privilege('app.stop_writes(text)', 'EXECUTE')
    AND EXISTS (
@@ -80,7 +84,13 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
        WHERE tgrelid = 'app.decisions'::regclass AND tgname = 'apply_posting'
          AND tgfoid = 'app.apply_posting()'::regprocedure AND tgenabled IN ('O','A')
    )
-   AND (SELECT max(version_id) >= 13 FROM migration.goose_db_version WHERE is_applied)`
+   -- Without it, a payment could skip the check of a prepared transfer.
+   AND (
+       SELECT count(*) = 2 FROM pg_catalog.pg_trigger
+       WHERE tgrelid IN ('app.decisions'::regclass, 'app.batches'::regclass) AND tgname = 'require_claim'
+         AND tgfoid = 'app.require_claim()'::regprocedure AND tgenabled IN ('O','A')
+   )
+   AND (SELECT max(version_id) >= 14 FROM migration.goose_db_version WHERE is_applied)`
 
 // errIncompatible means the database answered but its schema, version or
 // privileges are unsafe. Any other failure means it could not be asked.

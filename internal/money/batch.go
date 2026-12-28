@@ -149,6 +149,9 @@ func (b batch) decide(ctx context.Context, tx pgx.Tx) (storedBatch, error) {
 	for i, l := range b.lines {
 		targets[i], amounts[i] = l.to, l.amount
 	}
+	if err := claim(ctx, tx, b.actor, b.key, targets, amounts); err != nil {
+		return storedBatch{}, err
+	}
 	var outcome string
 	var id *string
 	err := tx.QueryRow(ctx, `SELECT outcome,batch_id::text FROM app.send_batch($1,$2,$3,$4,$5)`,

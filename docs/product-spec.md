@@ -17,6 +17,7 @@ Build a public signup-to-transfer demo in English for the Nexxo Wallet assignmen
 8. Every new transfer needs the sender's six-digit PIN, whatever the amount. Without one, the review leads to a separate screen that sets it with the password, then returns to the same transfer. Signing in, reading and receiving need no PIN. Five wrong tries in a row lock it until the password sets a new one. The page shows the tries left. A PIN can be replaced in the account panel but not removed.
 9. One PIN pays 2 to 20 different people, together at most 1,000,000 VND. Everybody receives the written amount or nobody receives anything. A refusal names every line that can never be paid. Before the PIN the user sees every line in full, the total and the estimated balance left. Names are checked while the list is written: an unknown one stops the review, a failed check only warns. For a first payment the page also shows the month that wallet was opened. If the loaded history shows the same amount to the same person within ten minutes, paying again needs an extra confirmation. There is no such question while the history is loading. If it cannot be loaded, the page says that it could not check.
 10. A user can let an AI assistant read this wallet: balance, history and totals. The page says first what the assistant and its provider will see. It needs the password, ends after 30 days or on request, and can never send money.
+11. An assistant can prepare a transfer for this user, to one person or up to 20. Preparing moves nothing. Only the owner sees it in the wallet and pays it there with the PIN, once and exactly as prepared, or declines it. It ends after 30 minutes. The tool of the assistant and the page for it come with MCP-007 and MCP-008.
 
 ## Wire contract
 
@@ -60,6 +61,7 @@ A list of people uses the same machine and the same pending slot, so a tab has o
 |---|---|
 | Writing | Saved after each change as a draft {version,actor,key,lines} under its own actor-specific sessionStorage key. **K is minted with the draft, not at the confirmation**, because a duplicated tab copies the draft and must ask for the same payment |
 | Confirm | Written to the pending slot first, then removed from the draft, then sent. From here on it is locked |
+| 403 `intent_closed`, also on a retry | Ends the attempt for good. The key belongs to a prepared transfer that was declined or is out of time. Nothing was or will be paid, so the pending slot is cleared. MCP-007 builds this |
 | Stored refusal (422) | Returned to the draft with every line, the bad ones marked, and a new K. The pending slot is cleared last |
 | First attempt refused before it was stored (400, 401, 403, 413, 415, 429) | Returned to the draft with the same K |
 

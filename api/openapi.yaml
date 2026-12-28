@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: Wallet sandbox
-  version: 2.4.0
+  version: 2.5.0
   description: Same-origin contract for demo VND. Reject duplicate JSON fields, duplicate security
     headers, trailing JSON values and bodies over 8192 bytes before accepting a request. Strict parsing,
     authorization and retry semantics require implementation tests. The session scheme names the live
@@ -515,7 +515,8 @@ paths:
         A valid mismatch returns 409. Replay returns the stored 201 or 422 decision. Neither needs a PIN.
         A new key needs the current PIN of the sender (403), at any amount. A busy server answers 429
         and uses up no try. Every 403 and 429 means that this request sent nothing. It says nothing
-        about an earlier request with the same key.
+        about an earlier request with the same key, except intent_closed: nothing was or will be paid.
+        The key of a prepared transfer pays exactly its stored line. Anything else answers 409.
         A new key is a new intent. Read actorId and key from the persisted decision.
       parameters:
       - $ref: '#/components/parameters/Origin'
@@ -608,7 +609,8 @@ paths:
         Pay 2 to 20 different recipients with one key and one PIN. Either every line is paid or none is.
         Checks, order and PIN rules are those of sendTransfer. A total above 1000000 VND or a repeated
         recipient is an invalid body (400). The order of the lines belongs to the payload. A key is one
-        payment: a key of a transfer answers 409 here, and a key of a batch answers 409 there.
+        payment: a key of a transfer answers 409 here, and a key of a batch answers 409 there. The key of
+        a prepared transfer pays exactly its stored lines.
         At most 60 lines a minute are tried per user (429). A request counts once its PIN is approved,
         also if it then fails with 503. A decided key does not count.
         A 422 is stored and final for its key, and nobody was paid. line_refused names every line whose
@@ -694,6 +696,122 @@ paths:
           $ref: '#/components/responses/Error403'
         '404':
           $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/intents:
+    get:
+      operationId: listIntents
+      description: >-
+        List the transfers that an AI assistant prepared for this user and that can still be paid, oldest
+        first. At most five wait at once. To pay one, send its lines and key to sendTransfer if it has
+        one line, or to sendBatch if it has more.
+      parameters:
+      - $ref: '#/components/parameters/Actor'
+      responses:
+        '200':
+          description: Waiting intents.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreparedIntents'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/intent:
+    get:
+      operationId: getIntent
+      description: >-
+        Read one prepared transfer in any state. The state is computed from the ledger. Somebody else's
+        intent and an unknown one get the same answer.
+      parameters:
+      - $ref: '#/components/parameters/Actor'
+      - in: query
+        name: id
+        required: true
+        description: The ID from the link of the assistant. It opens nothing without the session of its owner.
+        schema:
+          $ref: '#/components/schemas/UUID'
+      responses:
+        '200':
+          description: The intent and its state now.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreparedIntent'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/ErrorNoIntent'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/intents/dismiss:
+    post:
+      operationId: dismissIntent
+      description: >-
+        Decline a prepared transfer for good. Waits for a payment of it that is running and answers with
+        the state afterwards, so posted means that the money has moved. Repeating it is harmless. It also
+        works while transfers are stopped. It shares the limit of 20 POSTs a minute per user with sends.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      - $ref: '#/components/parameters/Actor'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntentID'
+      responses:
+        '200':
+          description: State after this request.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClosedIntent'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/ErrorNoIntent'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '429':
+          $ref: '#/components/responses/Error429'
         '500':
           $ref: '#/components/responses/Error500'
         '503':
@@ -972,6 +1090,125 @@ components:
       properties:
         id:
           $ref: '#/components/schemas/UUID'
+    IntentID:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+    ClosedIntent:
+      type: object
+      additionalProperties: false
+      required:
+      - state
+      properties:
+        state:
+          type: string
+          enum:
+          - posted
+          - refused
+          - dismissed
+          - expired
+    PreparedIntents:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/PreparedIntent'
+    PreparedIntent:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - key
+      - state
+      - reason
+      - preparedBy
+      - total
+      - currency
+      - lines
+      - transactionIds
+      - createdAt
+      - expiresAt
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        key:
+          description: The Idempotency-Key that pays this intent. Null unless it is awaiting.
+          oneOf:
+          - $ref: '#/components/schemas/IntentKey'
+          - type: 'null'
+        state:
+          type: string
+          enum:
+          - awaiting
+          - posted
+          - refused
+          - dismissed
+          - expired
+        reason:
+          description: Why the ledger refused it. Null in every other state.
+          oneOf:
+          - type: string
+            enum:
+            - insufficient_funds
+            - recipient_not_found
+            - self_transfer
+            - line_refused
+          - type: 'null'
+        preparedBy:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: The name that the user gave the connection.
+        total:
+          $ref: '#/components/schemas/Amount'
+        currency:
+          type: string
+          enum:
+          - VND
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - to
+            - amount
+            - lastPaidAt
+            properties:
+              to:
+                $ref: '#/components/schemas/Handle'
+              amount:
+                $ref: '#/components/schemas/Amount'
+              lastPaidAt:
+                description: When this user last paid this person, or null for a first payment. For a posted intent
+                    this can be the payment itself.
+                oneOf:
+                - type: string
+                  format: date-time
+                - type: 'null'
+        transactionIds:
+          type: array
+          maxItems: 20
+          description: History entries of the payment, in the order of the lines. Empty unless posted.
+          items:
+            $ref: '#/components/schemas/UUID'
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
     PinState:
       type: object
       additionalProperties: false
@@ -1543,7 +1780,8 @@ components:
       description: >-
         Origin, X-Wallet-Request or actor check failed (forbidden), or the PIN check refused a new
         transfer. No decision was stored and no funds moved. After pin_required ask for the PIN again,
-        also when it was replaced during the request.
+        also when it was replaced during the request. After intent_closed the key belongs to a prepared
+        transfer that was declined or is out of time, and it can never pay any more.
       headers:
         X-Request-ID:
           $ref: '#/components/headers/RequestID'
@@ -1565,6 +1803,26 @@ components:
                 - pin_required
                 - pin_incorrect
                 - pin_locked
+                - intent_closed
+    ErrorNoIntent:
+      description: This user has no intent with this ID.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - intent_not_found
     ErrorNoRecipient:
       description: No wallet has this handle.
       headers:

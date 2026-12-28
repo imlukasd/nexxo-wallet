@@ -214,6 +214,9 @@ func try[T any](ctx context.Context, pool *pgxpool.Pool, call func(context.Conte
 }
 
 func (p payment) decide(ctx context.Context, tx pgx.Tx) (receipt, error) {
+	if err := claim(ctx, tx, p.actor, p.key, []string{p.to}, []int64{p.amount}); err != nil {
+		return receipt{}, err
+	}
 	var outcome string
 	var id *string
 	err := tx.QueryRow(ctx, `SELECT outcome,decision_id::text FROM app.send($1,$2,$3,$4,$5)`,
