@@ -37,7 +37,7 @@ func TestAGENT02Conversation(t *testing.T) {
 	if hello.ProtocolVersion != "2025-11-25" || hello.ServerInfo.Name == "" || !slices.Equal(slices.Sorted(maps.Keys(hello.Capabilities)), []string{"extensions", "resources", "tools"}) {
 		t.Fatalf("unexpected introduction %+v", hello)
 	}
-	// Without it a host does not look for the card.
+	// It advertises the card, as the official SDK for Python does.
 	if extensions, _ := hello.Capabilities["extensions"].(map[string]any); extensions["io.modelcontextprotocol/ui"] == nil {
 		t.Fatalf("expected the extension for cards, got %v", extensions)
 	}

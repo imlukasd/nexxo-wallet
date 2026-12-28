@@ -1,7 +1,8 @@
 // nexxo-fp: 641b26f4
-// Package agent serves /mcp, where an AI assistant reads one user's wallet. It
-// works through a database login of its own that can neither read a table nor
-// move money, so a fault here cannot become a payment.
+// Package agent serves /mcp, where an AI assistant reads one user's wallet and
+// prepares transfers that only the wallet itself can confirm. It works through a
+// database login of its own that can neither read a table nor move money, so a
+// fault here cannot become a payment.
 package agent
 
 import (
@@ -38,11 +39,16 @@ const (
 // weak as it must be. The pool reports it for every connection it hands out.
 var ErrUnsafe = errors.New("agent database role is unsafe")
 
-type service struct{ pool *pgxpool.Pool }
+type service struct {
+	pool   *pgxpool.Pool
+	origin string // of the wallet, for links. Never taken from a request
+	names  func(actor string, n int) (retryAfter int)
+}
 
 // caller is what a tool may know about its request.
 type caller struct {
 	digest    []byte
+	userID    string
 	requestID string
 }
 
@@ -50,8 +56,9 @@ type callerKey struct{}
 
 // Handler must sit outside edge.Middleware. No browser page calls this address,
 // so it reads no cookie and refuses every request that names an origin.
-func Handler(pool *pgxpool.Pool, https bool) http.Handler {
-	s := &service{pool: pool}
+func Handler(pool *pgxpool.Pool, origin string) http.Handler {
+	https := strings.HasPrefix(origin, "https://")
+	s := &service{pool: pool, origin: origin, names: edge.Quota(namesPerMinute)}
 	server := s.server()
 	rpc := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: maxBody})
@@ -93,7 +100,7 @@ func Handler(pool *pgxpool.Pool, https bool) http.Handler {
 		}{body, limited}
 		requestID := w.Header().Get("X-Request-ID")
 		seen := &statusWriter{ResponseWriter: w}
-		rpc.ServeHTTP(seen, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{digest, requestID})))
+		rpc.ServeHTTP(seen, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{digest, user.ID, requestID})))
 		if seen.status >= 400 {
 			record(requestID, "protocol_rejected", seen.status)
 		}

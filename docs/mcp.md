@@ -25,7 +25,7 @@ Plan, written on 2026-12-27 against `805de85` and changed by the candidate on 20
 | M6 | Official MCP Go SDK 1.9.1. A token lives 30 days, five per user, 60 requests a minute and user. Days are days in Viet Nam unless the question names another time zone | 2026-12-28 |
 | M7 | The claim of an intent and its payment are one transaction. An intent keeps the name of its assistant, not a link to the token. At most five wait, for 30 minutes. Ending a connection leaves its waiting intents to the user | 2026-12-28 |
 | M8 | The user pays a prepared transfer as it is or declines it. The wallet has no edit button: a change is a new request in the chat. A link that carries the names and amounts itself was rejected, because opening it twice could pay twice and anybody could write one | 2026-12-28 |
-| M9 | An assistant can try 60 names a minute and user, counted over `find_recipient` and every line of `prepare_transfer`. A limit on calls would allow 1,200. The state is asked for by `intentId` only. Warnings stay on the review page, where an assistant cannot hide them | 2026-12-28 |
+| M9 | An assistant can try 60 names a minute and user, counted over `find_recipient` and every line of `prepare_transfer`. A limit on calls would allow 1,200. The minute is a fixed window, so up to 120 can pass across a boundary. The state is asked for by `intentId` only. Warnings stay on the review page, where an assistant cannot hide them | 2026-12-28 |
 
 MCP-001, MCP-002 and MCP-005 were dropped with M2. MCP-003 took over the read tools and the token. Values marked **D** below are recommendations. The candidate confirms or changes them in the brief of the task.
 
@@ -152,7 +152,7 @@ What holds for either choice:
 | `get_balance` | MCP-003 | none | `balance`, `currency`, `asOf` | Owner of the token only |
 | `list_transactions` | MCP-003 | `direction?`, `counterparty?`, `from?`, `to?`, `timezone?`, `cursor?` | Up to 20 rows, `next`, `complete` | An unknown name gives an empty page |
 | `summarize_transactions` | MCP-003 | `from`, `to`, `timezone?`, `groupBy?` (month or person) | Sent, received, counts, opening credit | The server adds, never the model. At most 366 days and 20 people. Too slow means no answer, never a partial total |
-| `find_recipient` | MCP-008 | `query` | Handles, `paidBefore` | Partial match only among people this user **has paid**. Anyone else needs the exact handle. At most 10 people. 60 names a minute, shared with `prepare_transfer` |
+| `find_recipient` | MCP-008 | `query` | Handles, `paidBefore` | Partial match only among people this user **has paid**. Anyone else needs the exact handle, and a stranger comes after the people that were paid. At most 10 people. 60 names a minute, shared with `prepare_transfer` |
 | `prepare_transfer` | MCP-008 | `lines[1..20] {to, amount}` | `intentId`, lines, total, `expiresAt`, `reviewUrl`, a note that no money has moved | Refuses a PIN field. Never returns the idempotency key. At most five open intents |
 | `get_transfer_status` | MCP-008 | `intentId` | State, reason, transaction IDs | Derived from the ledger. Somebody else's ID answers `not_found` |
 
@@ -215,7 +215,8 @@ An intent is never deleted. Its key would then pass as that of an ordinary payme
 | Not enough money | Stored refusal, final for this key. The agent prepares a new intent |
 | Server stops before the commit | Nothing happened. The intent is still open and can be paid from any device |
 | Nobody has the name of a recipient | Not stored. Somebody else could take the name before the user confirms |
-| Writes are stopped | `prepare_transfer` answers `transfers_paused`. Confirming answers 503, as today |
+| Writes are stopped | A stop saved in the database: `prepare_transfer` answers `transfers_paused`. With `WALLET_WRITES=stopped` it still stores the transfer. Confirming answers 503 in both cases |
+| The answer is lost and the repeated call is refused by the name limit or a stop | The refusal says that an earlier call may still wait in the wallet |
 | Password change or sign-out everywhere | `auth_version` grows, and every agent token ends |
 
 ### Traps in the current page

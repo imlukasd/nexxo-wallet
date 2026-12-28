@@ -14,7 +14,7 @@ import (
 	"nexxo.local/wallet/internal/agent"
 )
 
-// The login of the assistant must be able to run its six functions and nothing
+// The login of the assistant must be able to run its seven functions and nothing
 // else. This looks at everything in our schemas, so a right that a later
 // migration grants by mistake closes /mcp as well.
 const assistantSQL = `
@@ -37,6 +37,7 @@ SELECT current_user = 'wallet_agent' AND session_user = current_user
    AND (SELECT array_agg(p.oid::regprocedure::text ORDER BY p.oid::regprocedure::text) FROM pg_catalog.pg_proc AS p
        WHERE p.pronamespace IN (SELECT oid FROM pg_catalog.pg_namespace WHERE nspname IN ('app', 'migration', 'public')) AND has_function_privilege(p.oid, 'EXECUTE')) = ARRAY[
        'app.agent_balance(bytea)', 'app.agent_identity(bytea)', 'app.agent_intent(bytea,uuid)', 'app.agent_prepare(bytea,text[],bigint[])',
+       'app.agent_recipients(bytea,text)',
        'app.agent_summary(bytea,timestamp with time zone,timestamp with time zone,text,text)',
        'app.agent_transactions(bytea,text,text,timestamp with time zone,timestamp with time zone,uuid,integer)']`
 

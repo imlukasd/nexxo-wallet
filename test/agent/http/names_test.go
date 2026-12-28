@@ -53,3 +53,21 @@ func TestPREP08NameLimit(t *testing.T) {
 	}
 	f.answer(secret, "prepare_transfer", asked(t, lunch...))
 }
+
+// PREP-08: the first answer was lost and the assistant asks again, as it was
+// told. A refusal of the second call must not deny what the first one stored.
+func TestPREP08RetryRefused(t *testing.T) {
+	const open = "earlier call may still wait"
+	f, _, secret := ready(t)
+	f.answer(secret, "prepare_transfer", asked(t, dinner...))
+	for i := range 2 {
+		f.denied("guessing", secret, "prepare_transfer", strangers(t, i), "recipient_not_found")
+	}
+	f.denied("no names left", secret, "prepare_transfer", strangers(t, 2), "rate_limited", open)
+
+	secret = f.connect("hoa").Token
+	f.answer(secret, "prepare_transfer", asked(t, line{"gia", "1"}))
+	f.exec("SELECT app.stop_writes('integrity')")
+	f.denied("writes are stopped", secret, "prepare_transfer", asked(t, line{"gia", "1"}), "transfers_paused", open)
+	f.intents(2)
+}

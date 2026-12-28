@@ -37,9 +37,9 @@ func (f *fixture) people(handles ...string) map[string]string {
 // PREP-07: who is found, by which part of the name and for which user.
 func TestPREP07Recipients(t *testing.T) {
 	f := setup(t)
-	ids := f.people("an_nguyen", "an_tran", "lan_anh", "an_stranger", "an_refused", "ke_gian", "ahoa", "a_b", "axb")
+	ids := f.people("an_nguyen", "an_tran", "lananh", "an_stranger", "an_refused", "ke_gian", "ahoa", "a_b", "axb")
 	const at = "2026-12-01T00:00:00Z"
-	for _, paid := range []string{"an_nguyen", "an_nguyen", "an_tran", "lan_anh", "ahoa", "axb"} {
+	for _, paid := range []string{"an_nguyen", "an_nguyen", "an_tran", "lananh", "ahoa", "axb"} {
 		f.pay(gia, ids[paid], paid, "1000", "posted", at)
 	}
 	f.pay(gia, hoa, "hoa", "1000", "posted", at)
@@ -58,7 +58,7 @@ func TestPREP07Recipients(t *testing.T) {
 		want   []string
 	}{
 		{"part of a name, each person once", mine, "an_", []string{"an_nguyen paid", "an_tran paid"}},
-		{"in the middle of a name", mine, "an", []string{"an_nguyen paid", "an_tran paid", "lan_anh paid"}},
+		{"in the middle of a name", mine, "an", []string{"an_nguyen paid", "an_tran paid", "lananh paid"}},
 		{"the whole name comes first", mine, "hoa", []string{"hoa paid", "ahoa paid"}},
 		{"the whole name of a stranger", mine, "an_stranger", []string{"an_stranger new"}},
 		{"part of the name of a stranger", mine, "an_strange", nil},
@@ -133,7 +133,7 @@ func TestPREP07Bounded(t *testing.T) {
 	must(t, json.Unmarshal(plan, &parsed))
 	used := parsed[0].Plan.Hit + parsed[0].Plan.Read
 	t.Logf("15 people, 60000 payments: %d buffers", used)
-	if used == 0 || used > 400 {
-		t.Errorf("expected at most 400 buffers, got %d", used)
+	if used == 0 || used > 150 {
+		t.Errorf("expected at most 150 buffers, got %d", used)
 	}
 }

@@ -111,7 +111,12 @@ async function run() {
   const page = await chat.newPage()
   page.setDefaultTimeout(10000)
   let online = true
-  await page.exposeFunction('callTool', (name, args) => online ? call(name, args) : null)
+  let delay = null
+  let instead = null
+  await page.exposeFunction('callTool', async (name, args) => {
+    await delay
+    return online ? instead ?? call(name, args) : null
+  })
   // Chrome stops when a card is shown on about:blank, so the host gets an address of its own.
   await page.route('http://host.test/', route => route.fulfill({ contentType: 'text/html', body: host }))
   await page.goto('http://host.test/')
@@ -124,6 +129,7 @@ async function run() {
   // The words of the assistant are not what was stored: the card has to show the answer of the wallet.
   await show(single, { lines: [{ to: 'ask_binh', amount: 5 }] })
   await expect(status).toHaveText(unpaid)
+  await expect(status).toHaveText(/as of \d/) // It can stay on the screen while the user pays elsewhere.
   await expect(card.getByRole('listitem')).toHaveText([/ask_an.*100,000 VND/])
   await expect(card.locator('body')).not.toContainText('ask_binh')
   expect((await asked()).calls).toEqual(['get_transfer_status'])
@@ -157,13 +163,22 @@ async function run() {
   step = 'a list, and the user comes back'
   const dinner = { lines: [{ to: 'ask_an', amount: 150000 }, { to: 'ask_binh', amount: 80000 }] }
   const list = await call('prepare_transfer', dinner)
+  // The same card gets the result of another transfer. "Paid" was not about this one.
+  await page.evaluate(params => frames[0].postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params }, '*'), list)
+  await expect(card.getByRole('listitem')).toHaveCount(2)
+  await expect(status).toHaveText(unpaid)
   await show(list, dinner)
   await expect(card.getByRole('listitem')).toHaveText([/ask_an.*150,000 VND/, /ask_binh.*80,000 VND/])
   await expect(card.locator('body')).toContainText('230,000 VND')
   await expect(status).toHaveText(unpaid)
   await pay(list.structuredContent.reviewUrl, 'Pay 2 people 230,000 VND')
   await chat.clock.fastForward('01:00')
+  // Until the wallet has answered, the card must not repeat what was true before.
+  let answer
+  delay = new Promise(resolve => { answer = resolve })
   await card.locator('body').evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(status).toHaveText(/Checking/)
+  answer()
   await expect(status).toHaveText(/^Paid/)
   const paid = '670000 1250000 1080000|3|0'
   expect(ledger()).toBe(paid)
@@ -176,8 +191,21 @@ async function run() {
   await expect(status).toHaveText(/could not be checked/)
   await expect(status).not.toHaveText(/No money has moved|^Paid/)
   online = true
+  // The state of another transfer says nothing about this one, and neither does a message from another frame.
+  instead = await call('get_transfer_status', { intentId: list.structuredContent.intentId })
+  await button(card, 'Check again').click()
+  await expect.poll(async () => (await asked()).calls).toHaveLength(2)
+  await expect(status).toHaveText(/could not be checked/)
+  instead = null
+  await page.evaluate(forged => new Promise(resolve => {
+    const other = document.createElement('iframe')
+    other.srcdoc = '<script>parent.frames[0].postMessage(' + JSON.stringify({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: forged }) + ", '*')</" + 'script>'
+    other.onload = () => { other.remove(); resolve() }
+    document.body.append(other)
+  }), { structuredContent: { ...last.structuredContent, lines: [{ to: 'ask_forged', amount: '1' }] } })
   await button(card, 'Check again').click()
   await expect(status).toHaveText(unpaid)
+  await expect(card.getByRole('listitem')).toHaveText([/ask_binh.*7,000 VND/])
 
   step = 'the user declines'
   expect((await context.request.post('/v1/intents/dismiss', { data: { id: last.structuredContent.intentId }, headers: own })).status()).toBe(200)

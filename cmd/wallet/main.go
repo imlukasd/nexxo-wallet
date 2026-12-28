@@ -111,7 +111,7 @@ func withAssistant(origin string, pool *pgxpool.Pool, page http.Handler) http.Ha
 		edge.Fail(w, http.StatusNotFound, "not_found")
 	})
 	if pool != nil {
-		door = agent.Handler(pool, https).ServeHTTP
+		door = agent.Handler(pool, origin).ServeHTTP
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == agent.Path {

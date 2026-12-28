@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<!-- nexxo-fp: ef8b57e5 -->
+<!-- The card of a prepared transfer. A host shows it in a sandboxed frame beside the chat. It can neither load nor send
+     anything by itself: it asks the host, by the messages of MCP Apps. It never asks for a PIN. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Prepared transfer</title>
+<style>
+  :root { color-scheme: light dark; font: 15px/1.45 system-ui, sans-serif; color: light-dark(#17211d, #eef3f0); }
+  body { margin: 0; padding: 16px; background: light-dark(#fff, #18201d); }
+  h1 { margin: 0 0 8px; font-size: 16px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li, .total { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
+  li span:first-child { overflow-wrap: anywhere; }
+  li span:last-child, .total span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .total { border-top: 1px solid light-dark(#c9d3ce, #44524c); font-weight: 600; }
+  [role=status] { margin: 12px 0; }
+  button { font: inherit; padding: 8px 14px; margin: 0 8px 0 0; border: 1px solid currentColor; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+  button:first-child { background: light-dark(#0b5d3f, #9fe3c5); border-color: transparent; color: light-dark(#fff, #0c1a14); }
+  button:focus-visible { outline: 3px solid light-dark(#1b7fd6, #8cc7ff); outline-offset: 2px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>Prepared transfer</h1>
+<ul></ul>
+<div class="total" hidden><span>Total</span><span></span></div>
+<p role="status">Waiting for the wallet…</p>
+<div><button type="button" hidden>Open wallet</button><button type="button" hidden>Check again</button></div>
+<script>
+  'use strict'
+  const words = {
+    posted: 'Paid. The wallet has recorded it.',
+    refused: 'The wallet refused this transfer. No money has moved.',
+    dismissed: 'You declined this transfer. No money has moved.',
+    expired: 'This transfer ran out of time. No money has moved.'
+  }
+  const unknown = 'The wallet could not be checked. Open it to see whether this was paid.'
+  const status = document.querySelector('[role=status]')
+  const total = document.querySelector('.total')
+  const [open, again] = document.querySelectorAll('button')
+  const money = amount => Number(amount).toLocaleString('en-US') + ' VND'
+  let transfer = null
+  let checking = false
+  let final = false
+  let checkedAt = 0
+
+  // Requests to the host and their answers.
+  let last = 0
+  const pending = new Map()
+  const post = message => window.parent.postMessage({ jsonrpc: '2.0', ...message }, '*')
+  const ask = (method, params) => new Promise((resolve, reject) => {
+    const id = ++last
+    const late = setTimeout(() => { pending.delete(id); reject(new Error('no answer')) }, 10000)
+    pending.set(id, { resolve, reject, late })
+    post({ id, method, params })
+  })
+
+  // The only place that says whether money has moved. It asks the wallet and never believes the chat.
+  async function check() {
+    if (!transfer || checking || final) return
+    checking = true
+    again.disabled = true
+    status.textContent = 'Checking the wallet…'
+    let text = unknown
+    let state = ''
+    try {
+      const reply = await ask('tools/call', { name: 'get_transfer_status', arguments: { intentId: transfer.intentId } })
+      const found = reply.isError ? {} : read(reply)
+      if (found.intentId === transfer.intentId && (found.state === 'awaiting' || Object.hasOwn(words, found.state))) {
+        state = found.state
+        // This can stay on the screen while the user pays in another window, so it says when it was true.
+        text = words[state] ?? `No money has moved as of ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Confirm it in the wallet with your PIN.`
+      }
+    } catch { /* The text already says that nobody knows. */ }
+    checking = false
+    checkedAt = Date.now()
+    final = state !== '' && state !== 'awaiting'
+    status.textContent = text
+    again.disabled = false
+    open.hidden = again.hidden = final
+  }
+
+  // A host may pass on only the text of a result, which holds the same JSON.
+  function read(result) {
+    if (result.structuredContent) return result.structuredContent
+    try { return JSON.parse(result.content[0].text) ?? {} } catch { return {} }
+  }
+
+  function show(result) {
+    const found = result.isError ? {} : read(result)
+    if (!found.intentId || !Array.isArray(found.lines)) {
+      // A refusal in the words of the wallet: it knows whether anything was stored.
+      status.textContent = result.isError && result.content?.[0]?.text || 'The answer of the wallet could not be read. Look under Waiting for you in the wallet.'
+      return
+    }
+    transfer = found
+    final = false
+    document.querySelector('ul').replaceChildren(...found.lines.map(line => {
+      const item = document.createElement('li')
+      for (const text of [line.to, money(line.amount)]) item.append(Object.assign(document.createElement('span'), { textContent: text }))
+      return item
+    }))
+    total.hidden = found.lines.length < 2
+    total.lastElementChild.textContent = money(found.total)
+    open.hidden = again.hidden = false
+    check()
+  }
+
+  const theme = context => { if (['light', 'dark'].includes(context?.theme)) document.documentElement.style.colorScheme = context.theme }
+  window.addEventListener('message', event => {
+    if (event.source !== window.parent || event.data?.jsonrpc !== '2.0') return
+    const { id, method, params, result, error } = event.data
+    if (!method) {
+      const waiting = pending.get(id)
+      if (!waiting) return
+      pending.delete(id)
+      clearTimeout(waiting.late)
+      if (error || !result) waiting.reject(new Error('refused'))
+      else waiting.resolve(result)
+    } else if (method === 'ui/notifications/tool-result') show(params ?? {})
+    else if (method === 'ui/notifications/tool-cancelled') status.textContent = 'The call was stopped. Look under Waiting for you in the wallet.'
+    else if (method === 'ui/notifications/host-context-changed') theme(params)
+    else if (id !== undefined) post(method === 'ui/resource-teardown' || method === 'ping' ? { id, result: {} } : { id, error: { code: -32601, message: 'Method not found' } })
+  })
+  open.addEventListener('click', async () => {
+    try {
+      if ((await ask('ui/open-link', { url: transfer.reviewUrl })).isError) throw new Error('refused')
+    } catch {
+      if (!final) status.textContent = 'The link was not opened. You can also open your wallet yourself and look under Waiting for you.'
+    }
+  })
+  again.addEventListener('click', check)
+  // The user comes back from the wallet. No timer: the assistant shares the same number of calls a minute.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - checkedAt > 5000) check()
+  })
+  new ResizeObserver(() => post({ method: 'ui/notifications/size-changed', params: { height: Math.ceil(document.documentElement.getBoundingClientRect().height) } })).observe(document.documentElement)
+  ask('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'nexxo-wallet', version: '1.0.0' }, appCapabilities: {} })
+    .then(host => { theme(host.hostContext); post({ method: 'ui/notifications/initialized', params: {} }) }, () => {})
+</script>
+</body>
+</html>

@@ -188,6 +188,10 @@ func TestPREP08TwoMatches(t *testing.T) {
 		t.Errorf("expected 10 of 11 friends and a note about it, got %v", many)
 	}
 	f.denied("a guess", secret, "prepare_transfer", asked(t, line{"an_", "100000"}), "recipient_not_found", "an_")
+	// Anybody can sign up under the short name. That must not buy the first place.
+	f.exec("INSERT INTO app.users(handle,password_phc) VALUES ('an_','unused')")
+	same(t, "a stranger with the short name", f.answer(secret, "find_recipient", map[string]any{"query": "an_"}),
+		map[string]any{"matches": []any{paid("an_nguyen"), paid("an_tran"), map[string]any{"handle": "an_", "paidBefore": false}}, "complete": true})
 	for label, query := range map[string]any{"empty": "", "accents": "Ân", "a wildcard": "%", "21 letters": strings.Repeat("a", 21), "a number": 7} {
 		f.denied(label, secret, "find_recipient", map[string]any{"query": query}, "invalid_argument")
 	}
@@ -397,14 +401,17 @@ func TestPREP08Logs(t *testing.T) {
 	f.answer(secret, "get_transfer_status", map[string]any{"intentId": id})
 	f.ask(secret, "find_recipient", map[string]any{"query": "no_such_person"})
 	f.ask(secret, "prepare_transfer", asked(t, line{"no_such_person", "120000"}))
-	f.exec("ALTER FUNCTION app.agent_recipients(bytea,text) RENAME TO moved")
+	// The same function with a fault, so that the login still passes its check.
+	f.exec(`CREATE OR REPLACE FUNCTION app.agent_recipients(p_digest bytea, p_query text) RETURNS TABLE (handle text, paid_before boolean)
+        LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+        AS $$ BEGIN RAISE EXCEPTION 'synthetic fault for %', p_query; END $$`)
 	r := f.mcp(secret, "tools/call", map[string]any{"name": "find_recipient", "arguments": map[string]any{"query": "khoa"}})
-	if strings.Contains(string(r.body), "does not exist") {
-		t.Errorf("database text in the answer: %s", r.body)
+	if r.status != 200 || strings.Contains(string(r.body), "synthetic") {
+		t.Errorf("expected a refusal without database text, got %d %s", r.status, r.body)
 	}
-	f.logged(map[string]any{"route": "/mcp", "request_id": r.header.Get("X-Request-ID")})
+	f.logged(map[string]any{"route": "/mcp", "outcome": "agent_store_error", "request_id": r.header.Get("X-Request-ID")})
 	log := regexp.MustCompile(`"(time|request_id)":"[^"]*"`).ReplaceAllString(f.log.String(), "")
-	for _, private := range []string{id, key, "hoa", "250000", "120000", "370000", "no_such_person", secret, gia.id} {
+	for _, private := range []string{id, key, "hoa", "250000", "120000", "370000", "no_such_person", "khoa", "synthetic", secret, gia.id} {
 		if strings.Contains(log, private) {
 			t.Errorf("the log contains %q", private)
 		}

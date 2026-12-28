@@ -76,10 +76,11 @@ Open "Connect an AI assistant" in the account of the wallet, enter a name and th
 claude mcp add --transport http nexxo-wallet http://localhost:8080/mcp --header "Authorization: Bearer <token>"
 ```
 
-Then ask, for example, "How much did I send to bao this month?". Claude on the web calls from Anthropic's network, so it needs a deployed wallet with a public HTTPS address. That route is untested. The app and the database carry their own time zone data, so update both images together.
+Then ask, for example, "How much did I send to bao this month?" or "Send 100k to bao". The second one answers with a link to the wallet, where the transfer waits for the PIN. Claude on the web calls from Anthropic's network, so it needs a deployed wallet with a public HTTPS address. That route is untested. The app and the database carry their own time zone data, so update both images together.
 
 - The assistant login is checked on every connection. If it can do more than it should, `/mcp` answers 503 and logs `agent_role_unsafe`. The wallet and its readiness are not affected.
 - To switch assistants off, unset WALLET_AGENT_PASSWORD for the app and for bootstrap, run bootstrap again and restart the app. Bootstrap then removes the password of the login.
+- A host that supports MCP Apps shows a prepared transfer as a card. The card was tested in a page that plays the host, not in Claude. Without it, the text of the answer says the same.
 - A restored backup starts without any connection. Users create new ones. Restore with this image or a newer one. An older one would bring ended tokens back.
 - The design is in [mcp.md](mcp.md).
 

@@ -28,7 +28,7 @@ Open `http://localhost:8080`. The command starts PostgreSQL, applies the migrati
 
 A wallet, because it shows the hard part of a payment system in a small space: money must move exactly once, even when requests race or replies get lost.
 
-- **In scope:** signup, sign-in, password change, transfer PIN, balance, transfers, payments to several people with one PIN, receipts, paged history, recovery after a lost reply and [read access for an AI assistant](#ask-an-ai-assistant).
+- **In scope:** signup, sign-in, password change, transfer PIN, balance, transfers, payments to several people with one PIN, receipts, paged history, recovery after a lost reply and [an AI assistant that reads and prepares transfers](#ask-an-ai-assistant).
 - **Left out:** top-ups, withdrawals, fees, currencies, reversals, email and recovery of a forgotten password. Simulated funds are enough to test every rule about moving money.
 - **Stack:** Go and PostgreSQL behind a React and TypeScript page, served from one image and one origin.
 
@@ -55,11 +55,13 @@ A wallet, because it shows the hard part of a payment system in a small space: m
 
 ## Ask an AI assistant
 
-A user can connect Claude, or another assistant that supports MCP, and ask in the chat: "How much did I send to bao last month?" The answer comes from three tools: balance, transfers and totals. [How to connect](docs/local-development.md#connect-an-ai-assistant).
+A user can connect Claude, or another assistant that supports MCP, and ask in the chat: "How much did I send to bao last month?" The answer comes from three tools: balance, transfers and totals. "Send 100k to bao" finds the person, stores the transfer and gives a link. The user checks it in the wallet and types the PIN there. [How to connect](docs/local-development.md#connect-an-ai-assistant).
 
-- **It cannot pay.** `/mcp` uses its own database login, which can run four read functions and nothing else. No prompt or tool description is counted as protection.
+- **It cannot pay.** `/mcp` uses its own database login, which can run seven functions: five that read, one that stores a transfer to confirm and one that reads its state. None of them moves money. No prompt or tool description is counted as protection.
 - **It reads one wallet.** The user creates a token with the password. It ends after 30 days, on request, or with a password change. The session cookie does not work on `/mcp`, and the token does not work on the rest of the API.
 - **The server adds up, not the model.** Totals are computed in the database. A summary that takes too long gives an error, never part of a total.
+- **It can be wrong about what it prepared.** The wallet shows the stored people and amounts, not the words of the chat. The result comes from the ledger. A user who confirms without reading can still be misled.
+- **Collecting names is slow, not impossible.** It may try 60 handles a minute, counted in lists as well. Part of a name finds only people the user has paid.
 - **What it costs:** the company that runs the assistant receives the balance, names and amounts. The page says so before a token is created.
 
 ## How sign-in works
@@ -85,7 +87,7 @@ An open session shows who signed in, not who is paying now. So each new transfer
 - **What it does not stop:** someone who knows the password can set a new PIN. Each correct PIN of the owner allows up to four more guesses. Someone at an open session can lock the PIN. A copied database would reveal the PINs, because six digits are quick to try.
 - **The database trusts the app** to compare the PIN. A compromised server could claim that it did.
 
-Trade-offs: a PIN is not a second factor, since the password can replace it, and a forgotten password cannot be recovered. Signup, transfers and the recipient check reveal whether a handle exists. The check is limited to 30 a minute per user. The app role can read password hashes, which it needs for sign-in. Next I would add passkeys, recovery, a check against leaked passwords and a narrower way to read hashes.
+Trade-offs: a PIN is not a second factor, since the password can replace it, and a forgotten password cannot be recovered. Signup, transfers and the recipient check reveal whether a handle exists. The check is limited to 30 a minute per user, and an assistant can try 60 more. The app role can read password hashes, which it needs for sign-in. Next I would add passkeys, recovery, a check against leaked passwords and a narrower way to read hashes.
 
 ## Evidence
 

@@ -90,7 +90,7 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
        WHERE tgrelid IN ('app.decisions'::regclass, 'app.batches'::regclass) AND tgname = 'require_claim'
          AND tgfoid = 'app.require_claim()'::regprocedure AND tgenabled IN ('O','A')
    )
-   AND (SELECT max(version_id) >= 14 FROM migration.goose_db_version WHERE is_applied)`
+   AND (SELECT max(version_id) >= 15 FROM migration.goose_db_version WHERE is_applied)`
 
 // errIncompatible means the database answered but its schema, version or
 // privileges are unsafe. Any other failure means it could not be asked.

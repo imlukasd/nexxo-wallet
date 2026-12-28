@@ -93,6 +93,13 @@ func Budget(perMinute int) Spend {
 	return limits.admit
 }
 
+// Quota is a budget outside HTTP. It takes n units, or none and says how many
+// seconds to wait.
+func Quota(perMinute int) func(actor string, n int) (retryAfter int) {
+	limits := actorLimits{perMinute: perMinute, actors: make(map[string]window)}
+	return limits.retryAfter
+}
+
 type actorLimits struct {
 	perMinute int
 
