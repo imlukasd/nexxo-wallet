@@ -23,15 +23,17 @@ if [ "${1:-}" = suite ]; then
     exit
 fi
 
-# Read "package dependency" lines. Auth and money stay independent, edge knows
-# neither, and no internal package reaches the composition root.
+# Read "package dependency" lines. Auth, money and agent stay independent, edge
+# knows none of them, and no internal package reaches the composition root.
 if [ "${1:-}" = boundaries ]; then
     awk -v root=nexxo.local/wallet/ '
         function in_module(path, module) { return index(path "/", root module "/") == 1 }
         NF == 2 { edges++ }
-        (in_module($1, "internal/auth") && in_module($2, "internal/money")) ||
-        (in_module($1, "internal/money") && in_module($2, "internal/auth")) ||
-        (in_module($1, "internal/edge") && (in_module($2, "internal/auth") || in_module($2, "internal/money"))) ||
+        function part(path) {
+            return in_module(path, "internal/auth") ? "auth" : in_module(path, "internal/money") ? "money" :
+                in_module(path, "internal/agent") ? "agent" : in_module(path, "internal/edge") ? "edge" : ""
+        }
+        (part($1) != "" && part($2) != "" && part($2) != "edge" && part($1) != part($2)) ||
         (in_module($1, "internal") && in_module($2, "cmd")) { print "forbidden import: " $0; bad = 1 }
         END { if (!edges) print "empty import graph"; exit bad || !edges }
     '
@@ -65,13 +67,13 @@ go)
     go test -race -count=1 ./scripts/... ./test/...
     ;;
 db)
-    suites scripts/db001/postgres.sh test/auth/postgres.sh test/auth/signup.sh test/hot/postgres.sh \
+    suites scripts/db001/postgres.sh test/agent/http.sh test/agent/postgres.sh test/auth/postgres.sh test/auth/signup.sh test/hot/postgres.sh \
         test/evals/postgres.sh test/money/http.sh test/money/postgres.sh test/pin/postgres.sh
     ;;
 ops)
     # Listed by name, so a deleted suite fails. A new one must be added here.
     set --
-    for name in batch breaker busy gate hold migrate privileges ready reconcile restore resume start stop tls; do
+    for name in agent batch breaker busy gate hold migrate privileges ready reconcile restore resume start stop tls; do
         set -- "$@" "scripts/ops001/$name.sh"
     done
     for file in scripts/ops001/*.sh; do

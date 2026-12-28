@@ -20,6 +20,7 @@ docker run --rm -i --network none --user postgres --entrypoint sh "$image" -ec '
     psql -X -v ON_ERROR_STOP=1 -q <<SQL
 CREATE ROLE wallet_owner NOLOGIN;
 CREATE ROLE wallet_app LOGIN;
+CREATE ROLE wallet_agent LOGIN;
 CREATE DATABASE hot_base;
 GRANT CREATE ON DATABASE hot_base TO wallet_owner;
 \connect hot_base

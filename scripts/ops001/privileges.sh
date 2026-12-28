@@ -42,6 +42,11 @@ extra "batch line insert" "GRANT INSERT ON app.batch_lines TO wallet_app" "REVOK
 extra "batch receipt view delete" "GRANT DELETE ON app.batch_receipts TO wallet_app" "REVOKE DELETE ON app.batch_receipts FROM wallet_app"
 extra "batch function revoked" "REVOKE EXECUTE ON FUNCTION app.send_batch(uuid,uuid,text[],bigint[],integer) FROM wallet_app" \
     "GRANT EXECUTE ON FUNCTION app.send_batch(uuid,uuid,text[],bigint[],integer) TO wallet_app"
+extra "agent token insert" "GRANT INSERT ON app.agent_tokens TO wallet_app" "REVOKE INSERT ON app.agent_tokens FROM wallet_app"
+extra "agent connection delete" "GRANT DELETE ON app.agent_connections TO wallet_app" "REVOKE DELETE ON app.agent_connections FROM wallet_app"
+for name in 'create_agent_token(bytea,integer,bytea,text)' 'revoke_agent_token(bytea,uuid)'; do
+    extra "app.$name revoked" "REVOKE EXECUTE ON FUNCTION app.$name FROM wallet_app" "GRANT EXECUTE ON FUNCTION app.$name TO wallet_app"
+done
 extra "create in public" "GRANT CREATE ON SCHEMA public TO wallet_app" "REVOKE CREATE ON SCHEMA public FROM wallet_app"
 extra "ledger trigger" "GRANT TRIGGER ON app.decisions TO wallet_app" "REVOKE TRIGGER ON app.decisions FROM wallet_app"
 # The privilege functions ignore rights that need an explicit SET ROLE.
@@ -60,7 +65,7 @@ dc run --rm bootstrap bootstrap.sh >/dev/null 2>&1 || fail "bootstrap rerun"
 dc logs --no-color >"$tmp/all.log" 2>&1
 grep -q "statement: SELECT 'logging marker'" "$tmp/all.log" ||
     fail "statement logging was not active"
-for secret in local-demo-app local-demo-migrator local-demo-superuser 'synthetic demo passphrase' 482915; do
+for secret in local-demo-app local-demo-agent local-demo-migrator local-demo-superuser 'synthetic demo passphrase' 482915; do
     if grep -Fq "$secret" "$tmp/all.log"; then fail "a password appears in the logs"; fi
 done
 pass "no password in any container log"

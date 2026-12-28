@@ -26,9 +26,9 @@ PATH=$tmp/bin:$PATH
 export PATH
 good='echo "--- PASS: TestStandIn (0.00s)"; echo "PASS stand-in"'
 # The suites are named here, not read from check.sh, so dropping one is noticed.
-db='scripts/db001/postgres.sh test/auth/postgres.sh test/auth/signup.sh test/hot/postgres.sh test/evals/postgres.sh test/money/http.sh test/money/postgres.sh test/pin/postgres.sh'
+db='scripts/db001/postgres.sh test/agent/http.sh test/agent/postgres.sh test/auth/postgres.sh test/auth/signup.sh test/hot/postgres.sh test/evals/postgres.sh test/money/http.sh test/money/postgres.sh test/pin/postgres.sh'
 browser='scripts/flow001/browser.sh test/evals/browser.sh'
-ops='batch breaker busy hold migrate privileges ready reconcile restore resume start stop tls'
+ops='agent batch breaker busy hold migrate privileges ready reconcile restore resume start stop tls'
 for file in $db $browser; do [ -f "$file" ] || fail "missing $file"; done
 for name in $ops; do [ -f "scripts/ops001/$name.sh" ] || fail "missing scripts/ops001/$name.sh"; done
 reset() {
@@ -86,7 +86,8 @@ wallet=nexxo.local/wallet
 edges() { printf '%s\n' "$1" | sh scripts/check.sh boundaries >/dev/null 2>&1; }
 edges "$wallet/cmd/wallet $wallet/internal/money" || fail "an allowed import is red"
 for edge in "auth $wallet/internal/money" "money $wallet/internal/auth" "edge $wallet/internal/auth" \
-    "edge $wallet/internal/money" "auth $wallet/cmd/wallet"; do
+    "edge $wallet/internal/money" "auth $wallet/cmd/wallet" "agent $wallet/internal/auth" "agent $wallet/internal/money" \
+    "auth $wallet/internal/agent" "money $wallet/internal/agent" "edge $wallet/internal/agent"; do
     if edges "$wallet/internal/$edge"; then fail "a forbidden import is green: $edge"; fi
 done
 if edges ""; then fail "an empty import graph is green"; fi

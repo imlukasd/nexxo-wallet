@@ -81,7 +81,8 @@ func TestProvision(t *testing.T) {
 	run(t, admin, `CREATE ROLE wallet_owner NOLOGIN;
         CREATE ROLE wallet_migrator LOGIN NOINHERIT;
         GRANT wallet_owner TO wallet_migrator WITH INHERIT FALSE, SET TRUE;
-        CREATE ROLE wallet_app LOGIN`)
+        CREATE ROLE wallet_app LOGIN;
+        CREATE ROLE wallet_agent LOGIN`)
 	run(t, admin, "CREATE DATABASE wallet")
 	run(t, admin, "GRANT CREATE ON DATABASE wallet TO wallet_owner")
 	observer := connect(t, "wallet", "postgres")

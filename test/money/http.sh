@@ -33,6 +33,7 @@ CREATE ROLE wallet_owner NOLOGIN;
 CREATE ROLE wallet_migrator LOGIN NOINHERIT;
 GRANT wallet_owner TO wallet_migrator WITH INHERIT FALSE, SET TRUE;
 CREATE ROLE wallet_app LOGIN;
+CREATE ROLE wallet_agent LOGIN;
 CREATE DATABASE money_base;
 GRANT CREATE ON DATABASE money_base TO wallet_owner;
 \connect money_base
@@ -41,7 +42,7 @@ CREATE SCHEMA migration AUTHORIZATION wallet_owner;
 SQL
     export GOOSE_DRIVER=postgres
     export GOOSE_DBSTRING="host=/tmp sslmode=disable dbname=money_base user=wallet_migrator role=wallet_owner"
-    ./goose -dir db -table migration.goose_db_version up-to 12
+    ./goose -dir db -table migration.goose_db_version up-to 13
     # The application checks the migration version before serving traffic.
     psql -Xq -h /tmp -U postgres -d money_base -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA migration TO wallet_app" \
         -c "GRANT SELECT ON migration.goose_db_version TO wallet_app"

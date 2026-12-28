@@ -27,6 +27,7 @@ CREATE ROLE wallet_owner NOLOGIN;
 CREATE ROLE wallet_migrator LOGIN NOINHERIT;
 GRANT wallet_owner TO wallet_migrator WITH INHERIT FALSE, SET TRUE;
 CREATE ROLE wallet_app LOGIN;
+CREATE ROLE wallet_agent LOGIN;
 CREATE DATABASE pin_base;
 GRANT CREATE ON DATABASE pin_base TO wallet_owner;
 \connect pin_base
@@ -35,7 +36,7 @@ CREATE SCHEMA migration AUTHORIZATION wallet_owner;
 SQL
     export GOOSE_DRIVER=postgres
     export GOOSE_DBSTRING="host=/tmp sslmode=disable dbname=pin_base user=wallet_migrator role=wallet_owner"
-    ./goose -dir db -table migration.goose_db_version up-to 12
+    ./goose -dir db -table migration.goose_db_version up-to 13
     PIN_DISPOSABLE_PG=1 ./pin.test -test.v -test.timeout=60s -test.run="$1" >results 2>&1 || {
         cat results
         exit 1

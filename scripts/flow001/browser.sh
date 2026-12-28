@@ -51,6 +51,7 @@ CREATE ROLE wallet_owner NOLOGIN;
 CREATE ROLE wallet_migrator LOGIN NOINHERIT;
 GRANT wallet_owner TO wallet_migrator WITH INHERIT FALSE, SET TRUE;
 CREATE ROLE wallet_app LOGIN PASSWORD '$password';
+CREATE ROLE wallet_agent LOGIN;
 CREATE DATABASE flow;
 GRANT CREATE ON DATABASE flow TO wallet_owner;
 \connect flow
@@ -61,7 +62,7 @@ docker exec "$db" sh -ec '
     cd /tmp
     export GOOSE_DRIVER=postgres
     export GOOSE_DBSTRING="host=/tmp sslmode=disable dbname=flow user=wallet_migrator role=wallet_owner"
-    ./goose -dir db -table migration.goose_db_version up-to 12
+    ./goose -dir db -table migration.goose_db_version up-to 13
     # The application checks the migration version before serving traffic.
     psql -Xq -h /tmp -U postgres -d flow -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA migration TO wallet_app" \
         -c "GRANT SELECT ON migration.goose_db_version TO wallet_app"
