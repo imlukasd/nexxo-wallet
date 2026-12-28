@@ -2,6 +2,7 @@
 package agenthttp_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // The wallet confirms what an assistant prepared, through the two routes that
@@ -325,17 +328,21 @@ func TestPREP03DismissDuringPayment(t *testing.T) {
 	f, gia, secret := ready(t)
 	id := f.prepare(secret, lunch...)
 	key := *f.intent(gia, id).Key
-	hold, err := f.db.Begin(t.Context())
+	// A connection of its own: inside a transaction f.db would not see new sessions.
+	other, err := pgx.Connect(t.Context(), socket+f.name)
+	must(t, err)
+	defer other.Close(context.Background())
+	hold, err := other.Begin(t.Context())
 	must(t, err)
 	_, err = hold.Exec(t.Context(), "SELECT FROM app.accounts WHERE id=$1 FOR UPDATE", gia.id)
 	must(t, err)
 	payment := async(func() *reply { return f.pay(gia, key, pin, lunch...) })
 	f.blocked(1, "the payment")
-	other := async(func() *reply { return f.wallet(gia, "POST", "intents/dismiss", map[string]string{"id": id}) })
+	declined := async(func() *reply { return f.wallet(gia, "POST", "intents/dismiss", map[string]string{"id": id}) })
 	f.blocked(2, "declining")
 	must(t, hold.Commit(t.Context()))
 	(<-payment).want(201)
-	if got := strings.TrimSpace(string((<-other).want(200).body)); got != `{"state":"posted"}` {
+	if got := strings.TrimSpace(string((<-declined).want(200).body)); got != `{"state":"posted"}` {
 		t.Fatalf("expected posted, got %s", got)
 	}
 	f.balances("gia 900000, hoa 1100000, khoa 1000000")
@@ -343,16 +350,18 @@ func TestPREP03DismissDuringPayment(t *testing.T) {
 
 // PREP-03: two tabs confirm at the same time.
 func TestPREP03TwoTabs(t *testing.T) {
-	for _, lines := range [][]line{lunch, dinner} {
-		f, gia, secret := ready(t)
-		key := *f.intent(gia, f.prepare(secret, lines...)).Key
-		pay := func() *reply { return f.pay(gia, key, pin, lines...) }
-		first, second := async(pay), async(pay)
-		a, b := (<-first).want(201), (<-second).want(201)
-		if string(a.body) != string(b.body) {
-			t.Fatalf("two receipts for one intent: %s and %s", a.body, b.body)
-		}
-		f.expect("paid once", "SELECT count(*)=$1 FROM app.decisions WHERE kind='send'", len(lines))
+	for name, lines := range map[string][]line{"one_person": lunch, "two_people": dinner} {
+		t.Run(name, func(t *testing.T) {
+			f, gia, secret := ready(t)
+			key := *f.intent(gia, f.prepare(secret, lines...)).Key
+			pay := func() *reply { return f.pay(gia, key, pin, lines...) }
+			first, second := async(pay), async(pay)
+			a, b := (<-first).want(201), (<-second).want(201)
+			if string(a.body) != string(b.body) {
+				t.Fatalf("two receipts for one intent: %s and %s", a.body, b.body)
+			}
+			f.expect("paid once", "SELECT count(*)=$1 FROM app.decisions WHERE kind='send'", len(lines))
+		})
 	}
 }
 

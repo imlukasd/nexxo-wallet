@@ -361,9 +361,7 @@ func TestPREP01State(t *testing.T) {
 		key, want string
 		lines     []line
 	}{{paidKey, "posted", dinner}, {deniedKey, "insufficient_funds", []line{{"khoa", 900000}}}, {singleKey, "posted", lunch}} {
-		if outcome, _, err := send(t.Context(), f.as("wallet_app"), gia, p.key, p.lines...); err != nil || outcome != p.want {
-			t.Fatalf("expected %s, got %q, %v", p.want, outcome, err)
-		}
+		f.confirm(gia, p.key, p.want, p.lines...)
 	}
 	f.expire(late)
 	_, err := dismiss(t.Context(), f.as("wallet_app"), gia, gone)
@@ -705,5 +703,33 @@ func TestPREP02Dismiss(t *testing.T) {
 		if got, err := dismiss(t.Context(), app, step.owner, step.id); err != nil || got != step.want {
 			t.Fatalf("%s: expected %q, got %q, %v", step.label, step.want, got, err)
 		}
+	}
+}
+
+// PREP-01: a connection that the user ends while its call waits stores nothing
+// and learns nothing, also when the same intent is already open.
+func TestPREP01EndedWhileWaiting(t *testing.T) {
+	for name, lines := range map[string][]line{"same": lunch, "new": {{"hoa", 7}}} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			one, _ := f.connect(gia)
+			two, _ := f.connect(gia)
+			tx, err := f.as("wallet_agent").Begin(t.Context())
+			must(t, err)
+			if p, err := prepare(t.Context(), tx, one, lunch...); err != nil || p.outcome != "created" {
+				t.Fatalf("expected a new intent, got %+v, %v", p, err)
+			}
+			second := f.as("wallet_agent")
+			waits, result := f.background(second, func(ctx context.Context) (string, error) {
+				p, err := prepare(ctx, second, two, lines...)
+				return p.outcome, err
+			})
+			waits("the ended assistant")
+			f.exec("DELETE FROM app.agent_tokens WHERE token_digest=$1", two)
+			must(t, tx.Commit(t.Context()))
+			_, err = result()
+			refused(t, "an ended connection", err, "AG001")
+			f.expect("only the first intent", "SELECT count(*)=1 FROM app.intents")
+		})
 	}
 }

@@ -69,6 +69,12 @@ unsafe "runtime inherits the owner" \
 # Every probe above used one of the ten signups a minute. A restart clears the count.
 dc restart app >/dev/null 2>&1
 await /readyz 200
+unsafe "claim guard on decisions disabled" \
+    "ALTER TABLE app.decisions DISABLE TRIGGER require_claim" \
+    "ALTER TABLE app.decisions ENABLE TRIGGER require_claim"
+unsafe "claim guard on batches disabled" \
+    "ALTER TABLE app.batches DISABLE TRIGGER require_claim" \
+    "ALTER TABLE app.batches ENABLE TRIGGER require_claim"
 unsafe "migration 14 missing" \
     "CREATE TABLE migration.saved AS SELECT * FROM migration.goose_db_version WHERE version_id >= 14;
      DELETE FROM migration.goose_db_version WHERE version_id >= 14" \

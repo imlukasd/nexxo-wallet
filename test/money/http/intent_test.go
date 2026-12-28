@@ -14,8 +14,8 @@ func (f *fixture) prepare(t *testing.T, targets []string, amounts []int64) (key 
 	t.Helper()
 	digest := sha256.Sum256([]byte(rand.Text()))
 	f.exec(t, "INSERT INTO app.agent_tokens(user_id,token_digest,name,auth_version) SELECT id,$2,'Claude',auth_version FROM app.users WHERE id=$1", alice, digest[:])
-	if err := f.db.QueryRow(t.Context(), `SELECT i.k::text FROM app.agent_prepare($1,$2,$3) p JOIN app.intents i ON i.id=p.intent_id`,
-		digest[:], targets, amounts).Scan(&key); err != nil {
+	f.exec(t, "SELECT app.agent_prepare($1,$2,$3)", digest[:], targets, amounts)
+	if err := f.db.QueryRow(t.Context(), "SELECT k::text FROM app.intents").Scan(&key); err != nil {
 		t.Fatal(err)
 	}
 	return key
