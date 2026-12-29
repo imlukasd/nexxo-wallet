@@ -523,6 +523,86 @@
       ]
     },
     {
+      "id": "MONEY-010",
+      "phase": 5,
+      "title": "Optional: store payment links that the ledger lets anyone pay at most once",
+      "owner": "money",
+      "status": "pending",
+      "dependsOn": [
+        "MCP-006",
+        "WEB-006"
+      ],
+      "scope": [
+        "db/",
+        "cmd/wallet/",
+        "internal/",
+        "test/",
+        "scripts/",
+        "docs/"
+      ],
+      "acceptanceTests": [],
+      "acceptance": "Optional, never blocks the release. Database only, no route yet, so no user can reach it. A link asks for one fixed amount, says what it is for and can carry a reference. It never changes, ends by payment, cancellation or time, and is paid at most once, also by many payers at once and to a busy wallet. It counts as paid only when the ledger holds a payment made for that link, never an older one with the same key. The ledger check finds a link that disagrees with its payment. A restore never reopens a cancelled link. No invoice and no outside bank. The brief adds the plan to docs/extensions.md and the cases to the catalogue.",
+      "learningDepth": "deep",
+      "learningObjectives": [
+        "Explain why an idempotency key alone cannot stop two people from paying the same link."
+      ],
+      "humanReview": "pending",
+      "evidence": []
+    },
+    {
+      "id": "MONEY-011",
+      "phase": 5,
+      "title": "Optional: create, pay, cancel and look up payment links over HTTP",
+      "owner": "money",
+      "status": "pending",
+      "dependsOn": [
+        "MONEY-010"
+      ],
+      "scope": [
+        "db/",
+        "internal/",
+        "cmd/wallet/",
+        "api/",
+        "test/",
+        "scripts/",
+        "README.md",
+        "docs/"
+      ],
+      "acceptanceTests": [],
+      "acceptance": "Optional, never blocks the release. The existing transfer route pays a link, so there is no second way to move money. A lost commit or a lost answer never reports a link as paid without its payment. The same key returns the original receipt after the link has closed. Both sides can look up their requests, and nobody else learns who paid. Open links per user are limited. Responses that already exist do not change. The brief adds the cases to the catalogue.",
+      "learningDepth": "deep",
+      "learningObjectives": [
+        "Explain why a missing receipt does not prove that a payment failed."
+      ],
+      "humanReview": "pending",
+      "evidence": []
+    },
+    {
+      "id": "WEB-007",
+      "phase": 5,
+      "title": "Optional: create, pay and look up payment links on the page",
+      "owner": "web",
+      "status": "pending",
+      "dependsOn": [
+        "MONEY-011"
+      ],
+      "scope": [
+        "web/",
+        "scripts/flow001/",
+        "test/",
+        "README.md",
+        "docs/"
+      ],
+      "acceptanceTests": [],
+      "acceptance": "Optional, never blocks the release. The payer sees who asks, how much and what for before the PIN, and that the wallet has not verified this text. A first payment to somebody needs an extra confirmation. Lists show the requests that the user made and the ones that the user paid, each paid one with its receipt. A lost answer is never called a failure, and the retry keeps the link and the key. A closed link never blocks the tab. The brief adds the cases to the catalogue.",
+      "learningDepth": "deep",
+      "learningObjectives": [
+        "Explain why text from another user must be shown apart from the words of the wallet."
+      ],
+      "humanReview": "pending",
+      "evidence": []
+    },
+    {
       "id": "RELEASE-003",
       "phase": 5,
       "title": "Audit shipped history and close the review",

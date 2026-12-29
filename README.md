@@ -24,11 +24,13 @@ Open `http://localhost:8080`. The command starts PostgreSQL, applies the migrati
 3. Refresh the second profile. Expect 880,000 and 1,120,000 VND, with the same transfer ID in both histories.
 4. Sign out and back in. Restart with `docker compose down` and `up`. The balances stay.
 
+After 15 seconds the page offers a short film about the AI assistant, once per browser. Close it and you are back where you were.
+
 ## What I chose to build
 
 A wallet, because it shows the hard part of a payment system in a small space: money must move exactly once, even when requests race or replies get lost.
 
-- **In scope:** signup, sign-in, password change, transfer PIN, balance, transfers, payments to several people with one PIN, receipts, paged history with a date filter, the balance at the end of any hour, day or month, recovery after a lost reply and [an AI assistant that reads and prepares transfers](#ask-an-ai-assistant).
+- **In scope:** signup, sign-in, password change, transfer PIN, balance, transfers from 10,000 to 1,000,000 VND, payments to several people with one PIN, receipts, paged history with a date filter, the balance at the end of any hour, day or month, recovery after a lost reply and [an AI assistant that reads and prepares transfers](#ask-an-ai-assistant).
 - **Left out:** top-ups, withdrawals, fees, currencies, reversals, email and recovery of a forgotten password. Simulated funds are enough to test every rule about moving money.
 - **Stack:** Go and PostgreSQL behind a React and TypeScript page, served from one image and one origin.
 
@@ -91,7 +93,7 @@ Trade-offs: a PIN is not a second factor, since the password can replace it, and
 
 ## Evidence
 
-The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [batch log](agent-log/20261226-160401-money-009-batch.md) repeats every group on the current server code, except the API contract check, which CI runs, and the secret scan, which reads commits. The [latest log](agent-log/20261227-140258-web-004-batch-page.md) repeats the web and browser groups on the current page.
+The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [review of 29 December](agent-log/20261229-130740-review-minimum-against-transfer-rules.md) repeats every group on the current server code, except the API contract check, which CI runs. The page changed after it: one log covers [saved transfers](agent-log/20261229-131850-free-tab-below-minimum.md), another [the film](agent-log/20261229-153852-assistant-film-offer.md). The [last live log](agent-log/20261229-161538-release-002-film-live.md) says what was checked on the public link and what was not.
 
 | Question | Test | Observed | Limitation |
 |---|---|---|---|
@@ -107,12 +109,14 @@ Run them with `sh scripts/check.sh go|db|ops|web|browser|api|secrets` on Linux o
 
 ## How I directed the agents
 
-Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evaluations. Claude Code with Claude Opus 5.5 and 5.6 did the abuse limits, isolation checks, containers, CI, stored balances and this release. Every task has a log in [agent-log](agent-log/), and [tasks.json](tasks.json) tracks the plan.
+Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evaluations. Claude Code with Claude Opus 5.5 and 5.6 did the abuse limits, isolation checks, containers, CI, stored balances, the PIN, payments to several people, the AI assistant, the current interface and the releases. Every task has a log in [agent-log](agent-log/), and [tasks.json](tasks.json) tracks the plan.
 
-- **Preparation:** the design documents and API contract were written with AI help before the first commit. The Git history covers 16 to 23 December 2026.
-- **Parallel work:** sign-in and the page were built at the same time on 16 December, in separate worktrees from one base commit, then merged through pull requests. The money tasks ran one after another, because they share a schema.
+- **Time:** the brief suggests 3 to 4 hours of intensive work within one week. I took about two weeks, because I wanted to understand every place where money can go wrong and to read how payment companies handle it.
+- **Preparation:** the design documents and API contract were written with AI help before the first commit. The Git history covers 16 to 29 December 2026.
+- **Parallel work:** sign-in and the page were built at the same time on 16 December, in separate worktrees from one base commit, then merged through pull requests. The money tasks ran one after another, because they share a schema. Running more agents at once also used up my quota quickly, so most later work went one task at a time.
 - **Tests first:** for most features the failing tests were committed before the code. Commits marked "Lock" or "Red" show this.
 - **Independent checks:** the evaluations derive their expectations from the specification and keep their own record of what should happen. Reviewers wrote down expectations before they saw the code.
+- **A gap:** three merge commits made on GitHub (593bece, ec15b8d and ecb14f5) lack the `Agent` line. I left the history as it is.
 
 ### Where I stepped in
 
