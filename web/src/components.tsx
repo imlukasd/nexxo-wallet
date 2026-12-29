@@ -1,8 +1,9 @@
 // nexxo-fp: 1692176c
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { grouped } from './api/contract.ts'
 import { covers, type Cover } from './appearance.ts'
 import { Icon, type IconName } from './icons.tsx'
+import { calm } from './motion.ts'
 
 declare module 'react' {
   interface CSSProperties {
@@ -59,7 +60,31 @@ export function Avatar({ handle, direction }: { handle: string | null; direction
 
 export function Money({ digits, masked = false }: { digits: string; masked?: boolean }) {
   if (masked) return <><span aria-hidden="true" className="dots">••••••</span><span className="sr">Hidden</span></>
-  return <>{grouped(digits)}<span className="unit"> VND</span></>
+  const text = grouped(digits)
+  // Counted from the right, so a longer balance keeps its last digits in place.
+  return <>{[...text].map((char, at) => <span key={at - text.length} className="digit"><span>{char}</span></span>)}
+    <span className="unit"> VND</span></>
+}
+
+// A card leans towards the mouse, which shows it as an object of its own.
+export function useTilt(card: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const element = card.current
+    if (!element || calm()) return
+    const controller = new AbortController()
+    const options = { signal: controller.signal, passive: true }
+    const lean = (across: number, down: number) => {
+      element.style.setProperty('--across', across.toFixed(3))
+      element.style.setProperty('--down', down.toFixed(3))
+    }
+    element.addEventListener('pointermove', event => {
+      if (event.pointerType !== 'mouse') return
+      const box = element.getBoundingClientRect()
+      lean((event.clientX - box.left) / box.width - .5, (event.clientY - box.top) / box.height - .5)
+    }, options)
+    element.addEventListener('pointerleave', () => lean(0, 0), options)
+    return () => controller.abort()
+  }, [card])
 }
 
 // Long balances shrink to stay on one line.

@@ -27,10 +27,17 @@
   align-items: flex-start;
   height: 112px;
   padding: 18px 20px;
-  background: linear-gradient(145deg,#102a2766,transparent 85%),var(--photo) 55% 40%/cover;
+  --focus: 55% 40%;
+  --cell: 7px;
+  background: linear-gradient(145deg,#102a2766,transparent 85%),var(--photo) var(--focus)/cover;
+}
+
+.rArt .brand {
+  position: relative;
 }
 
 .rArt .icon {
+  position: relative;
   border-radius: 40px;
   color: white;
   background: #10272542;
@@ -77,13 +84,13 @@
 
 .rSummary h2 {
   font-size: 1rem;
-  letter-spacing: -.025em;
+  letter-spacing: -.015em;
 }
 
 .total {
   font-size: clamp(2.1rem,9vw,3.07rem);
   line-height: 1.15;
-  letter-spacing: -.066em;
+  letter-spacing: -.04em;
   margin: 6px 0 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -132,13 +139,12 @@
   font-size: .91rem;
   padding: 7px 0;
   border: 0;
-  letter-spacing: -.018em;
+  letter-spacing: -.011em;
 }
 
 .rFacts .item:first-child dd,
 .ref {
   color: var(--highlight);
-  -webkit-text-stroke: .18px;
 }
 
 .ref {
@@ -224,7 +230,7 @@
 
 .export h2 {
   font-size: 1.53rem;
-  letter-spacing: -.045em;
+  letter-spacing: -.027em;
 }
 
 .proof {
@@ -324,7 +330,8 @@
 @media (max-width: 520px) {
   dialog,
   .receipt,
-  .transfer {
+  .transfer,
+  .settings {
     width: 100%;
     max-width: 100%;
     margin: auto 0 0;
@@ -480,7 +487,7 @@
 .ref code {
   font: inherit;
   font-size: .84rem;
-  letter-spacing: -.02em;
+  letter-spacing: -.012em;
   overflow-wrap: anywhere;
 }
 

@@ -21,7 +21,7 @@ import { Activity } from './Activity.tsx'
 import { Assistant } from './Assistant.tsx'
 import { append, contacts, entries, type Entry, type History } from './ledger.ts'
 import { Overview } from './Overview.tsx'
-import { Account, Covers, Panel, Password, Receive, Search } from './Panels.tsx'
+import { Account, Covers, Panel, Password, Receive, Search, Settings } from './Panels.tsx'
 import { People, Thread } from './People.tsx'
 import { MobileBar, pageNames, Sidebar, type Page } from './Shell.tsx'
 
@@ -387,16 +387,20 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   function screen(current: View): Screen {
     const panel = (kind: keyof typeof names, body: ReactNode, back?: () => void): Screen =>
       ({ label: names[kind], className: '', stage: kind, body: <Panel key={kind} title={names[kind]} wrap={kind === 'assistant'} close={dismiss} back={back}>{body}</Panel> })
+    const setting = (kind: 'account' | 'password' | 'pin' | 'assistant', body: ReactNode, back?: () => void): Screen => {
+      const inner = panel(kind, body, back)
+      return { ...inner, className: 'settings', body: <Settings key="settings" handle={user.handle} cover={look.cover}>{inner.body}</Settings> }
+    }
     switch (current.kind) {
       case 'search': return panel('search', <Search data={data} list={list} hidden={hidden} open={openEntry} />)
       case 'receive': return panel('receive', <Receive handle={user.handle} />)
-      case 'account': return panel('account', <Account handle={user.handle} signOut={() => void logout()}
+      case 'account': return setting('account', <Account look={look} signOut={() => void logout()}
         signOutAll={() => void logoutAll()} password={() => show({ kind: 'password' })} pin={() => show({ kind: 'pin' })}
         assistant={() => show({ kind: 'assistant' })} />)
-      case 'password': return panel('password', <Password handle={user.handle} change={changePassword} />,
+      case 'password': return setting('password', <Password handle={user.handle} change={changePassword} />,
         () => show({ kind: 'account' }))
-      case 'pin': return panel('pin', <PinSetup save={savePin} />, () => show({ kind: 'account' }))
-      case 'assistant': return panel('assistant', <Assistant actor={user.id} verify={verify} />, () => show({ kind: 'account' }))
+      case 'pin': return setting('pin', <PinSetup save={savePin} />, () => show({ kind: 'account' }))
+      case 'assistant': return setting('assistant', <Assistant actor={user.id} verify={verify} />, () => show({ kind: 'account' }))
       case 'covers': return panel('covers', <Covers look={look} done={dismiss} />)
       case 'thread': return {
         label: current.handle, className: '', stage: 'thread',
@@ -443,7 +447,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
         if ('receipt' in state) {
           if ('lines' in state.receipt) return {
             label: 'Payment result', className: 'receipt success', stage: 'outcome',
-            body: <BatchOutcome key={state.receipt.id} receipt={state.receipt} hidden={hidden} cleanupFailed={state.cleanupFailed}
+            body: <BatchOutcome key={state.receipt.id} receipt={state.receipt} cover={look.cover} hidden={hidden} cleanupFailed={state.cleanupFailed}
               refreshFailed={error !== ''} close={home} correct={state.prepared ? undefined : () => {
                 session.dismiss()
                 setState(session.snapshot())
@@ -454,7 +458,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
           const { to, id } = state.receipt
           return {
             label: 'Transfer receipt', className: 'receipt success', stage: 'outcome',
-            body: <Outcome key={id} receipt={state.receipt} entry={list.find(item => item.id === id)} refreshing={busy} hidden={hidden}
+            body: <Outcome key={id} receipt={state.receipt} cover={look.cover} entry={list.find(item => item.id === id)} refreshing={busy} hidden={hidden}
               cleanupFailed={state.cleanupFailed} refreshFailed={error !== ''} close={home}
               save={entry => show({ kind: 'export', entry, back: current })} print={receiptPaper.print}
               history={canThread(to) && !state.cleanupFailed ? () => {

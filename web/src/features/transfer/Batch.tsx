@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { amount, handle, maxLines, maxTotal, payable, recipient, sum, vnd, type Line, type PinReason, type Problem } from '../../api/contract.ts'
 import { apiError, readJSON, request } from '../../api/http.ts'
+import type { Cover } from '../../appearance.ts'
 import { Avatar, Brand, CopyID, Disclosure, Fact, IconButton, Title } from '../../components.tsx'
 import { Icon } from '../../icons.tsx'
 import { sentRecently, type Entry } from '../wallet/ledger.ts'
@@ -260,8 +261,9 @@ function Review({ funds, list, skew, lines, check, resumed, edit, gate }: {
 }
 
 // The answer to a list. The lines come from the server and were compared with what was sent.
-export function BatchOutcome({ receipt, hidden, cleanupFailed, refreshFailed, close, correct }: {
+export function BatchOutcome({ receipt, cover, hidden, cleanupFailed, refreshFailed, close, correct }: {
   receipt: BatchDecision
+  cover: Cover
   hidden: boolean
   cleanupFailed: boolean
   refreshFailed: boolean
@@ -275,7 +277,7 @@ export function BatchOutcome({ receipt, hidden, cleanupFailed, refreshFailed, cl
   return <div className="slip" ref={slip}>
     <Paper title={posted ? 'Payments recorded' : 'Nobody was paid'} top={<Brand />} close={close} tick={posted ? 'check' : 'close'}
       tone={posted ? '' : 'muted'} total={(posted ? '−' : '') + vnd(receipt.total)} person={<span>{people(receipt.lines)}</span>}
-      list={<Lines lines={receipt.lines} />}>
+      list={<Lines lines={receipt.lines} />} celebrate={posted ? cover : undefined}>
       <Fact name="Status">{posted ? 'Recorded' : 'Declined'}</Fact>
       <Demo />
       <Fact name="List ID"><CopyID id={receipt.id} of="list" copied={setStatus} /></Fact>

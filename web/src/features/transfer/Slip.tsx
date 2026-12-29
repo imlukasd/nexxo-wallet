@@ -1,7 +1,9 @@
 // nexxo-fp: 55a8c938
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { vnd, type Outcome } from '../../api/contract.ts'
+import type { Cover } from '../../appearance.ts'
 import { Avatar, Brand, CopyID, Fact, IconButton, Title } from '../../components.tsx'
+import { Glyphs } from '../../Glyphs.tsx'
 import { Icon } from '../../icons.tsx'
 import { calm, ease, reveal } from '../../motion.ts'
 import { fullTime, type Entry } from '../wallet/ledger.ts'
@@ -30,12 +32,15 @@ export function useArrival(done: boolean) {
   return ref
 }
 
-export function Paper({ title, top, close, tick, total, tone, person, list, children }: {
+export function Paper({ title, top, close, tick, total, tone, person, list, celebrate, children }: {
   title: string; top: ReactNode; close: () => void; tick: 'check' | 'close'; total: ReactNode
   tone: string; person: ReactNode; list?: ReactNode; children: ReactNode
+  // The cover to light up. Only for an answer of the server that money moved just now.
+  celebrate?: Cover
 }) {
+  const art = useRef<HTMLDivElement>(null)
   return <div className="paper">
-    <div className="rArt split">{top}<IconButton icon="close" label="Close" onClick={close} /></div>
+    <div className="rArt split" ref={art}>{celebrate && <Glyphs cover={celebrate} host={art} burst />}{top}<IconButton icon="close" label="Close" onClick={close} /></div>
     <div className="rSummary">
       <span className={tick === 'check' ? 'tick' : 'tick no'}><Icon name={tick} size={27} /></span>
       <Title dialog>{title}</Title>
@@ -52,9 +57,10 @@ export const Demo = () => <Fact name="Currency">Demo VND · no cash value</Fact>
 const Hidden = () => <><span aria-hidden="true">••••••</span><span className="sr">Hidden</span></>
 
 // The answer to a transfer from this tab. Date and balance arrive with the next wallet read.
-export function Outcome({ receipt, entry, refreshing, hidden, cleanupFailed, refreshFailed, close, save, print, history }: {
+export function Outcome({ receipt, entry, cover, refreshing, hidden, cleanupFailed, refreshFailed, close, save, print, history }: {
   receipt: { id: string; outcome: Outcome; to: string; amount: string }
   entry: Entry | undefined
+  cover: Cover
   refreshing: boolean
   hidden: boolean
   cleanupFailed: boolean
@@ -69,7 +75,7 @@ export function Outcome({ receipt, entry, refreshing, hidden, cleanupFailed, ref
   const posted = receipt.outcome === 'posted'
   const later = refreshing ? 'Loading…' : 'Unavailable'
   return <div className="slip" ref={slip}>
-    <Paper title={posted ? 'Transfer recorded' : 'Transfer declined'} top={<Brand />} close={close}
+    <Paper title={posted ? 'Transfer recorded' : 'Transfer declined'} top={<Brand />} close={close} celebrate={posted ? cover : undefined}
       tick={posted ? 'check' : 'close'} tone={posted ? '' : 'muted'} total={(posted ? '−' : '') + vnd(receipt.amount)}
       person={<><Avatar handle={receipt.to} /><span className="ell">To {receipt.to}</span></>}>
       <Fact name="Status">{posted ? 'Recorded' : 'Declined'}</Fact>

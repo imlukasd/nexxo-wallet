@@ -66,20 +66,27 @@ kbd {
   flex: none;
 }
 
-.navbtn.active,
-.segment button.current {
+.navbtn.active {
   background: var(--paper);
   color: var(--ink);
-  box-shadow: 0 2px 7px #00000007,0 0 1px #0001;
+  box-shadow: var(--lift);
 }
 
-.navbtn.active:after {
+/* The current page is lit from the edge of the menu. */
+.navbtn::before {
   content: '';
-  height: 6px;
-  width: 6px;
-  border-radius: 50%;
-  background: var(--ink);
-  margin-left: auto;
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--highlight);
+  transform: scaleY(0);
+  transition: transform .28s var(--ease);
+}
+
+.navbtn.active::before {
+  transform: none;
 }
 
 nav {
@@ -105,21 +112,45 @@ nav {
   min-height: 28px;
 }
 
+/* Equal columns, so one thumb can slide to any of them. */
 .segment {
-  display: flex;
-  gap: 2px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(var(--of),1fr);
+  flex: none;
   background: var(--tint);
   padding: 3px;
   border-radius: 12px;
 }
 
+.segment::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 3px auto 3px 3px;
+  width: calc((100% - 6px) / var(--of));
+  border-radius: 9px;
+  background: var(--thumb);
+  box-shadow: 0 1px 4px #0d1f1a1f;
+  translate: calc(var(--at) * 100%) 0;
+  transition: translate .34s var(--ease);
+}
+
+.segment button.current {
+  color: var(--ink);
+}
+
+.segment button:hover {
+  background: none;
+}
+
 .segment button {
-  flex: 1;
   color: var(--sub);
   height: 35px;
   border-radius: 9px;
   font-size: .88rem;
-  padding: 0 12px;
+  padding: 0 15px;
   gap: 7px;
 }
 
@@ -169,7 +200,8 @@ main {
 }
 
 aside {
-  border-radius: 19px;
+  border-radius: 21px;
+  box-shadow: var(--lift);
   transition: width .36s var(--ease),transform .36s var(--ease);
 }
 
@@ -178,14 +210,6 @@ aside {
   font-size: .94rem;
   gap: 12px;
   height: 44px;
-}
-
-.navbtn.active:after {
-  display: none;
-}
-
-.navbtn.active {
-  box-shadow: 0 1px 5px #12131409,inset 0 0 0 1px var(--line);
 }
 
 .person {
@@ -201,7 +225,7 @@ aside {
 
 .recent {
   font-size: .83rem;
-  letter-spacing: -.01em;
+  letter-spacing: -.006em;
   padding-bottom: 10px;
 }
 

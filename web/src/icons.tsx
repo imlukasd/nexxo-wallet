@@ -29,12 +29,17 @@ const paths = {
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4',
   printer: 'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zm11-3h1',
   key: 'M14 8a5.5 5.5 0 1 0-3 5L14 16h3v3h3v-3l-6-6ZM7 7h.01',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  keypad: 'M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M12 18h.01',
+  assistant: 'M11 4l1.8 5.2L18 11l-5.2 1.8L11 18l-1.8-5.2L4 11l5.2-1.8ZM19 16v5M16.5 18.5h5',
+  leave: 'M14 4h5v16h-5M10 8l-4 4 4 4M6 12h9',
+  devices: 'M3 5h13v9H3zM7 18h5M18 9h3v11h-5v-3',
   refresh: 'M20 9.5A8.5 8.5 0 1 0 20.4 14M20.5 4v5.5H15',
 }
 export type IconName = keyof typeof paths
 
 export function Icon({ name, size = 19 }: { name: IconName; size?: number }) {
   return <svg className={'i-' + name} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none"
-    stroke="currentColor" strokeWidth={name === 'more' ? 3 : name === 'up' || name === 'down' ? 2.5 : 1.75}
+    stroke="currentColor" strokeWidth={name === 'more' || name === 'keypad' ? 3 : name === 'up' || name === 'down' ? 2.5 : 1.75}
     strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>
 }

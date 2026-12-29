@@ -23,7 +23,7 @@
 .sourceArt .brand,
 .rArt .brand {
   color: white;
-  letter-spacing: -.06em;
+  letter-spacing: -.036em;
 }
 
 .payTo:hover,
@@ -46,7 +46,9 @@
 }
 
 .accessArt {
-  border-radius: 23px;
+  --focus: 65% 50%;
+  --cell: 11px;
+  border-radius: 24px;
   padding: clamp(25px,3.4vw,60px);
 }
 
@@ -57,7 +59,7 @@
   height: 100%;
   inset: 0;
   object-fit: cover;
-  object-position: 65% center;
+  object-position: var(--focus);
   z-index: -2;
 }
 
@@ -65,12 +67,6 @@
   content: "";
   z-index: -1;
   background: linear-gradient(180deg,#1029265e,transparent 37%,transparent 65%,#072321a8);
-}
-
-.accessArt .mesh {
-  width: 360px;
-  height: 360px;
-  z-index: 0;
 }
 
 .accessArt .brand,
@@ -142,7 +138,7 @@
 .authForm h1 {
   font-size: clamp(2.25rem,3.55vw,3.4rem);
   line-height: 1.08;
-  letter-spacing: -.066em;
+  letter-spacing: -.04em;
 }
 
 .authForm p {
@@ -153,9 +149,8 @@
 }
 
 .authForm b {
-  font-weight: 400;
+  font-weight: 500;
   color: var(--ink);
-  -webkit-text-stroke: .3px;
 }
 
 .authForm label {
@@ -222,12 +217,11 @@
     gap: 0;
   }
   .accessArt {
+    --focus: 60% 39%;
+    --cell: 8px;
     min-height: clamp(156px,26svh,295px);
     padding: 22px;
     border-radius: 19px;
-  }
-  .accessArt .art {
-    object-position: 60% 39%;
   }
   .accessArt .brand {
     font-size: 1.45rem;
@@ -278,8 +272,7 @@
 /* Nexxo additions */
 .coverName {
   line-height: 1.12;
-  letter-spacing: -.055em;
-  -webkit-text-stroke: .24px;
+  letter-spacing: -.033em;
 }
 
 .authForm .hint:empty {

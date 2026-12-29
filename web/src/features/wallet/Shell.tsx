@@ -50,17 +50,21 @@ export function Sidebar({ handle, page, recent, look, inert, rail, go, toggle, s
         </button>)}</div>
       </>}
       <div className="spacer" />
-      <div className="segment theme" role="group" aria-label="Theme">
-        <button type="button" className={look.dark ? '' : 'current'} aria-pressed={!look.dark}
-          onClick={() => look.change({ dark: false })}><Icon name="sun" size={16} />Light</button>
-        <button type="button" className={look.dark ? 'current' : ''} aria-pressed={look.dark}
-          onClick={() => look.change({ dark: true })}><Icon name="moon" size={16} />Dark</button>
-      </div>
+      <ThemeSwitch look={look} />
       <button type="button" className="row profile left" onClick={account}>
         <Avatar handle={handle} /><span className="fill"><span className="ell">{handle}</span><small>Demo account</small></span><Icon name="more" />
       </button>
     </div>
   </aside>
+}
+
+export function ThemeSwitch({ look }: { look: Appearance }) {
+  return <div className="segment theme" role="group" aria-label="Theme" style={{ '--at': look.dark ? 1 : 0, '--of': 2 }}>
+    <button type="button" className={look.dark ? '' : 'current'} aria-pressed={!look.dark}
+      onClick={() => look.change({ dark: false })}><Icon name="sun" size={16} />Light</button>
+    <button type="button" className={look.dark ? 'current' : ''} aria-pressed={look.dark}
+      onClick={() => look.change({ dark: true })}><Icon name="moon" size={16} />Dark</button>
+  </div>
 }
 
 export function MobileBar({ handle, toggle, search, account }: {

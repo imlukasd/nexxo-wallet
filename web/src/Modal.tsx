@@ -19,7 +19,8 @@ type Props = {
 export function Modal({ label, className, stage, open, dismiss, forced, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const outside = useRef(false)
-  const place = useRef<{ stage: string; top: number } | null>(null)
+  const place = useRef<{ stage: string; height: number } | null>(null)
+  const glide = useRef<Animation | null>(null)
   const last = useRef({ label, className, children })
   const [gone, setGone] = useState(!open)
   // Each opening mounts new content. Otherwise a quick reopening would reuse the
@@ -47,22 +48,28 @@ export function Modal({ label, className, stage, open, dismiss, forced, children
     return () => clearTimeout(timer)
   }, [open])
 
-  // A taller or shorter screen moves the centered dialog. Glide to the new place.
+  // A taller or shorter screen would jump. Let the frame grow or shrink to it instead.
   useLayoutEffect(() => {
     const dialog = ref.current
     if (!open || !dialog) {
       place.current = null
+      glide.current?.cancel()
       return
     }
     const previous = place.current
-    if (previous && previous.stage !== stage) dialog.scrollTop = 0
-    const top = dialog.offsetTop
-    place.current = { stage, top }
-    if (!previous || previous.stage === stage) return
-    const offset = previous.top - top
-    if (!calm() && Math.abs(offset) > 2 && Math.abs(offset) < 140) {
-      dialog.animate([{ translate: `0 ${offset}px` }, { translate: '0 0' }], { duration: 235, easing: ease })
+    const gliding = glide.current?.playState === 'running'
+    if (previous?.stage === stage) {
+      if (!gliding) previous.height = dialog.offsetHeight
+      return
     }
+    // Where it is on the way, if the last change has not finished.
+    const from = gliding ? dialog.offsetHeight : previous?.height
+    glide.current?.cancel()
+    if (previous) dialog.scrollTop = 0
+    const height = dialog.offsetHeight
+    place.current = { stage, height }
+    if (from === undefined || Math.abs(from - height) < 3 || calm()) return
+    glide.current = dialog.animate([{ height: from + 'px' }, { height: height + 'px' }], { duration: 300, easing: ease })
   })
 
   const shown = open ? { label, className, children } : gone ? { label: '', className: '', children: null } : last.current

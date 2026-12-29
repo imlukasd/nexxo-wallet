@@ -9,19 +9,13 @@
 }
 
 .art,
-.hero:after,
-.mesh {
+.hero:after {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   z-index: -1;
   pointer-events: none;
-}
-
-.hero>div {
-  position: relative;
-  z-index: 1;
 }
 
 .hero .icon {
@@ -40,6 +34,16 @@
 .hero .white:hover {
   background: #f0fff7;
   transform: translateY(-2px);
+  box-shadow: 0 12px 24px -12px #04161399;
+}
+
+/* The plane leans into its way. */
+.pill svg {
+  transition: transform .3s var(--ease);
+}
+
+.pill:hover .i-send {
+  transform: translate(3px,-3px) rotate(6deg);
 }
 
 .glass {
@@ -64,16 +68,19 @@
 
 .hero {
   display: block;
+  --focus: 58% 37%;
+  --cell: 9px;
   height: clamp(402px,47vh,596px);
-  border-radius: 21px;
+  border-radius: 24px;
   padding: 0;
   container-type: inline-size;
+  box-shadow: var(--raise);
   background: #193732;
 }
 
 .hero .art {
   object-fit: cover;
-  object-position: 58% 37%;
+  object-position: var(--focus);
   transform: scale(1);
   transition: transform .75s var(--ease),filter .52s var(--ease);
   animation: revealArt .82s var(--ease);
@@ -84,7 +91,8 @@
   filter: blur(8px) brightness(.72);
 }
 
-.hero .mesh {
+.mesh {
+  position: absolute;
   width: 360px;
   height: 360px;
   inset: 0 auto auto 0;
@@ -93,7 +101,54 @@
   pointer-events: none;
 }
 
+/* A thin light on the rim, as on the edge of glass. */
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 #ffffff4d,inset 0 0 0 1px #ffffff1f;
+}
+
+.glyphs {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition: opacity .4s var(--ease);
+}
+
+.glyphs canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.wide .glyphs {
+  opacity: 0;
+}
+
+.digit {
+  position: relative;
+  display: inline-block;
+}
+
+.digit > span {
+  display: inline-block;
+}
+
+/* The old digit is drawn while it leaves. It is not text, so nobody reads or copies it. */
+.digit[data-was]::before {
+  content: attr(data-was) / '';
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
 .heroUI {
+  position: relative;
+  z-index: 1;
   height: 100%;
   padding: clamp(22px,3cqw,48px) var(--pad) clamp(29px,4cqw,64px);
   display: flex;
@@ -102,10 +157,10 @@
 }
 
 .currency {
+  font-weight: 500;
   font-size: 1.065rem;
   gap: 10px;
-  letter-spacing: -.032em;
-  -webkit-text-stroke: .26px;
+  letter-spacing: -.019em;
 }
 
 .heroTop {
@@ -137,13 +192,13 @@
   padding: 0 15px;
   max-width: none;
   min-width: 0;
-  letter-spacing: -.016em;
+  letter-spacing: -.01em;
   gap: 10px;
 }
 
 .label {
   font-size: 1.02rem;
-  letter-spacing: -.022em;
+  letter-spacing: -.013em;
   gap: 5px;
 }
 
@@ -161,23 +216,23 @@
 
 .money,
 .historic {
+  font-weight: 500;
   font-size: clamp(3.4rem,8.85cqw,9rem);
   line-height: 1.08;
-  letter-spacing: -.065em;
+  letter-spacing: -.039em;
   white-space: nowrap;
   margin: 5px 0 27px -.047em;
   font-variant-numeric: lining-nums;
-  -webkit-text-stroke: .004em;
 }
 
 .money .unit,
 .historic .unit {
-  color: rgba(255,255,255,.76);
+  color: rgba(255,255,255,.84);
 }
 
 .hero .pill {
   min-width: 126px;
-  letter-spacing: -.022em;
+  letter-spacing: -.013em;
   height: 48px;
 }
 
@@ -200,7 +255,7 @@
   margin-top: 11px;
   color: #fff;
   font-size: .91rem;
-  letter-spacing: -.016em;
+  letter-spacing: -.01em;
 }
 
 .playdot {
@@ -351,14 +406,6 @@
   background-color: #ffffff26;
 }
 
-.hero button {
-  font-size-adjust: none;
-}
-
-.wide .art {
-  filter: blur(7px) brightness(.75);
-}
-
 .hero .currency,
 .cash .label,
 .cash .actions {
@@ -381,7 +428,7 @@
 .heroUI .money,
 .heroUI .historic {
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.066em;
+  letter-spacing: -.04em;
 }
 
 .heroUI .money {
@@ -495,9 +542,6 @@
 }
 
 @media (max-width: 640px) {
-  .art {
-    object-position: 66% 50%;
-  }
   .handle {
     font-size: .81rem;
     padding: 8px 11px;
@@ -517,8 +561,10 @@
     gap: 7px;
   }
   .hero {
+    --focus: 57% 63%;
+    --cell: 8px;
     height: 405px;
-    border-radius: 18px;
+    border-radius: 20px;
   }
   .heroUI {
     padding: 16px 19px 20px;
@@ -590,9 +636,6 @@
   .heroUI .money {
     font-size: clamp(2.45rem,14.4cqw,5rem);
   }
-  .hero .art {
-    object-position: 57% 63%;
-  }
   .wide .heroUI {
     padding-top: 18px;
   }
@@ -663,10 +706,10 @@
 /* Nexxo additions */
 .label h1, .currency h1 {
   display: inline;
+  font-weight: inherit;
   font-size: inherit;
   letter-spacing: inherit;
   line-height: inherit;
-  -webkit-text-stroke: inherit;
 }
 
 .money {
@@ -676,12 +719,12 @@
 /* The unit is smaller than the digits, so a VND balance takes the space V3 gave to dollars. */
 .money .unit, .historic .unit, .sourceMoney .unit {
   font-size: .46em;
-  letter-spacing: -.02em;
+  letter-spacing: -.012em;
 }
 
 .money.quiet, .historic.quiet {
   opacity: .8;
-  letter-spacing: -.05em;
+  letter-spacing: -.03em;
 }
 
 .art.incoming {

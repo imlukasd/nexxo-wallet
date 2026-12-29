@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } fro
 import { handle } from '../../api/contract.ts'
 import { coverKeys, covers, type Appearance } from '../../appearance.ts'
 import { Brand, CoverArt, Disclosure, IconButton, Title } from '../../components.tsx'
-import { useCursorLight } from '../../cursor-light.ts'
+import { Glyphs } from '../../Glyphs.tsx'
 import { Icon } from '../../icons.tsx'
 import { reveal } from '../../motion.ts'
 
@@ -17,11 +17,10 @@ type Props = {
 // The frame of the pages outside the wallet.
 export function Access({ look, children }: { look: Appearance; children: ReactNode }) {
   const art = useRef<HTMLDivElement>(null)
-  useCursorLight(art, true)
   return <div className="app"><main className="access">
     <div className="accessArt" ref={art}>
       <CoverArt cover={look.cover} />
-      <canvas className="mesh" aria-hidden="true" />
+      <Glyphs cover={look.cover} host={art} />
       <Brand />
       <div className="artPicker split" role="group" aria-label="Wallet cover">
         <div><small>Wallet cover</small><p className="coverName">{covers[look.cover].name}</p></div>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { agentList, newAgentToken, type AgentList, type NewAgentToken } from '../../api/contract.ts'
 import { apiError, readJSON, request, retryNotice } from '../../api/http.ts'
 import { IconButton } from '../../components.tsx'
-import { Icon } from '../../icons.tsx'
+import { Icon, type IconName } from '../../icons.tsx'
 import { day } from './ledger.ts'
 
 const signedOut = 'Your sign-in could not be confirmed. Sign in again.'
@@ -112,18 +112,20 @@ export function Assistant({ actor, verify }: { actor: string; verify: () => Prom
   return <>
     <p>Ask Claude or another assistant about your balance, history and totals, or let it prepare a transfer.</p>
     <div className="facts">
-      <p>It can see your balance and your transfers, with names and amounts.</p>
-      <p>It can look up names and prepare transfers, which only you can confirm with your PIN. It cannot send money.</p>
-      <p>To answer you, the company that runs the assistant receives this data. Disconnecting does not delete it there.</p>
-      <p>A connection ends after 30 days, or when you change your password or sign out on all devices.</p>
+      <Term icon="eye">It can see your balance and your transfers, with names and amounts.</Term>
+      <Term icon="lock">It can look up names and prepare transfers, which only you can confirm with your PIN. It cannot send money.</Term>
+      <Term icon="devices">To answer you, the company that runs the assistant receives this data. Disconnecting does not delete it there.</Term>
+      <Term icon="clock">A connection ends after 30 days, or when you change your password or sign out on all devices.</Term>
     </div>
-    {list?.endpoint && <>
-      <p>Claude and Claude Code connect without a token: add this address there and allow it on the page that opens.</p>
+    {list?.endpoint && <div className="way">
+      <h3>Claude and Claude Code</h3>
+      <p>They connect without a token. Add this address there and allow it on the page that opens.</p>
       <Copy label="Address" value={list.endpoint} />
-      <p>For another assistant, create a token here.</p>
-    </>}
+    </div>}
     {list?.endpoint === null && <p className="hint">Connections are not available on this server.</p>}
-    {list?.endpoint && <form className="secret" onSubmit={event => void create(event)} noValidate>
+    {list?.endpoint && <form className="secret way" onSubmit={event => void create(event)} noValidate>
+      <h3>Another assistant</h3>
+      <p>Create a token here and paste it there.</p>
       <label htmlFor="agent-name">Name</label>
       <div className="field"><Icon name="edit" />
         <input id="agent-name" name="name" autoComplete="off" maxLength={40} placeholder="Claude" required /></div>
@@ -151,6 +153,9 @@ export function Assistant({ actor, verify }: { actor: string; verify: () => Prom
     </>}
   </>
 }
+
+const Term = ({ icon, children }: { icon: IconName; children: string }) =>
+  <div className="term"><Icon name={icon} size={18} /><p>{children}</p></div>
 
 function Copy({ label, value }: { label: string; value: string }) {
   const field = useRef<HTMLInputElement>(null)

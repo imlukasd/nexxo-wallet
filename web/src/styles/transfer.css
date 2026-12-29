@@ -28,7 +28,7 @@
 
 .sourceMoney {
   font-size: clamp(2rem,3.3vw,2.68rem);
-  letter-spacing: -.065em;
+  letter-spacing: -.039em;
   line-height: 1.15;
   margin: 14px 0 4px;
   font-variant-numeric: tabular-nums;
@@ -79,8 +79,8 @@
 }
 
 .steps li.here {
+  font-weight: 500;
   color: var(--ink);
-  -webkit-text-stroke: .35px;
 }
 
 .steps li.past,
@@ -113,7 +113,7 @@
 .flowBody header h2 {
   font-size: 2.02rem;
   line-height: 1.2;
-  letter-spacing: -.058em;
+  letter-spacing: -.035em;
 }
 
 .flowBody header .icon {
@@ -202,7 +202,7 @@
   gap: 3px;
   font-size: 3.8rem;
   line-height: 1.16;
-  letter-spacing: -.065em;
+  letter-spacing: -.039em;
   border-bottom: 1px solid var(--edge);
   margin: 24px 0 9px;
   min-height: 79px;
@@ -289,7 +289,7 @@
   font-size: 3.05rem;
   margin: 15px 0 9px;
   min-height: 75px;
-  letter-spacing: -.055em;
+  letter-spacing: -.033em;
 }
 
 .facts .item {
@@ -354,7 +354,7 @@
 }
 
 .reviewSum .link {
-  letter-spacing: -.02em;
+  letter-spacing: -.012em;
 }
 
 .steps li.here {
@@ -685,7 +685,7 @@
 
 .amountField .currencySign {
   font-size: .94rem;
-  letter-spacing: -.015em;
+  letter-spacing: -.009em;
   color: var(--sub);
   margin-left: 6px;
 }

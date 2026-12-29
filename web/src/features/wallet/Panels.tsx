@@ -1,13 +1,15 @@
 // nexxo-fp: cb8ccf91
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Wallet } from '../../api/contract.ts'
-import { covers, coverKeys, type Appearance } from '../../appearance.ts'
-import { Avatar, Disclosure, IconButton } from '../../components.tsx'
-import { Icon } from '../../icons.tsx'
+import { covers, coverKeys, type Appearance, type Cover } from '../../appearance.ts'
+import { Avatar, Brand, CoverArt, Disclosure, IconButton, useTilt } from '../../components.tsx'
+import { Glyphs } from '../../Glyphs.tsx'
+import { Icon, type IconName } from '../../icons.tsx'
 import { useMobile } from '../../media.ts'
 import { enter } from '../../motion.ts'
 import { Rows, Scope, SearchField } from './Activity.tsx'
 import { search, type Entry } from './ledger.ts'
+import { ThemeSwitch } from './Shell.tsx'
 
 export function Panel({ title, wrap = false, close, back, children }: {
   // A title of our own may take two lines. A handle is cut instead.
@@ -75,17 +77,63 @@ export function Receive({ handle }: { handle: string }) {
   </>
 }
 
-export function Account({ handle, signOut, signOutAll, password, pin, assistant }: {
-  handle: string; signOut: () => void; signOutAll: () => void; password: () => void; pin: () => void; assistant: () => void
+// The account and the screens behind it share one frame, so the card stays while they change.
+export function Settings({ handle, cover, children }: { handle: string; cover: Cover; children: ReactNode }) {
+  const card = useRef<HTMLDivElement>(null)
+  useTilt(card)
+  return <div className="settingsGrid">
+    <div className="stand"><div className="idCard" ref={card}>
+      <CoverArt cover={cover} />
+      <Glyphs cover={cover} host={card} />
+      <Brand />
+      <div className="idName"><Avatar handle={handle} />
+        <div className="fill"><strong className="ell">@{handle}</strong><small>Demo account</small></div></div>
+    </div></div>
+    {children}
+  </div>
+}
+
+function Group({ name, note, children }: { name: string; note?: string; children: ReactNode }) {
+  const id = 'group-' + name.toLowerCase()
+  return <section className="group" aria-labelledby={id}>
+    <h3 id={id}>{name}</h3>
+    <div className="groupRows">{children}</div>
+    {note && <p>{note}</p>}
+  </section>
+}
+
+// The label alone names the button. What it does to the account is its description.
+function Setting({ icon, name, note, grave = false, open }: { icon: IconName; name: string; note?: string; grave?: boolean; open: () => void }) {
+  const id = useId()
+  return <button type="button" className={grave ? 'setting grave' : 'setting'} aria-labelledby={id} aria-describedby={note && id + 'note'} onClick={open}>
+    <span className="settingIcon"><Icon name={icon} size={18} /></span>
+    <span className="fill"><span id={id}>{name}</span>{note && <small id={id + 'note'}>{note}</small>}</span>
+    {!grave && <Icon name="next" size={16} />}
+  </button>
+}
+
+export function Account({ look, signOut, signOutAll, password, pin, assistant }: {
+  look: Appearance; signOut: () => void; signOutAll: () => void; password: () => void; pin: () => void; assistant: () => void
 }) {
   return <>
-    <div className="row"><Avatar handle={handle} /><div>{handle}<small className="block">Demo account</small></div></div>
-    <p>Tabs share your sign-in. Signing out affects the current session across tabs.</p>
-    <button type="button" className="submit" onClick={signOut}>Sign out</button>
-    <button type="button" className="naked" onClick={password}>Change password</button>
-    <button type="button" className="naked" onClick={pin}>Transfer PIN</button>
-    <button type="button" className="naked" onClick={assistant}>Connect an AI assistant</button>
-    <button type="button" className="naked" onClick={signOutAll}>Sign out on all devices</button>
+    <Group name="Security">
+      <Setting icon="key" name="Change password" note="Signs out every other device" open={password} />
+      <Setting icon="keypad" name="Transfer PIN" note="6 digits, asked each time you send money" open={pin} />
+    </Group>
+    <Group name="Connections">
+      <Setting icon="assistant" name="Connect an AI assistant" note="It can prepare a transfer, only you can send it" open={assistant} />
+    </Group>
+    <Group name="Appearance">
+      <ThemeSwitch look={look} />
+      <div className="swatches split"><span>{covers[look.cover].name}</span>
+        <div className="row">{coverKeys.map(key => <button type="button" key={key} className="swatch" aria-label={covers[key].name}
+          title={covers[key].name} aria-pressed={key === look.cover} style={{ backgroundImage: `url("${covers[key].url}")` }}
+          onClick={() => look.change({ cover: key })} />)}</div></div>
+    </Group>
+    <Group name="Session" note="Tabs share your sign-in. Signing out affects the current session across tabs.">
+      <Setting icon="leave" name="Sign out" grave open={signOut} />
+      <Setting icon="devices" name="Sign out on all devices" note="Also disconnects AI assistants" grave open={signOutAll} />
+    </Group>
     <Disclosure />
   </>
 }

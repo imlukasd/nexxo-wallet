@@ -3,9 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { vnd, type Wallet } from '../../api/contract.ts'
 import type { Cover } from '../../appearance.ts'
 import { CoverArt, fit, IconButton, Money } from '../../components.tsx'
-import { useCursorLight } from '../../cursor-light.ts'
+import { Glyphs } from '../../Glyphs.tsx'
 import { Icon } from '../../icons.tsx'
-import { calm, enter } from '../../motion.ts'
+import { calm, enter, roll } from '../../motion.ts'
 import { Rows } from './Activity.tsx'
 import { fullTime, heights, nameOf, signedVND, type Entry } from './ledger.ts'
 import { Plot } from './Plot.tsx'
@@ -44,7 +44,20 @@ export function Overview(props: Props) {
   // The chosen point survives a refresh because it is an entry, not a position.
   const [picked, setPicked] = useState<string | null>(null)
   const [introduced, setIntroduced] = useState(replay)
-  useCursorLight(host, !replay && !covered)
+  // The balance this page showed last, in view and settled.
+  const settled = useRef<string | null>(null)
+  const [changes, setChanges] = useState(0)
+  const balance = data?.balance ?? null
+  // A receipt covers the page. The change waits until it can be seen.
+  useLayoutEffect(() => {
+    if (balance === null || covered || replay) return
+    const before = settled.current
+    settled.current = balance
+    const output = host.current?.querySelector('.money')
+    if (before === null || before === balance || hidden || !output) return
+    roll(output, before, balance)
+    setChanges(count => count + 1)
+  }, [balance, covered, replay, hidden])
 
   const line = list.filter(item => item.after !== null).toReversed()
   const points = heights(line.map(item => item.after ?? '0'))
@@ -79,7 +92,7 @@ export function Overview(props: Props) {
     <section ref={host} aria-label="Balance"
       className={'hero' + (replay ? ' wide' : '') + (data && !introduced ? ' intro' : '')}>
       <CoverArt cover={cover} />
-      <canvas className="mesh" aria-hidden="true" />
+      <Glyphs cover={cover} host={host} paused={replay || covered} ring={changes} />
       <div className="heroUI">
         {replay ? <Replay line={line} points={points} index={index} hidden={hidden} paused={covered}
           pick={setPicked} close={() => swap(false)} title={title} expander={expander} busy={busy && !data} /> : <>
