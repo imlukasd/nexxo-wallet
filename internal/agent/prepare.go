@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"nexxo.local/wallet/internal/edge"
 )
 
 const (
@@ -50,7 +51,7 @@ type recipientOutput struct {
 
 type lineInput struct {
 	To     string `json:"to" jsonschema:"exact handle, 3 to 20 characters of a-z, 0-9 and _"`
-	Amount int64  `json:"amount" jsonschema:"whole VND from 1 to 1000000, so 100k is 100000"`
+	Amount int64  `json:"amount" jsonschema:"whole VND from 10000 to 1000000, so 100k is 100000"`
 }
 
 type prepareInput struct {
@@ -153,8 +154,8 @@ func checkLines(lines []lineInput) (targets []string, amounts []int64, total int
 		switch {
 		case !handlePattern.MatchString(l.To):
 			return nil, nil, 0, invalid("Nothing was prepared: to is an exact handle, 3 to 20 characters of a-z, 0-9 and _. Use find_recipient.")
-		case l.Amount < 1 || l.Amount > maxAmount:
-			return nil, nil, 0, invalid("Nothing was prepared: amount is whole VND from 1 to 1000000.")
+		case l.Amount < edge.MinTransferVND || l.Amount > maxAmount:
+			return nil, nil, 0, invalid("Nothing was prepared: amount is whole VND from 10000 to 1000000 for each person.")
 		case seen[l.To]:
 			return nil, nil, 0, invalid("Nothing was prepared: " + l.To + " is there twice. Use one line for each person.")
 		}

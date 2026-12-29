@@ -110,29 +110,35 @@ func (s service) readWallet(ctx context.Context, actor, before string) (page wal
 	if err != nil {
 		return walletPage{}, err
 	}
-	defer rows.Close()
-	page.Items = make([]movement, 0, pageSize)
-	for rows.Next() {
-		if len(page.Items) == pageSize {
-			page.Next = &page.Items[pageSize-1].ID
-			break
-		}
-		var m movement
-		if err = rows.Scan(&m.ID, &m.Direction, &m.Counterparty, &m.Amount, &m.RecordedAt); err != nil {
-			return walletPage{}, err
-		}
-		if (m.Direction == "seed") != (m.Counterparty == nil) {
-			return walletPage{}, errIntegrity
-		}
-		m.RecordedAt = m.RecordedAt.UTC()
-		page.Items = append(page.Items, m)
-	}
-	rows.Close()
-	if err = rows.Err(); err != nil {
+	if page.Items, page.Next, err = readMovements(rows); err != nil {
 		return walletPage{}, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return walletPage{}, err
 	}
 	return page, nil
+}
+
+// readMovements takes one page from rows that hold one entry more if there is
+// another page.
+func readMovements(rows pgx.Rows) (items []movement, next *string, err error) {
+	defer rows.Close()
+	items = make([]movement, 0, pageSize)
+	for rows.Next() {
+		if len(items) == pageSize {
+			next = &items[pageSize-1].ID
+			break
+		}
+		var m movement
+		if err = rows.Scan(&m.ID, &m.Direction, &m.Counterparty, &m.Amount, &m.RecordedAt); err != nil {
+			return nil, nil, err
+		}
+		if (m.Direction == "seed") != (m.Counterparty == nil) {
+			return nil, nil, errIntegrity
+		}
+		m.RecordedAt = m.RecordedAt.UTC()
+		items = append(items, m)
+	}
+	rows.Close()
+	return items, next, rows.Err()
 }

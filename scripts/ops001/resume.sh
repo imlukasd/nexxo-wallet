@@ -101,11 +101,11 @@ pass "RES-05 a user without a wallet is found, and signup needs a fresh snapshot
 
 WALLET_WRITES=stopped dc up -d --no-deps app >/dev/null 2>&1
 await /readyz 200
-same "send during a hold" 503 "$(send alice binh 1 "$(uuid4)")"
+same "send during a hold" 503 "$(send alice binh 10000 "$(uuid4)")"
 WALLET_WRITES='' dc up -d --no-deps app >/dev/null 2>&1
 await /healthz 200
 await /readyz 503
-same "send after the hold" 503 "$(send alice binh 1 "$(uuid4)")"
+same "send after the hold" 503 "$(send alice binh 10000 "$(uuid4)")"
 dc run --rm -T bootstrap backup.sh >"$tmp/stopped.dump" 2>/dev/null </dev/null || fail "backup during a stop"
 dc down -v --timeout 20 >/dev/null 2>&1
 dc up -d --wait db >/dev/null 2>&1 || fail "empty database"

@@ -635,6 +635,106 @@ paths:
           $ref: '#/components/responses/Error500'
         '503':
           $ref: '#/components/responses/Error503'
+  /v1/activity:
+    get:
+      operationId: listActivity
+      description: >-
+        Posted movements of this wallet that were recorded in a period, newest first, at most 20 a page.
+        The page turns local days into moments, so the server needs no time zone. An unknown or repeated
+        parameter gives 400. A read here never says anything about a denied send.
+      parameters:
+      - $ref: '#/components/parameters/Actor'
+      - $ref: '#/components/parameters/Before'
+      - in: query
+        name: from
+        required: false
+        description: First moment of the period, in seconds since 1970.
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - in: query
+        name: to
+        required: false
+        description: The moment after the period, in seconds since 1970. Must be later than from.
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - in: query
+        name: direction
+        required: false
+        description: Only money in or only money out. The opening credit is neither.
+        schema:
+          type: string
+          enum:
+          - in
+          - out
+      responses:
+        '200':
+          description: One page of the selection.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Activity'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/balances:
+    get:
+      operationId: listBalances
+      description: >-
+        What moved in each period and the balance after it, over the whole history and from one snapshot.
+        The balance of a period is the one before it plus receipts and opening credit minus what was sent.
+      parameters:
+      - $ref: '#/components/parameters/Actor'
+      - in: query
+        name: edges
+        required: true
+        description: Between 2 and 33 rising moments in seconds since 1970, separated by commas, across at
+          most 400 days. Each pair of neighbours is one period. The first moment belongs to it, the second does not.
+        schema:
+          type: string
+          pattern: ^(0|[1-9][0-9]*)(,[1-9][0-9]*)+$
+        example: 1767312000,1767398400,1767484800
+      responses:
+        '200':
+          description: One entry for every period, in the same order.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balances'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /v1/transfers:
     post:
       operationId: sendTransfer
@@ -1049,7 +1149,18 @@ components:
       type: string
       pattern: ^([1-9][0-9]{0,5}|1000000)$
       maxLength: 7
-      description: Integer VND, 1 through 1000000 inclusive. Reject whitespace and separators.
+      description: Integer VND, 1 through 1000000 inclusive. Records from before the minimum of a new payment
+        can hold less than 10000. Reject whitespace and separators.
+      examples:
+      - '120000'
+      not:
+        pattern: '[^0-9]'
+    PaymentAmount:
+      type: string
+      pattern: ^([1-9][0-9]{4,5}|1000000)$
+      maxLength: 7
+      description: Integer VND of a new payment, 10000 through 1000000 inclusive. Less gives 400 and uses up
+        no PIN try. A key that already has a decision still answers with it, whatever the amount.
       examples:
       - '120000'
       not:
@@ -1472,7 +1583,7 @@ components:
         to:
           $ref: '#/components/schemas/Handle'
         amount:
-          $ref: '#/components/schemas/Amount'
+          $ref: '#/components/schemas/PaymentAmount'
         pin:
           $ref: '#/components/schemas/Pin'
       examples:
@@ -1574,7 +1685,7 @@ components:
               to:
                 $ref: '#/components/schemas/Handle'
               amount:
-                $ref: '#/components/schemas/Amount'
+                $ref: '#/components/schemas/PaymentAmount'
         pin:
           $ref: '#/components/schemas/Pin'
       examples:
@@ -1686,6 +1797,72 @@ components:
       oneOf:
       - $ref: '#/components/schemas/BatchPosted'
       - $ref: '#/components/schemas/BatchDenied'
+    Activity:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - next
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/HistoryItem'
+        next:
+          description: Last ID of this page when there are more entries.
+          oneOf:
+          - $ref: '#/components/schemas/UUID'
+          - type: 'null'
+    Balances:
+      type: object
+      additionalProperties: false
+      required:
+      - currency
+      - opening
+      - periods
+      properties:
+        currency:
+          type: string
+          enum:
+          - VND
+        opening:
+          description: The balance before the first period.
+          $ref: '#/components/schemas/Balance'
+        periods:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - from
+            - to
+            - sent
+            - received
+            - openingCredit
+            - count
+            - balance
+            properties:
+              from:
+                type: string
+                format: date-time
+              to:
+                type: string
+                format: date-time
+              sent:
+                $ref: '#/components/schemas/Balance'
+              received:
+                $ref: '#/components/schemas/Balance'
+              openingCredit:
+                $ref: '#/components/schemas/Balance'
+              count:
+                type: integer
+                minimum: 0
+                description: Entries in this period, the opening credit included.
+              balance:
+                $ref: '#/components/schemas/Balance'
     HistoryItem:
       oneOf:
       - type: object

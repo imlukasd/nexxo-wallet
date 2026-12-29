@@ -46,7 +46,7 @@ sql "UPDATE app.balance_shards SET balance = balance + 1
 same "changed shard: exit" 1 "$(job reconcile.sh)"
 same "changed shard: wallets" 1 "$(count balance)"
 same "changed shard: stops" 1 "$(stops)"
-same "changed shard: transfer" 503 "$(send alice binh 1 "$(uuid4)")"
+same "changed shard: transfer" 503 "$(send alice binh 10000 "$(uuid4)")"
 same "changed shard: early resume" 1 "$(job resume.sh)"
 sql "BEGIN; SET LOCAL ROLE wallet_owner; $repair COMMIT" >/dev/null
 same "repaired: resume" 0 "$(job resume.sh)"
@@ -86,7 +86,7 @@ for name in alice shop; do
 done
 same "restored balance" 1200000 "$(balance shop)"
 before=$(row)
-same "send after the restore" 201 "$(send alice shop 5000 "$(uuid4)")"
+same "send after the restore" 201 "$(send alice shop 10000 "$(uuid4)")"
 same "the wallet is still busy" "$before" "$(row)"
 same "ledger after the restore" 0 "$(job reconcile.sh)"
 pass "a backup keeps the money in shards and the mark"

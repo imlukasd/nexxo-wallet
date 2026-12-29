@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const validBody = `{"to":"binh","amount":"1","pin":"482915"}`
+const validBody = `{"to":"binh","amount":"10000","pin":"482915"}`
 
 func TestAdmission(t *testing.T) {
 	t.Run("order", func(t *testing.T) {
@@ -61,7 +61,7 @@ func TestAdmission(t *testing.T) {
 	})
 	t.Run("amounts", func(t *testing.T) {
 		s := start(t, nil, "alice", "binh")
-		for _, v := range []string{"1", "0", `"0"`, `"01"`, `"1.2"`, `"-1"`, `" 1"`, `"1 "`, `"1e2"`, "1e2", `"1000001"`, "null", `"` + strings.Repeat("1", 8000) + `"`} {
+		for _, v := range []string{"1", "0", `"0"`, `"1"`, `"9999"`, `"01"`, `"1.2"`, `"-1"`, `" 1"`, `"1 "`, `"1e2"`, "1e2", `"1000001"`, "null", `"` + strings.Repeat("1", 8000) + `"`} {
 			s.call(s.request("POST", "/v1/transfers", s.users["alice"], key1, `{"to":"binh","amount":`+v+"}"), 400)
 		}
 		s.verify()
@@ -69,10 +69,10 @@ func TestAdmission(t *testing.T) {
 	t.Run("json", func(t *testing.T) {
 		s := start(t, nil, "alice", "binh")
 		for _, v := range []string{
-			`{"to":"binh","Amount":"1"}`, `{"to":"binh","amount":"1","amount":"1"}`,
-			`{"to":"binh","amount":"1","\u0061mount":"1"}`, `{"to":null,"amount":"1"}`,
-			`{"to":"\uD800","amount":"1"}`, `{"to":"` + "\xff" + `","amount":"1"}`,
-			`{"to":"binh","amount":"1","sender":"alice"}`, validBody + "!", validBody + "{}", "null",
+			`{"to":"binh","Amount":"10000"}`, `{"to":"binh","amount":"10000","amount":"10000"}`,
+			`{"to":"binh","amount":"10000","\u0061mount":"10000"}`, `{"to":null,"amount":"10000"}`,
+			`{"to":"\uD800","amount":"10000"}`, `{"to":"` + "\xff" + `","amount":"10000"}`,
+			`{"to":"binh","amount":"10000","sender":"alice"}`, validBody + "!", validBody + "{}", "null",
 		} {
 			s.call(s.request("POST", "/v1/transfers", s.users["alice"], key1, v), 400)
 		}
@@ -80,7 +80,7 @@ func TestAdmission(t *testing.T) {
 	})
 	t.Run("replay_and_throttle", func(t *testing.T) {
 		s := start(t, nil, "alice", "binh")
-		p := s.send(s.instruction("alice", "binh", 1, 1, "posted"))
+		p := s.send(s.instruction("alice", "binh", 1, 10000, "posted"))
 		s.call(s.request("POST", "/v1/transfers", s.users["alice"], p.key, `{"to":"binh","amount":"01"}`), 400)
 		changed := p
 		changed.amount++
@@ -89,7 +89,7 @@ func TestAdmission(t *testing.T) {
 			s.send(p)
 		}
 		s.verify(p)
-		for _, r := range []*http.Request{s.post(p), s.post(s.instruction("alice", "binh", 2, 1, "posted")), s.request("POST", "/v1/transfers", s.users["alice"], "", "{")} {
+		for _, r := range []*http.Request{s.post(p), s.post(s.instruction("alice", "binh", 2, 10000, "posted")), s.request("POST", "/v1/transfers", s.users["alice"], "", "{")} {
 			resp, err := s.server.Client().Do(r)
 			check(t, err)
 			body := readResponse(t, resp, 429)
@@ -99,7 +99,7 @@ func TestAdmission(t *testing.T) {
 		}
 		s.verify(p)
 	})
-	for _, amount := range []int64{1, 1000000} {
+	for _, amount := range []int64{10000, 1000000} {
 		t.Run(fmt.Sprint(amount), func(t *testing.T) {
 			s := start(t, nil, "alice", "binh")
 			s.verify(s.send(s.instruction("alice", "binh", 1, amount, "posted")))
@@ -111,7 +111,7 @@ func TestByteLimits(t *testing.T) {
 	for _, layer := range []string{"handler", "local_http"} {
 		t.Run(layer, func(t *testing.T) {
 			s := start(t, nil, "alice", "binh")
-			p := s.instruction("alice", "binh", 1, 1, "posted")
+			p := s.instruction("alice", "binh", 1, 10000, "posted")
 			for _, stream := range []bool{false, true} {
 				for i, n := range []int{8193, 8193, 8192} {
 					r := s.request("POST", "/v1/transfers", s.users["alice"], p.key, validBody+strings.Repeat(" ", n-len(validBody)))
@@ -152,7 +152,7 @@ func TestCompleteHistory(t *testing.T) {
 	s := start(t, nil, "alice", "binh", "chi")
 	ctx := t.Context()
 	a := s.users["alice"]
-	denied := s.send(s.instruction("alice", "alice", 900, 1, "self_transfer"))
+	denied := s.send(s.instruction("alice", "alice", 900, 10000, "self_transfer"))
 	var cache int
 	check(t, s.db.QueryRow(ctx, `SELECT cache_size FROM pg_sequences WHERE schemaname='app' AND sequencename='decision_seq'`).Scan(&cache))
 	if cache != 1 {

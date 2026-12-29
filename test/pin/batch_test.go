@@ -90,7 +90,7 @@ func TestBATCH01PINBeforeBudget(t *testing.T) {
 	f.setPIN("alice", right)
 	lines := make([]string, 20)
 	for i := range lines {
-		lines[i] = fmt.Sprintf(`{"to":"guess%d","amount":"1"}`, i)
+		lines[i] = fmt.Sprintf(`{"to":"guess%d","amount":"10000"}`, i)
 	}
 	for range 4 {
 		refused(t, f.call(f.batch("alice", 1, wrong, lines...)), 403, "pin_incorrect")

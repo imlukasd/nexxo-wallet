@@ -166,7 +166,7 @@ func Note(w http.ResponseWriter, r *http.Request, outcome string) {
 
 func knownRoute(r *http.Request) string {
 	switch r.URL.Path {
-	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/logout-all", "/v1/password", "/v1/pin", "/v1/me", "/v1/recipient", "/v1/wallet", "/v1/transfers", "/v1/receipt", "/v1/batches", "/v1/batch-receipt", "/v1/agent-tokens", "/v1/agent-tokens/revoke", "/v1/agent-approval",
+	case "/v1/signup", "/v1/login", "/v1/logout", "/v1/logout-all", "/v1/password", "/v1/pin", "/v1/me", "/v1/recipient", "/v1/wallet", "/v1/activity", "/v1/balances", "/v1/transfers", "/v1/receipt", "/v1/batches", "/v1/batch-receipt", "/v1/agent-tokens", "/v1/agent-tokens/revoke", "/v1/agent-approval",
 		"/v1/intents", "/v1/intent", "/v1/intents/dismiss", "/mcp", "/token", "/readyz":
 		return r.URL.Path
 	}

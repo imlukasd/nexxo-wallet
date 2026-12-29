@@ -141,9 +141,9 @@ func TestDenials(t *testing.T) {
 	spend := intent{alice, key(1), "binh", "1000000"}
 	f.receipt(t, f.call(spend.post(t, f)), 201, spend, "posted")
 	f.history(t, alice, "0")
-	denied := intent{alice, key(2), "binh", "1"}
-	missing := intent{alice, key(3), "dung", "1"}
-	self := intent{alice, key(4), "alice", "1"}
+	denied := intent{alice, key(2), "binh", "10000"}
+	missing := intent{alice, key(3), "dung", "10000"}
+	self := intent{alice, key(4), "alice", "10000"}
 	cases := []struct {
 		p      intent
 		reason string
@@ -155,7 +155,7 @@ func TestDenials(t *testing.T) {
 	f.history(t, alice, "0")
 	f.history(t, binh, "2000000")
 	f.exec(t, "INSERT INTO app.users(handle,password_phc) VALUES('dung','unused')")
-	credit := intent{binh, key(5), "alice", "1"}
+	credit := intent{binh, key(5), "alice", "10000"}
 	f.receipt(t, f.call(credit.post(t, f)), 201, credit, "posted")
 	for i, c := range cases {
 		if f.receipt(t, f.call(c.p.post(t, f)), 422, c.p, c.reason) != ids[i] ||

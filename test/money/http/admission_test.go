@@ -87,22 +87,22 @@ func TestAmounts(t *testing.T) {
 		status(t, w, 400)
 	}
 	f.count(t, 0)
-	p := intent{alice, key(1), "binh", "1"}
+	p := intent{alice, key(1), "binh", "10000"}
 	f.receipt(t, f.call(p.post(t, f)), 201, p, "posted")
-	f.history(t, alice, "999999")
+	f.history(t, alice, "990000")
 }
 
 func TestStrictBody(t *testing.T) {
 	f := setup(t)
 	for _, body := range []string{
-		`{"to":"binh","to":"chi","amount":"1"}`,
-		`{"to":"binh","\u0074o":"chi","amount":"1"}`,
+		`{"to":"binh","to":"chi","amount":"10000"}`,
+		`{"to":"binh","\u0074o":"chi","amount":"10000"}`,
 		`{"to":"binh","Amount":"1"}`,
-		`{"to":"binh","amount":"1","sender":"chi"}`,
-		`{"to":"binh","amount":"1"}{}`,
-		`{"to":"binh"}`, `{"to":"ABC","amount":"1"}`,
-		`{"to":"\ud800","amount":"1"}`,
-		"{\"to\":\"\xff\",\"amount\":\"1\"}",
+		`{"to":"binh","amount":"10000","sender":"chi"}`,
+		`{"to":"binh","amount":"10000"}{}`,
+		`{"to":"binh"}`, `{"to":"ABC","amount":"10000"}`,
+		`{"to":"\ud800","amount":"10000"}`,
+		"{\"to\":\"\xff\",\"amount\":\"10000\"}",
 	} {
 		status(t, f.call(f.request(t, alice, "transfers", key(1), body)), 400)
 	}

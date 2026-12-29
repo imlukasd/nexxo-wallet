@@ -10,8 +10,8 @@ func TestIndependentIntent(t *testing.T) {
 			s.instruction("alice", "binh", 1, 120000, "posted"),
 			s.instruction("chi", "dung", 2, 120000, "posted"),
 			s.instruction("alice", "binh", 3, 1000000, "insufficient_funds"),
-			s.instruction("alice", "alice", 4, 1, "self_transfer"),
-			s.instruction("chi", "missing", 5, 5, "recipient_not_found"),
+			s.instruction("alice", "alice", 4, 10000, "self_transfer"),
+			s.instruction("chi", "missing", 5, 10000, "recipient_not_found"),
 		}
 		var bound []receipt
 		for _, p := range plan {

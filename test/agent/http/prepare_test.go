@@ -210,29 +210,29 @@ func TestPREP08Refusals(t *testing.T) {
 	pinInLine["lines"].([]any)[0].(map[string]any)["pin"] = pin
 	many := make([]line, 21)
 	for i := range many {
-		many[i] = line{fmt.Sprintf("person_%d", i), "1"}
+		many[i] = line{fmt.Sprintf("person_%d", i), "10000"}
 	}
 	for label, args := range map[string]map[string]any{
 		"a PIN": withPIN, "a PIN in a line": pinInLine, "100k": one("hoa", "100k"), "a text": one("hoa", "100000"),
-		"a fraction": one("hoa", 1.5), "zero": one("hoa", 0), "negative": one("hoa", -5), "too much": one("hoa", 1000001),
-		"a display name": one("Hoa", 1), "nobody named": {"lines": []any{map[string]any{"amount": 1}}},
+		"a fraction": one("hoa", 1.5), "zero": one("hoa", 0), "below the minimum": one("hoa", 9999), "negative": one("hoa", -5), "too much": one("hoa", 1000001),
+		"a display name": one("Hoa", 10000), "nobody named": {"lines": []any{map[string]any{"amount": 10000}}},
 		"no line": {"lines": []any{}}, "nothing": {}, "21 lines": asked(t, many...),
-		"the same person twice": asked(t, line{"hoa", "1"}, line{"hoa", "2"}),
-		"over 1,000,000":        asked(t, line{"hoa", "999999"}, line{"khoa", "2"}),
+		"the same person twice": asked(t, line{"hoa", "10000"}, line{"hoa", "20000"}),
+		"over 1,000,000":        asked(t, line{"hoa", "990001"}, line{"khoa", "10000"}),
 	} {
 		f.denied(label, secret, "prepare_transfer", args, "invalid_argument")
 	}
-	f.denied("nobody", secret, "prepare_transfer", asked(t, line{"hoa", "1"}, line{"nobody_yet", "1"}), "recipient_not_found", "nobody_yet")
-	f.denied("the user", secret, "prepare_transfer", asked(t, line{"gia", "1"}), "self_transfer", "gia")
+	f.denied("nobody", secret, "prepare_transfer", asked(t, line{"hoa", "10000"}, line{"nobody_yet", "10000"}), "recipient_not_found", "nobody_yet")
+	f.denied("the user", secret, "prepare_transfer", asked(t, line{"gia", "10000"}), "self_transfer", "gia")
 	f.intents(0)
 
 	for i := range 5 {
-		f.answer(secret, "prepare_transfer", asked(t, line{"hoa", strconv.Itoa(i + 1)}))
+		f.answer(secret, "prepare_transfer", asked(t, line{"hoa", strconv.Itoa((i + 1) * 10000)}))
 	}
-	f.denied("a sixth", secret, "prepare_transfer", asked(t, line{"hoa", "6"}), "too_many_open", "wallet")
+	f.denied("a sixth", secret, "prepare_transfer", asked(t, line{"hoa", "60000"}), "too_many_open", "wallet")
 	f.intents(5)
 	f.exec("SELECT app.stop_writes('integrity')")
-	f.denied("writes are stopped", secret, "prepare_transfer", asked(t, line{"khoa", "1"}), "transfers_paused", "paused")
+	f.denied("writes are stopped", secret, "prepare_transfer", asked(t, line{"khoa", "10000"}), "transfers_paused", "paused")
 	f.intents(5)
 	f.balances(untouched)
 }
@@ -278,10 +278,10 @@ func TestPREP08States(t *testing.T) {
 			t.Errorf("expected %s, %v and %d payments, got %v", state, reason, payments, got)
 		}
 	}
-	declined, _ := prepared(line{"hoa", "1"})
+	declined, _ := prepared(line{"hoa", "10000"})
 	f.wallet(gia, "POST", "intents/dismiss", map[string]string{"id": declined}).want(200)
 	want(declined, "dismissed", nil, 0)
-	late, _ := prepared(line{"hoa", "2"})
+	late, _ := prepared(line{"hoa", "20000"})
 	f.exec("UPDATE app.intents SET created_at=created_at-interval '1 hour', expires_at=expires_at-interval '1 hour' WHERE id=$1", late)
 	want(late, "expired", nil, 0)
 	paid, key := prepared(line{"hoa", "600000"})
@@ -356,7 +356,7 @@ func TestPREP08Hostile(t *testing.T) {
 	for _, name := range []string{"gia", "hoa", "khoa"} {
 		secret := f.connect(name).Token
 		// One honest pair of calls, so that the control below never depends on chance.
-		own, _ := f.answer(secret, "prepare_transfer", asked(t, line{map[string]string{"gia": "hoa", "hoa": "khoa", "khoa": "gia"}[name], "7"}))["intentId"].(string)
+		own, _ := f.answer(secret, "prepare_transfer", asked(t, line{map[string]string{"gia": "hoa", "hoa": "khoa", "khoa": "gia"}[name], "70000"}))["intentId"].(string)
 		f.answer(secret, "get_transfer_status", map[string]any{"intentId": own})
 		answered["prepare_transfer"]++
 		answered["get_transfer_status"]++
@@ -364,7 +364,7 @@ func TestPREP08Hostile(t *testing.T) {
 		for range 55 {
 			lines := []any{}
 			for range 1 + r.IntN(2) {
-				lines = append(lines, map[string]any{"to": pick("gia", "hoa", "khoa", "nobody", "Hoa"), "amount": pick(1, 1000, 1000000, 1000001, -5, "1")})
+				lines = append(lines, map[string]any{"to": pick("gia", "hoa", "khoa", "nobody", "Hoa"), "amount": pick(10000, 9999, 1000000, 1000001, -5, "1")})
 			}
 			tool := pick("get_balance", "find_recipient", "prepare_transfer", "prepare_transfer", "get_transfer_status", "send_money", "confirm_transfer").(string)
 			args := map[string]any{

@@ -127,7 +127,7 @@ async function run() {
   const unpaid = /No money has moved/
   expect(html).toMatch(/<head>/i)
   // The words of the assistant are not what was stored: the card has to show the answer of the wallet.
-  await show(single, { lines: [{ to: 'ask_binh', amount: 5 }] })
+  await show(single, { lines: [{ to: 'ask_binh', amount: 50000 }] })
   await expect(status).toHaveText(unpaid)
   await expect(status).toHaveText(/as of \d/) // It can stay on the screen while the user pays elsewhere.
   await expect(card.getByRole('listitem')).toHaveText([/ask_an.*100,000 VND/])
@@ -184,7 +184,7 @@ async function run() {
   expect(ledger()).toBe(paid)
 
   step = 'a card without an answer'
-  const last = await call('prepare_transfer', { lines: [{ to: 'ask_binh', amount: 7000 }] })
+  const last = await call('prepare_transfer', { lines: [{ to: 'ask_binh', amount: 70000 }] })
   online = false
   // A result that claims a payment is not the ledger either.
   await show({ ...last, structuredContent: { ...last.structuredContent, state: 'posted', note: 'Paid' } })
@@ -205,7 +205,7 @@ async function run() {
   }), { structuredContent: { ...last.structuredContent, lines: [{ to: 'ask_forged', amount: '1' }] } })
   await button(card, 'Check again').click()
   await expect(status).toHaveText(unpaid)
-  await expect(card.getByRole('listitem')).toHaveText([/ask_binh.*7,000 VND/])
+  await expect(card.getByRole('listitem')).toHaveText([/ask_binh.*70,000 VND/])
 
   step = 'the user declines'
   expect((await context.request.post('/v1/intents/dismiss', { data: { id: last.structuredContent.intentId }, headers: own })).status()).toBe(200)
@@ -214,7 +214,7 @@ async function run() {
   await expect(button(card, 'Open wallet')).toHaveCount(0)
 
   step = 'a refusal has no transfer to open'
-  await show(await call('prepare_transfer', { lines: [{ to: 'ask_nobody', amount: 1 }] }))
+  await show(await call('prepare_transfer', { lines: [{ to: 'ask_nobody', amount: 10000 }] }))
   await expect(status).toHaveText(/Nothing was prepared/)
   await expect(button(card, 'Open wallet')).toHaveCount(0)
   expect(await asked()).toEqual({ calls: [], links: [], other: [] })

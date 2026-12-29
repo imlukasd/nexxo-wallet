@@ -50,7 +50,7 @@ damaged() {
     same "$1: repeated" 1 "$(job reconcile.sh)"
     same "$1: open stops" 1 "$(stops)"
     before=$(ledger)
-    same "$1: transfer" 503 "$(send binh chi 1 "$(uuid4)")"
+    same "$1: transfer" 503 "$(send binh chi 10000 "$(uuid4)")"
     same "$1: signup" 503 "$(signup dora)"
     same "$1: ledger" "$before" "$(ledger)"
     same "$1: users" 3 "$(sql "SELECT count(*) FROM app.users")"
@@ -59,11 +59,11 @@ damaged() {
     same "$1: early resume" 1 "$(job resume.sh)"
     same "$1: still stopped" 1 "$(stops)"
     sql "$5" >/dev/null
-    same "$1: transfer before resume" 503 "$(send binh chi 1 "$(uuid4)")"
+    same "$1: transfer before resume" 503 "$(send binh chi 10000 "$(uuid4)")"
     same "$1: resume" 0 "$(job resume.sh)"
     dc restart app >/dev/null 2>&1
     await /readyz 200
-    same "$1: transfer after resume" 201 "$(send binh chi 1 "$(uuid4)")"
+    same "$1: transfer after resume" 201 "$(send binh chi 10000 "$(uuid4)")"
 }
 damaged "offsetting balances" balance 2 \
     "UPDATE app.accounts SET balance = balance + CASE id WHEN '$alice' THEN 10000 ELSE -10000 END WHERE id IN ('$alice', '$binh')" \
@@ -97,5 +97,5 @@ pass "STOP-03 writes reopen only after a repair and a clean check"
 same "unreachable check" 2 "$(job reconcile.sh -e PGPASSWORD=wrong)"
 same "resume without a check" 2 "$(job resume.sh -e PGPASSWORD=wrong)"
 same "stops after an unreachable check" 0 "$(stops)"
-same "send after an unreachable check" 201 "$(send binh chi 1 "$(uuid4)")"
+same "send after an unreachable check" 201 "$(send binh chi 10000 "$(uuid4)")"
 pass "a check that cannot run has its own exit code and stops nothing"

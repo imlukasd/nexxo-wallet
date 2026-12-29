@@ -28,7 +28,7 @@ Open `http://localhost:8080`. The command starts PostgreSQL, applies the migrati
 
 A wallet, because it shows the hard part of a payment system in a small space: money must move exactly once, even when requests race or replies get lost.
 
-- **In scope:** signup, sign-in, password change, transfer PIN, balance, transfers, payments to several people with one PIN, receipts, paged history, recovery after a lost reply and [an AI assistant that reads and prepares transfers](#ask-an-ai-assistant).
+- **In scope:** signup, sign-in, password change, transfer PIN, balance, transfers, payments to several people with one PIN, receipts, paged history with a date filter, the balance at the end of any hour, day or month, recovery after a lost reply and [an AI assistant that reads and prepares transfers](#ask-an-ai-assistant).
 - **Left out:** top-ups, withdrawals, fees, currencies, reversals, email and recovery of a forgotten password. Simulated funds are enough to test every rule about moving money.
 - **Stack:** Go and PostgreSQL behind a React and TypeScript page, served from one image and one origin.
 

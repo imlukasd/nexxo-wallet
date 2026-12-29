@@ -8,7 +8,7 @@ join alice
 extra() {
     sql "$2" >/dev/null
     ready=$(status /readyz)
-    write=$(send alice nobody 1 "$(uuid4)")
+    write=$(send alice nobody 10000 "$(uuid4)")
     sql "$3" >/dev/null
     same "$1: readiness" 503 "$ready"
     same "$1: transfer" 503 "$write"

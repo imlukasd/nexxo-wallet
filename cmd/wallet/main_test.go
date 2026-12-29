@@ -91,7 +91,7 @@ func TestJSONLogs(t *testing.T) {
 func TestFoundationRoutes(t *testing.T) {
 	const origin = "http://localhost:8080"
 	h := routes(origin)
-	for _, path := range []string{"/healthz", "/readyz", "/v1/wallet", "/v1/me", "/v1/receipt", "/v1/login", "/v1/logout", "/v1/signup", "/v1/transfers", "/v1/batches", "/v1/batch-receipt"} {
+	for _, path := range []string{"/healthz", "/readyz", "/v1/wallet", "/v1/activity", "/v1/balances", "/v1/me", "/v1/receipt", "/v1/login", "/v1/logout", "/v1/signup", "/v1/transfers", "/v1/batches", "/v1/batch-receipt"} {
 		method := "GET"
 		switch path {
 		case "/v1/login", "/v1/logout", "/v1/signup", "/v1/transfers", "/v1/batches":

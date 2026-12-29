@@ -214,6 +214,7 @@ func (s service) batch(w http.ResponseWriter, r *http.Request, user edge.User) {
 	valid := len(body.Lines) >= 2 && len(body.Lines) <= maxLines && (body.PIN == nil || pinDigits.MatchString(*body.PIN))
 	seen := map[string]bool{}
 	var total int64
+	least := int64(maxTotal)
 	for _, l := range body.Lines {
 		// The pattern allows at most 1000000, so this cannot fail or overflow.
 		amount, err := strconv.ParseInt(l.Amount, 10, 64)
@@ -223,6 +224,7 @@ func (s service) batch(w http.ResponseWriter, r *http.Request, user edge.User) {
 		}
 		seen[l.To] = true
 		total += amount
+		least = min(least, amount)
 		b.lines = append(b.lines, batchLine{l.To, amount})
 	}
 	if !valid || total > maxTotal {
@@ -230,7 +232,7 @@ func (s service) batch(w http.ResponseWriter, r *http.Request, user edge.User) {
 		return
 	}
 	var err error
-	if b.pinVersion, err = s.approved(w, r, user, key, body.PIN); err != nil {
+	if b.pinVersion, err = s.approved(w, r, user, key, least, body.PIN); err != nil {
 		fail(w, r, err)
 		return
 	}

@@ -68,12 +68,12 @@ func TestPREP03SameKeyOtherUser(t *testing.T) {
 	f.wallet(hoa, "POST", "pin", map[string]string{"password": password, "pin": pin}).want(204)
 	id := f.prepare(secret, lunch...)
 	key := *f.intent(gia, id).Key
-	f.pay(hoa, key, pin, line{"khoa", "5"}).want(201)
+	f.pay(hoa, key, pin, line{"khoa", "50000"}).want(201)
 	if got := f.intent(gia, id); got.State != "awaiting" || got.Key == nil {
 		t.Fatalf("expected a waiting intent, got %+v", got)
 	}
 	f.pay(gia, key, pin, lunch...).want(201)
-	f.balances("gia 900000, hoa 1099995, khoa 1000005")
+	f.balances("gia 900000, hoa 1050000, khoa 1050000")
 }
 
 // PREP-03: only an own payment that was posted counts as "last paid". The list
@@ -82,8 +82,8 @@ func TestPREP03Details(t *testing.T) {
 	f, gia, secret := ready(t)
 	hoa := f.users["hoa"]
 	f.wallet(hoa, "POST", "pin", map[string]string{"password": password, "pin": pin}).want(204)
-	f.pay(hoa, "30000000-0000-4000-8000-000000000001", pin, line{"gia", "5"}).want(201)
-	f.pay(hoa, "30000000-0000-4000-8000-000000000002", pin, line{"khoa", "5"}).want(201)
+	f.pay(hoa, "30000000-0000-4000-8000-000000000001", pin, line{"gia", "50000"}).want(201)
+	f.pay(hoa, "30000000-0000-4000-8000-000000000002", pin, line{"khoa", "50000"}).want(201)
 	f.pay(gia, "30000000-0000-4000-8000-000000000003", pin, line{"hoa", "1000000"}).want(201)
 	f.pay(hoa, "30000000-0000-4000-8000-000000000004", pin, line{"gia", "1000000"}).want(201)
 	f.pay(gia, "30000000-0000-4000-8000-000000000005", pin, line{"khoa", "1000000"}).want(201)
@@ -92,8 +92,8 @@ func TestPREP03Details(t *testing.T) {
 	if err != nil {
 		t.Logf("the ledger cannot be edited, as it should be: %v", err)
 	}
-	lines := []line{{"khoa", "2"}, {"hoa", "3"}}
-	first, second := f.prepare(secret, lines...), f.prepare(secret, line{"hoa", "1"})
+	lines := []line{{"khoa", "20000"}, {"hoa", "30000"}}
+	first, second := f.prepare(secret, lines...), f.prepare(secret, line{"hoa", "10000"})
 	items := f.waiting(gia)
 	if len(items) != 2 || items[0].ID != first || items[1].ID != second {
 		t.Fatalf("expected %s before %s, got %+v", first, second, items)
@@ -108,10 +108,10 @@ func TestPREP03Details(t *testing.T) {
 			t.Errorf("expected %s last paid at %s, got %v", lines[n].To, paidAt[n], items[0].Lines[n].LastPaidAt)
 		}
 	}
-	f.pay(hoa, "30000000-0000-4000-8000-000000000007", pin, line{"gia", "10"}).want(201)
+	f.pay(hoa, "30000000-0000-4000-8000-000000000007", pin, line{"gia", "100000"}).want(201)
 	f.pay(gia, *items[0].Key, pin, lines...).want(201)
 	var entries []string
-	must(t, f.db.QueryRow(t.Context(), `SELECT ARRAY(SELECT id::text FROM app.decisions WHERE debit=$1 AND amount IN (2,3) ORDER BY amount)`, gia.id).Scan(&entries))
+	must(t, f.db.QueryRow(t.Context(), `SELECT ARRAY(SELECT id::text FROM app.decisions WHERE debit=$1 AND amount IN (20000,30000) ORDER BY amount)`, gia.id).Scan(&entries))
 	if got := f.intent(gia, first).TransactionIDs; !slices.Equal(got, entries) {
 		t.Fatalf("expected the entries %s, got %s", strings.Join(entries, " "), strings.Join(got, " "))
 	}

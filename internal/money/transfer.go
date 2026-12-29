@@ -85,8 +85,10 @@ func (s service) receipt(w http.ResponseWriter, r *http.Request, user edge.User)
 // approved returns the version of the PIN that approves a new key, or nil for a
 // key that a transfer or a batch already used. That key is answered without a
 // PIN. The ledger looks it up again under its locks, so an outdated answer here
-// can only cause a refusal.
-func (s service) approved(w http.ResponseWriter, r *http.Request, user edge.User, key string, pin *string) (*int, error) {
+// can only cause a refusal. least is the smallest amount that anybody gets. The
+// minimum is checked here, before the PIN, so a decided key keeps its receipt
+// and a payment that is too small uses up no try.
+func (s service) approved(w http.ResponseWriter, r *http.Request, user edge.User, key string, least int64, pin *string) (*int, error) {
 	ctx, cancel := context.WithTimeout(r.Context(), storeTimeout)
 	defer cancel()
 	var decided bool
@@ -94,6 +96,9 @@ func (s service) approved(w http.ResponseWriter, r *http.Request, user edge.User
         OR EXISTS (SELECT FROM app.batch_receipts WHERE debit=$1 AND k=$2)`, user.ID, key).Scan(&decided)
 	if err != nil || decided {
 		return nil, err
+	}
+	if least < edge.MinTransferVND {
+		return nil, errTooSmall
 	}
 	var digits string
 	if pin != nil {

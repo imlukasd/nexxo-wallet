@@ -36,7 +36,7 @@ pass "a batch and a refused batch leave a clean ledger"
 
 WALLET_WRITES=stopped dc up -d app >/dev/null 2>&1 || fail "start with writes stopped"
 await /readyz 200
-same "batch during a hold" 503 "$(batch "$(uuid4)" 1 1)"
+same "batch during a hold" 503 "$(batch "$(uuid4)" 10000 10000)"
 same "alice during a hold" 630000 "$(balance alice)"
 dc up -d app >/dev/null 2>&1 || fail "start with writes open"
 await /readyz 200

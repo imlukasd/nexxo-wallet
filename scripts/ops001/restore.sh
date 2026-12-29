@@ -34,7 +34,7 @@ job backup.sh >"$tmp/wallet.dump" 2>"$tmp/job.log" || { cat "$tmp/job.log" >&2; 
 digest >"$tmp/after"
 cmp -s "$tmp/before" "$tmp/after" || fail "backup changed the ledger"
 
-same "later send" 201 "$(send binh alice 1 "$(uuid4)")"
+same "later send" 201 "$(send binh alice 10000 "$(uuid4)")"
 digest >"$tmp/live"
 if job restore.sh <"$tmp/wallet.dump" >/dev/null 2>&1; then fail "restore replaced a database in use"; fi
 digest >"$tmp/after"

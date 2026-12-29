@@ -14,7 +14,11 @@ import (
 	"nexxo.local/wallet/internal/edge"
 )
 
-const storeTimeout = 3 * time.Second
+const (
+	storeTimeout = 3 * time.Second
+	// For each of the two reads that take a range of time.
+	readsPerMinute = 60
+)
 
 var (
 	intentKey    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
@@ -23,6 +27,7 @@ var (
 	pinDigits    = regexp.MustCompile(`^[0-9]{6}$`)
 	amountVND    = regexp.MustCompile(`^([1-9][0-9]{0,5}|1000000)$`)
 	errIntegrity = errors.New("inconsistent wallet data")
+	errTooSmall  = errors.New("new payment below the minimum")
 )
 
 type service struct {
@@ -42,6 +47,8 @@ func Register(mux *http.ServeMux, pool *pgxpool.Pool, guard edge.Guard, approve 
 	mux.HandleFunc("GET /v1/intent", guard(s.intent))
 	mux.HandleFunc("POST /v1/intents/dismiss", guard(s.dismiss))
 	mux.HandleFunc("GET /v1/wallet", guard(s.wallet))
+	mux.HandleFunc("GET /v1/activity", guard(edge.Limit(readsPerMinute, s.activity)))
+	mux.HandleFunc("GET /v1/balances", guard(edge.Limit(readsPerMinute, s.balances)))
 	mux.HandleFunc("GET /v1/recipient", guard(edge.Limit(30, s.recipient)))
 }
 
@@ -60,6 +67,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	integrity := errors.Is(err, errIntegrity) || sqlState(err) == "XX001"
 	refusal, refused := errors.AsType[edge.Refusal](err)
 	switch {
+	case errors.Is(err, errTooSmall):
+		edge.Fail(w, http.StatusBadRequest, "invalid_request")
 	case refused:
 		edge.Reject(w, r, http.StatusForbidden, string(refusal), string(refusal))
 	case errors.Is(err, edge.ErrBusy):
@@ -111,7 +120,7 @@ func (s service) transfer(w http.ResponseWriter, r *http.Request, user edge.User
 		return
 	}
 	p := payment{actor: user.ID, key: key, to: body.To, amount: amount}
-	if p.pinVersion, err = s.approved(w, r, user, key, body.PIN); err != nil {
+	if p.pinVersion, err = s.approved(w, r, user, key, amount, body.PIN); err != nil {
 		fail(w, r, err)
 		return
 	}

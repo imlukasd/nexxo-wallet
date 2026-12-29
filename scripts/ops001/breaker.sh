@@ -7,7 +7,7 @@ join alice
 join binh
 join chi
 key=$(uuid4)
-same "send before the fault" 201 "$(send chi binh 1000 "$key")"
+same "send before the fault" 201 "$(send chi binh 10000 "$key")"
 sql "DELETE FROM app.decisions WHERE kind = 'seed' AND credit = '$(cat "$tmp/alice.id")'" >/dev/null
 same "readiness before detection" 200 "$(status /readyz)"
 ledger=$(ledger)
@@ -17,15 +17,15 @@ read_as() {
 }
 # Requests go straight to the app, as if the ingress ignored readiness.
 stopped() {
-    same "$1: other wallet sends" 503 "$(send binh chi 1000 "$(uuid4)")"
-    same "$1: replay" 503 "$(send chi binh 1000 "$key")"
+    same "$1: other wallet sends" 503 "$(send binh chi 10000 "$(uuid4)")"
+    same "$1: replay" 503 "$(send chi binh 10000 "$key")"
     same "$1: signup" 503 "$(signup dora)"
     same "$1: error body" '{"error":"unavailable"}' "$(cat "$tmp/dora.body")"
     same "$1: users" 3 "$(sql "SELECT count(*) FROM app.users")"
     same "$1: ledger" "$ledger" "$(ledger)"
     same "$1: readiness" 503 "$(status /readyz)"
     same "$1: liveness" 200 "$(status /healthz)"
-    same "$1: other wallet reads" 1001000 "$(balance binh)"
+    same "$1: other wallet reads" 1010000 "$(balance binh)"
     same "$1: receipt" 200 "$(read_as chi /v1/receipt)"
     same "$1: sign in" 200 "$(post binh /v1/login '{"handle":"binh","password":"synthetic demo passphrase"}')"
 }
@@ -53,6 +53,6 @@ pass "a restart keeps every write stopped"
 sql "UPDATE app.write_stops SET cleared_at = now()" >/dev/null
 dc restart app >/dev/null 2>&1
 await /readyz 200
-same "damaged wallet sends" 500 "$(send alice binh 1000 "$(uuid4)")"
+same "damaged wallet sends" 500 "$(send alice binh 10000 "$(uuid4)")"
 stopped "after a send"
 pass "a damaged wallet found by a send stops every write again"

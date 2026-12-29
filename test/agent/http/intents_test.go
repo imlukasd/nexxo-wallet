@@ -257,8 +257,8 @@ func TestPREP03Closed(t *testing.T) {
 	f.balances(untouched)
 
 	// Paid first, declined afterwards: the money has moved, and that is the answer.
-	paid := f.prepare(secret, line{"hoa", "1"})
-	f.pay(gia, *f.intent(gia, paid).Key, pin, line{"hoa", "1"}).want(201)
+	paid := f.prepare(secret, line{"hoa", "10000"})
+	f.pay(gia, *f.intent(gia, paid).Key, pin, line{"hoa", "10000"}).want(201)
 	state(decline(gia, paid), "posted")
 }
 
@@ -368,10 +368,10 @@ func TestPREP03TwoTabs(t *testing.T) {
 func TestPREP03NotEnough(t *testing.T) {
 	f, gia, secret := ready(t)
 	single := f.intent(gia, f.prepare(secret, line{"hoa", "900000"}))
-	list := f.intent(gia, f.prepare(secret, line{"hoa", "900000"}, line{"khoa", "1"}))
+	list := f.intent(gia, f.prepare(secret, line{"hoa", "900000"}, line{"khoa", "10000"}))
 	f.pay(gia, "30000000-0000-4000-8000-000000000001", pin, line{"khoa", "500000"}).want(201)
 	f.pay(gia, *single.Key, pin, line{"hoa", "900000"}).want(422)
-	f.pay(gia, *list.Key, pin, line{"hoa", "900000"}, line{"khoa", "1"}).want(422)
+	f.pay(gia, *list.Key, pin, line{"hoa", "900000"}, line{"khoa", "10000"}).want(422)
 	for _, id := range []string{single.ID, list.ID} {
 		if got := f.intent(gia, id); got.State != "refused" || got.Reason == nil || *got.Reason != "insufficient_funds" || got.Key != nil {
 			t.Fatalf("expected a refusal for lack of money, got %+v", got)
@@ -403,7 +403,7 @@ func TestPREP03Logs(t *testing.T) {
 	f, gia, secret := ready(t)
 	id := f.prepare(secret, dinner...)
 	key := *f.intent(gia, id).Key
-	f.pay(gia, key, pin, line{"hoa", "250000"}, line{"khoa", "999"}).want(409)
+	f.pay(gia, key, pin, line{"hoa", "250000"}, line{"khoa", "120001"}).want(409)
 	hold, err := f.db.Begin(t.Context())
 	must(t, err)
 	_, err = hold.Exec(t.Context(), "LOCK TABLE app.intents IN ACCESS EXCLUSIVE MODE")

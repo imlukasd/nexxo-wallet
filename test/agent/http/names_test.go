@@ -11,7 +11,7 @@ func strangers(t *testing.T, batch int) map[string]any {
 	t.Helper()
 	lines := make([]line, 20)
 	for i := range lines {
-		lines[i] = line{fmt.Sprintf("guess_%d_%d", batch, i), "1"}
+		lines[i] = line{fmt.Sprintf("guess_%d_%d", batch, i), "10000"}
 	}
 	return asked(t, lines...)
 }
@@ -66,8 +66,8 @@ func TestPREP08RetryRefused(t *testing.T) {
 	f.denied("no names left", secret, "prepare_transfer", strangers(t, 2), "rate_limited", open)
 
 	secret = f.connect("hoa").Token
-	f.answer(secret, "prepare_transfer", asked(t, line{"gia", "1"}))
+	f.answer(secret, "prepare_transfer", asked(t, line{"gia", "10000"}))
 	f.exec("SELECT app.stop_writes('integrity')")
-	f.denied("writes are stopped", secret, "prepare_transfer", asked(t, line{"gia", "1"}), "transfers_paused", open)
+	f.denied("writes are stopped", secret, "prepare_transfer", asked(t, line{"gia", "10000"}), "transfers_paused", open)
 	f.intents(2)
 }

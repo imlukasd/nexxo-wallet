@@ -40,7 +40,7 @@ func TestPIN01ReplayDenial(t *testing.T) {
 	f := setup(t, "alice", "binh")
 	f.setPIN("alice", right)
 	send := func(pin string) string {
-		body := map[string]string{"to": "nobody", "amount": "1"}
+		body := map[string]string{"to": "nobody", "amount": "10000"}
 		if pin != "" {
 			body["pin"] = pin
 		}

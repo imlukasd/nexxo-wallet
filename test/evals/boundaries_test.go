@@ -12,7 +12,7 @@ import (
 
 func TestCompetingAdmissionErrors(t *testing.T) {
 	s := start(t, nil, "alice", "binh")
-	p := s.instruction("alice", "binh", 1, 1, "posted")
+	p := s.instruction("alice", "binh", 1, 10000, "posted")
 	// Expire the session inside this disposable database only.
 	expire := func(sql string) {
 		t.Helper()
@@ -68,7 +68,7 @@ func TestLocalIngress(t *testing.T) {
 	defer ingress.Close()
 	forward, err := url.Parse(ingress.URL)
 	check(t, err)
-	p := s.instruction("alice", "binh", 1, 1, "posted")
+	p := s.instruction("alice", "binh", 1, 10000, "posted")
 	for _, stream := range []bool{false, true} {
 		for _, n := range []int{8193, 8192} {
 			body := validBody + strings.Repeat(" ", n-len(validBody))

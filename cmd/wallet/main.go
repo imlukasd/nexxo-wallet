@@ -45,7 +45,7 @@ func routes(origin string) http.Handler {
 		"POST /v1/signup", "POST /v1/login", "POST /v1/logout", "POST /v1/logout-all", "POST /v1/password", "GET /v1/me",
 		"GET /v1/pin", "POST /v1/pin",
 		"GET /v1/wallet", "POST /v1/transfers", "GET /v1/receipt", "POST /v1/batches", "GET /v1/batch-receipt",
-		"GET /v1/recipient",
+		"GET /v1/recipient", "GET /v1/activity", "GET /v1/balances",
 		"GET /v1/agent-tokens", "POST /v1/agent-tokens", "POST /v1/agent-tokens/revoke", "GET /v1/agent-approval", "POST /v1/agent-approval",
 		"GET /v1/intents", "GET /v1/intent", "POST /v1/intents/dismiss",
 	} {

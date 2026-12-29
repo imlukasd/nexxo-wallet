@@ -6,12 +6,12 @@ start
 join alice
 join binh
 key=$(uuid4)
-same "send before the hold" 201 "$(send alice binh 1000 "$key")"
+same "send before the hold" 201 "$(send alice binh 10000 "$key")"
 held() {
-    same "$1: send" 503 "$(send alice binh 1000 "$(uuid4)")"
+    same "$1: send" 503 "$(send alice binh 10000 "$(uuid4)")"
     same "$1: signup" 503 "$(signup chi)"
     same "$1: ledger" "2|1" "$(ledger)"
-    same "$1: balance" 1001000 "$(balance binh)"
+    same "$1: balance" 1010000 "$(balance binh)"
     # Readiness stays green: a deliberate read-only service must keep its traffic.
     same "$1: readiness" 200 "$(status /readyz)"
 }
@@ -29,7 +29,7 @@ sql "DELETE FROM app.decisions WHERE kind = 'seed' AND credit = '$(cat "$tmp/ali
 same "damaged wallet read" 500 "$(curl --noproxy '*' -s --max-time 5 -b "$tmp/alice" -o /dev/null -w '%{http_code}' \
     -H "X-Actor-ID: $(cat "$tmp/alice.id")" "$origin/v1/wallet")"
 same "readiness with known damage" 200 "$(status /readyz)"
-same "other balance" 1001000 "$(balance binh)"
+same "other balance" 1010000 "$(balance binh)"
 dc logs --no-color --no-log-prefix app >"$tmp/app.log"
 grep -q '"level":"WARN","msg":"writes stopped by WALLET_WRITES"' "$tmp/app.log" || fail "no startup notice"
 grep -q '"level":"ERROR","msg":"writes stopped","request_id"' "$tmp/app.log" || fail "no alarm for the damage"

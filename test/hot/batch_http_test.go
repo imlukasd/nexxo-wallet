@@ -115,10 +115,10 @@ func TestBATCH01Denials(t *testing.T) {
 	w := postBatch(t, h, alice, short, line{"binh", 60000}, line{"chi", 60000})
 	answers(t, w, 422, fmt.Sprintf(`{"id":%q,"actorId":%q,"key":%q,"outcome":"insufficient_funds","total":"120000","currency":"VND","lines":[
         {"to":"binh","amount":"60000","problem":null},{"to":"chi","amount":"60000","problem":null}]}`, latest(), alice, short))
-	w = postBatch(t, h, alice, bad, line{"nobody", 1000}, line{"chi", 2000}, line{"alice", 3000})
-	denied := fmt.Sprintf(`{"id":%q,"actorId":%q,"key":%q,"outcome":"line_refused","total":"6000","currency":"VND","lines":[
-        {"to":"nobody","amount":"1000","problem":"recipient_not_found"},{"to":"chi","amount":"2000","problem":null},
-        {"to":"alice","amount":"3000","problem":"self_transfer"}]}`, latest(), alice, bad)
+	w = postBatch(t, h, alice, bad, line{"nobody", 10000}, line{"chi", 20000}, line{"alice", 30000})
+	denied := fmt.Sprintf(`{"id":%q,"actorId":%q,"key":%q,"outcome":"line_refused","total":"60000","currency":"VND","lines":[
+        {"to":"nobody","amount":"10000","problem":"recipient_not_found"},{"to":"chi","amount":"20000","problem":null},
+        {"to":"alice","amount":"30000","problem":"self_transfer"}]}`, latest(), alice, bad)
 	answers(t, w, 422, denied)
 	answers(t, ask(t, h, "GET", "/v1/batch-receipt", alice, bad, ""), 200, denied)
 	f.ledger(1)
@@ -131,11 +131,11 @@ func TestBATCH01CrossedKeys(t *testing.T) {
 	h := f.serve()
 	batch, single := newKey(), newKey()
 	status(t, postBatch(t, h, alice, batch, dinner...), 201)
-	status(t, transfer(t, h, alice, "binh", "1000", single), 201)
+	status(t, transfer(t, h, alice, "binh", "10000", single), 201)
 	refuses(t, transfer(t, h, alice, "binh", "250000", batch), 409, "key_reused")
 	refuses(t, ask(t, h, "POST", "/v1/transfers", alice, batch, `{"to":"binh","amount":"250000"}`), 409, "key_reused")
-	refuses(t, postBatch(t, h, alice, single, line{"binh", 1000}, line{"chi", 1000}), 409, "key_reused")
-	refuses(t, ask(t, h, "POST", "/v1/batches", alice, single, batchBody("", line{"binh", 1000}, line{"chi", 1})), 409, "key_reused")
+	refuses(t, postBatch(t, h, alice, single, line{"binh", 10000}, line{"chi", 10000}), 409, "key_reused")
+	refuses(t, ask(t, h, "POST", "/v1/batches", alice, single, batchBody("", line{"binh", 10000}, line{"chi", 20000})), 409, "key_reused")
 	refuses(t, postBatch(t, h, alice, batch, dinner[0], dinner[1]), 409, "key_reused")
 	f.ledger(4)
 	f.batches(1, 0)
@@ -146,9 +146,9 @@ func TestBATCH01Body(t *testing.T) {
 	h := f.serve()
 	many := make([]line, 21)
 	for i := range many {
-		many[i] = line{fmt.Sprintf("user%d", i), 1}
+		many[i] = line{fmt.Sprintf("user%d", i), 10000}
 	}
-	const two = `{"to":"binh","amount":"1"},{"to":"chi","amount":"1"}`
+	const two = `{"to":"binh","amount":"10000"},{"to":"chi","amount":"10000"}`
 	for name, body := range map[string]string{
 		"one line":          batchBody("482915", dinner[0]),
 		"no lines":          `{"lines":[],"pin":"482915"}`,
@@ -157,16 +157,16 @@ func TestBATCH01Body(t *testing.T) {
 		"over the limit":    batchBody("482915", line{"binh", 600000}, line{"chi", 400001}),
 		"missing lines":     `{"pin":"482915"}`,
 		"null lines":        `{"lines":null,"pin":"482915"}`,
-		"lines as object":   `{"lines":{"to":"binh","amount":"1"},"pin":"482915"}`,
+		"lines as object":   `{"lines":{"to":"binh","amount":"10000"},"pin":"482915"}`,
 		"null line":         `{"lines":[` + two + `,null],"pin":"482915"}`,
-		"number":            `{"lines":[{"to":"binh","amount":1},{"to":"chi","amount":"1"}],"pin":"482915"}`,
-		"null amount":       `{"lines":[{"to":"binh","amount":null},{"to":"chi","amount":"1"}],"pin":"482915"}`,
-		"leading zero":      `{"lines":[{"to":"binh","amount":"01"},{"to":"chi","amount":"1"}],"pin":"482915"}`,
-		"missing amount":    `{"lines":[{"to":"binh"},{"to":"chi","amount":"1"}],"pin":"482915"}`,
-		"capital handle":    `{"lines":[{"to":"Binh","amount":"1"},{"to":"chi","amount":"1"}],"pin":"482915"}`,
-		"unknown in line":   `{"lines":[{"to":"binh","amount":"1","from":"chi"},{"to":"chi","amount":"1"}],"pin":"482915"}`,
+		"number":            `{"lines":[{"to":"binh","amount":10000},{"to":"chi","amount":"10000"}],"pin":"482915"}`,
+		"null amount":       `{"lines":[{"to":"binh","amount":null},{"to":"chi","amount":"10000"}],"pin":"482915"}`,
+		"leading zero":      `{"lines":[{"to":"binh","amount":"010000"},{"to":"chi","amount":"10000"}],"pin":"482915"}`,
+		"missing amount":    `{"lines":[{"to":"binh"},{"to":"chi","amount":"10000"}],"pin":"482915"}`,
+		"capital handle":    `{"lines":[{"to":"Binh","amount":"10000"},{"to":"chi","amount":"10000"}],"pin":"482915"}`,
+		"unknown in line":   `{"lines":[{"to":"binh","amount":"10000","from":"chi"},{"to":"chi","amount":"10000"}],"pin":"482915"}`,
 		"unknown outside":   `{"lines":[` + two + `],"pin":"482915","actor":"chi"}`,
-		"duplicate in line": `{"lines":[{"to":"binh","to":"shop","amount":"1"},{"to":"chi","amount":"1"}],"pin":"482915"}`,
+		"duplicate in line": `{"lines":[{"to":"binh","to":"shop","amount":"10000"},{"to":"chi","amount":"10000"}],"pin":"482915"}`,
 		"duplicate lines":   `{"lines":[` + two + `],"lines":[` + two + `],"pin":"482915"}`,
 		"other spelling":    `{"Lines":[` + two + `],"pin":"482915"}`,
 		"null pin":          `{"lines":[` + two + `],"pin":null}`,
@@ -195,7 +195,7 @@ func TestBATCH01LineBudget(t *testing.T) {
 	guess := func(n int) []line {
 		lines := make([]line, 20)
 		for i := range lines {
-			lines[i] = line{fmt.Sprintf("guess%d_%d", n, i), 1}
+			lines[i] = line{fmt.Sprintf("guess%d_%d", n, i), 10000}
 		}
 		return lines
 	}
@@ -211,7 +211,7 @@ func TestBATCH01LineBudget(t *testing.T) {
 	f.batches(0, 3)
 	// Repeating a decided key tells nothing new. Other payers have their own budget.
 	status(t, postBatch(t, h, alice, first, guess(0)...), 422)
-	status(t, postBatch(t, h, binh, newKey(), line{"chi", 1}, line{"shop", 1}), 201)
+	status(t, postBatch(t, h, binh, newKey(), line{"chi", 10000}, line{"shop", 10000}), 201)
 }
 
 // Batches and transfers share the limit of 20 sends a minute.
@@ -219,11 +219,11 @@ func TestBATCH01SharedLimit(t *testing.T) {
 	f := setup(t)
 	h := f.serve()
 	for range 10 {
-		status(t, transfer(t, h, alice, "binh", "1", newKey()), 201)
-		status(t, postBatch(t, h, alice, newKey(), line{"binh", 1}, line{"chi", 1}), 201)
+		status(t, transfer(t, h, alice, "binh", "10000", newKey()), 201)
+		status(t, postBatch(t, h, alice, newKey(), line{"binh", 10000}, line{"chi", 10000}), 201)
 	}
-	refuses(t, postBatch(t, h, alice, newKey(), line{"binh", 1}, line{"chi", 1}), 429, "rate_limited")
-	refuses(t, transfer(t, h, alice, "binh", "1", newKey()), 429, "rate_limited")
+	refuses(t, postBatch(t, h, alice, newKey(), line{"binh", 10000}, line{"chi", 10000}), 429, "rate_limited")
+	refuses(t, transfer(t, h, alice, "binh", "10000", newKey()), 429, "rate_limited")
 	f.ledger(30)
 	f.batches(10, 0)
 }
