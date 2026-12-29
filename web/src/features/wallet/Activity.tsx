@@ -30,7 +30,7 @@ export function Rows({ list, hidden, open, byDay = false, loading = false, faile
       {byDay && (!earlier || day(earlier.recordedAt) !== date) && <h2 className="day">{date}</h2>}
       <button type="button" className="tx" onClick={() => open(item)}>
         <span className="row"><Avatar handle={item.counterparty} direction={item.direction} />
-          <span className="ell">{nameOf(item)}<small className="ell">{verbOf(item)}<span className="xsdate"> · {byDay ? time : date}</span></small></span>
+          <span className="ell">{nameOf(item)}<small className="ell">{verbOf(item)}<span className="xsdate"><span className="dot"> · </span>{byDay ? time : date}</span></small></span>
         </span>
         <time className="date" dateTime={item.recordedAt}>{byDay ? time : when(item.recordedAt)}</time>
         <span className={item.direction === 'out' ? 'amt' : 'amt plus'}>{hidden ? <Dots /> : signedVND(item)}</span>

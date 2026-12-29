@@ -207,6 +207,8 @@ function start(frame: HTMLElement, host: HTMLElement, photo: HTMLImageElement, b
   canvas.addEventListener('webglcontextlost', lost, options)
 
   frame.append(canvas)
+  // Now, because the observer answers only after the page was painted once without the glyphs.
+  measure()
   watch()
   queue()
   return {
@@ -260,16 +262,27 @@ export function Glyphs({ cover, host, paused = false, burst = false, ring }: {
     const [inner, outer] = [frame.current, host.current]
     let running: ReturnType<typeof start> = null
     let live = true
-    const image = new Image()
-    image.src = covers[cover].url
-    image.decode().then(() => {
+    // The photo of the page itself, so it is not loaded and decoded a second time. A receipt has it as a background.
+    // While a new cover fades in, the old photo is still there too.
+    const wanted = new Image()
+    wanted.src = covers[cover].url
+    const image = [...outer.querySelectorAll<HTMLImageElement>('img.art')].find(photo => photo.src === wanted.src) ?? wanted
+    const fail = () => { if (live) setPlain(true) }
+    const begin = () => {
       if (!live) return
-      running = start(inner, outer, image, burst, resting.current, () => { if (live) setPlain(true) })
+      running = start(inner, outer, image, burst, resting.current, fail)
       engine.current = running
-      if (!running) setPlain(true)
-    }, () => { if (live) setPlain(true) })
+      if (!running) fail()
+    }
+    if (image.complete && image.naturalWidth) begin()
+    else {
+      image.addEventListener('load', begin, { once: true })
+      image.addEventListener('error', fail, { once: true })
+    }
     return () => {
       live = false
+      image.removeEventListener('load', begin)
+      image.removeEventListener('error', fail)
       engine.current = null
       running?.stop()
     }

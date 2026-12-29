@@ -19,8 +19,7 @@ type Props = {
 export function Modal({ label, className, stage, open, dismiss, forced, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const outside = useRef(false)
-  const place = useRef<{ stage: string; height: number } | null>(null)
-  const glide = useRef<Animation | null>(null)
+  const place = useRef<{ stage: string; top: number; bottom: number } | null>(null)
   const last = useRef({ label, className, children })
   const [gone, setGone] = useState(!open)
   // Each opening mounts new content. Otherwise a quick reopening would reuse the
@@ -48,28 +47,31 @@ export function Modal({ label, className, stage, open, dismiss, forced, children
     return () => clearTimeout(timer)
   }, [open])
 
-  // A taller or shorter screen would jump. Let the frame grow or shrink to it instead.
+  // A taller screen opens up from the frame before it. Its buttons are in place from the
+  // first moment, so none moves away under a finger. A shorter one glides to its new place.
   useLayoutEffect(() => {
     const dialog = ref.current
     if (!open || !dialog) {
       place.current = null
-      glide.current?.cancel()
       return
     }
     const previous = place.current
-    const gliding = glide.current?.playState === 'running'
-    if (previous?.stage === stage) {
-      if (!gliding) previous.height = dialog.offsetHeight
-      return
+    if (previous && previous.stage !== stage) dialog.scrollTop = 0
+    const top = dialog.offsetTop
+    const bottom = top + dialog.offsetHeight
+    place.current = { stage, top, bottom }
+    if (!previous || previous.stage === stage || calm()) return
+    const above = previous.top - top
+    const below = bottom - previous.bottom
+    if (above > 2 || below > 2) {
+      const round = getComputedStyle(dialog).borderRadius
+      dialog.animate([
+        { clipPath: `inset(${Math.max(0, above)}px 0 ${Math.max(0, below)}px round ${round})` },
+        { clipPath: `inset(0 0 0 round ${round})` },
+      ], { duration: 300, easing: ease })
+    } else if (above < -2 && above > -140) {
+      dialog.animate([{ translate: `0 ${above}px` }, { translate: '0 0' }], { duration: 235, easing: ease })
     }
-    // Where it is on the way, if the last change has not finished.
-    const from = gliding ? dialog.offsetHeight : previous?.height
-    glide.current?.cancel()
-    if (previous) dialog.scrollTop = 0
-    const height = dialog.offsetHeight
-    place.current = { stage, height }
-    if (from === undefined || Math.abs(from - height) < 3 || calm()) return
-    glide.current = dialog.animate([{ height: from + 'px' }, { height: height + 'px' }], { duration: 300, easing: ease })
   })
 
   const shown = open ? { label, className, children } : gone ? { label: '', className: '', children: null } : last.current

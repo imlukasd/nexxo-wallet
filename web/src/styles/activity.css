@@ -449,3 +449,16 @@
 .sectionhead h2, .sectionhead .small {
   white-space: nowrap;
 }
+
+/* The narrowest phones have no room for both beside a long amount. */
+@media (max-width: 360px) {
+  .tx small {
+    letter-spacing: -.02em;
+  }
+  main .tx .xsdate {
+    display: block;
+  }
+  main .xsdate .dot {
+    display: none;
+  }
+}
