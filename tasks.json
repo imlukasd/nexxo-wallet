@@ -654,14 +654,15 @@
       "phase": 5,
       "title": "Make the wallet clearer and give it depth and motion",
       "owner": "web",
-      "status": "verified",
+      "status": "done",
       "dependsOn": ["WEB-004", "MCP-007", "MCP-004"],
       "scope": ["web/", "docs/"],
       "acceptanceTests": ["UX-03"],
       "acceptance": "Optional, never blocks the release. Only the look and the motion change. The account groups its actions and signs out last. Motion rests within five seconds, and the wallet works without it. The balance is always the exact figure, and only a recorded transfer is celebrated. The candidate judges the look.",
       "learningDepth": "working",
       "learningObjectives": ["Explain why a button must be in its final place before it can be pressed."],
-      "humanReview": "pending",
+      "humanReview": "approved",
+      "reviewRef": "Candidate approved the interface and its push to main in chat on 2026-12-29",
       "evidence": [{"revision": "620925acd44d041e181d3c8783559ef466b18e01", "ref": "agent-log/20261229-065720-web-005-interface.md", "passed": ["UX-03"]}]
     }
   ]
