@@ -62,7 +62,7 @@ docker exec "$db" sh -ec '
     cd /tmp
     export GOOSE_DRIVER=postgres
     export GOOSE_DBSTRING="host=/tmp sslmode=disable dbname=flow user=wallet_migrator role=wallet_owner"
-    ./goose -dir db -table migration.goose_db_version up-to 15
+    ./goose -dir db -table migration.goose_db_version up-to 16
     # The application checks the migration version before serving traffic.
     psql -Xq -h /tmp -U postgres -d flow -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA migration TO wallet_app" \
         -c "GRANT SELECT ON migration.goose_db_version TO wallet_app"
@@ -106,6 +106,7 @@ done
 "$node" scripts/flow001/batch.mjs "$http" "$db"
 "$node" scripts/flow001/prepared.mjs "$http" "$db"
 "$node" scripts/flow001/assistant.mjs "$http" "$db"
+"$node" scripts/flow001/signin.mjs "$http" "$db"
 docker exec "$db" pg_ctl -D /tmp/data -w stop >/dev/null
 status=$(curl --noproxy '*' -sS --max-time 10 -o /dev/null -w '%{http_code}' "$origin/readyz")
 [ "$status" = 503 ] || { echo "Expected readiness 503 with DB offline, got $status" >&2; exit 1; }

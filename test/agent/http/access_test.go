@@ -53,8 +53,8 @@ func TestAGENT02Tokens(t *testing.T) {
         FROM app.agent_tokens t`, made.Token)
 	f.answer(made.Token, "get_balance", nil)
 	items, _ := list()
-	if len(items) != 1 || items[0]["id"] != made.ID || items[0]["name"] != "Claude" || items[0]["lastUsedAt"] == nil || len(items[0]) != 5 {
-		t.Fatalf("expected one used connection with five fields, got %v", items)
+	if len(items) != 1 || items[0]["id"] != made.ID || items[0]["name"] != "Claude" || items[0]["lastUsedAt"] == nil || items[0]["canPrepare"] != true || len(items[0]) != 6 {
+		t.Fatalf("expected one used connection with six fields, got %v", items)
 	}
 
 	for range 4 {

@@ -10,9 +10,9 @@ const address = 'http://localhost:8082/mcp'
 const token = 'nxw_' + 'Ab3-_'.repeat(8) + 'xyz'
 const passphrase = 'synthetic demo passphrase'
 
-type Connection = { id: string; name: string; createdAt: string; expiresAt: string; lastUsedAt: string | null }
-const connection = (name: string, lastUsedAt: string | null = null): Connection =>
-  ({ id: randomUUID(), name, createdAt: '2026-12-01T03:00:00Z', expiresAt: '2026-12-31T03:00:00Z', lastUsedAt })
+type Connection = { id: string; name: string; createdAt: string; expiresAt: string; lastUsedAt: string | null; canPrepare: boolean }
+const connection = (name: string, lastUsedAt: string | null = null, canPrepare = true): Connection =>
+  ({ id: randomUUID(), name, createdAt: '2026-12-01T03:00:00Z', expiresAt: '2026-12-31T03:00:00Z', lastUsedAt, canPrepare })
 
 // Answers like the server: a wrong password changes nothing, and only the reply to the creation has the token.
 async function open(page: Page, items: Connection[] = [], endpoint: string | null = address) {
@@ -105,6 +105,14 @@ test('AGENT-03: a mistake is named and creates nothing', async ({ page }) => {
   await expect(field(page, 'Name')).toHaveValue('Claude')
   await expect(panel(page).getByRole('listitem')).toHaveCount(0)
   await expect(field(page, 'Token')).toHaveCount(0)
+})
+
+test('OAUTH-03: the list says what each connection may do', async ({ page }) => {
+  await open(page, [connection('Claude'), connection('Claude Code', null, false)])
+  const rows = panel(page).getByRole('listitem')
+  await expect(rows.nth(0)).toContainText('Reads and prepares transfers')
+  await expect(rows.nth(1)).toContainText('Reads only')
+  await expect(panel(page)).toContainText('without a token')
 })
 
 test('AGENT-03: a connection can be ended, and five are the limit', async ({ page }) => {
