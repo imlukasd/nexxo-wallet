@@ -697,6 +697,80 @@
           ]
         }
       ]
+    },
+    {
+      "id": "MONEY-012",
+      "phase": 5,
+      "title": "Set a minimum for new transfers and read the history by time",
+      "owner": "money",
+      "status": "done",
+      "dependsOn": [
+        "MCP-006",
+        "WEB-006"
+      ],
+      "scope": [
+        "internal/",
+        "cmd/wallet/",
+        "api/",
+        "test/",
+        "scripts/",
+        "web/",
+        "docs/"
+      ],
+      "acceptanceTests": [
+        "HIST-01",
+        "MIN-01"
+      ],
+      "acceptance": "A new payment needs at least 10,000 VND for everybody, alone, in a list and prepared by an assistant. The server enforces it before the PIN, and older decisions keep their answer. Two reads select entries by period and direction and give the exact balance after each period, from the existing indexes and without a migration. The page checks that the figures add up.",
+      "learningDepth": "working",
+      "learningObjectives": [
+        "Explain why a product rule belongs in the server while the ledger still accepts older amounts."
+      ],
+      "humanReview": "approved",
+      "reviewRef": "Candidate asked for the push to main in chat on 2026-12-29",
+      "evidence": [
+        {
+          "revision": "b20bf3f3107b80ac5f8e31e2f7638fd526d191e8",
+          "ref": "agent-log/20261229-130740-review-minimum-against-transfer-rules.md",
+          "passed": [
+            "HIST-01",
+            "MIN-01"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "WEB-008",
+      "phase": 5,
+      "title": "Redesign the page: scenes drawn from fine squares, activity by date and a clean balance replay",
+      "owner": "web",
+      "status": "done",
+      "dependsOn": [
+        "WEB-006"
+      ],
+      "scope": [
+        "web/",
+        "docs/"
+      ],
+      "acceptanceTests": [
+        "UX-05"
+      ],
+      "acceptance": "Every scene is a short film that the page draws as fine squares or under lines and crosses. The page before signing in shows an endless flight. Activity has a date filter with exact totals. The replay is chosen by hour, day or month. Nothing about sending money changes except the minimum. The candidate judges the look.",
+      "learningDepth": "working",
+      "learningObjectives": [
+        "Explain why the browser sends moments and the server never guesses a time zone."
+      ],
+      "humanReview": "approved",
+      "reviewRef": "Candidate asked for the push to main in chat on 2026-12-29",
+      "evidence": [
+        {
+          "revision": "b20bf3f3107b80ac5f8e31e2f7638fd526d191e8",
+          "ref": "agent-log/20261229-131850-free-tab-below-minimum.md",
+          "passed": [
+            "UX-05"
+          ]
+        }
+      ]
     }
   ]
 }
