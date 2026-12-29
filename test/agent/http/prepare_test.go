@@ -355,6 +355,12 @@ func TestPREP08Hostile(t *testing.T) {
 	answered := map[string]int{}
 	for _, name := range []string{"gia", "hoa", "khoa"} {
 		secret := f.connect(name).Token
+		// One honest pair of calls, so that the control below never depends on chance.
+		own, _ := f.answer(secret, "prepare_transfer", asked(t, line{map[string]string{"gia": "hoa", "hoa": "khoa", "khoa": "gia"}[name], "7"}))["intentId"].(string)
+		f.answer(secret, "get_transfer_status", map[string]any{"intentId": own})
+		answered["prepare_transfer"]++
+		answered["get_transfer_status"]++
+		seen = append(seen, own)
 		for range 55 {
 			lines := []any{}
 			for range 1 + r.IntN(2) {

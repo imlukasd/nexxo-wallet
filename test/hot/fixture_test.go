@@ -30,6 +30,10 @@ const (
 
 var names = map[string]string{shop: "shop", alice: "alice", binh: "binh", chi: "chi", kiosk: "kiosk"}
 
+// loadLimit ends a load test on a slow machine. Until then the test goes on
+// after its usual time, because too little load proves nothing.
+const loadLimit = 25 * time.Second
+
 type fixture struct {
 	t    *testing.T
 	name string

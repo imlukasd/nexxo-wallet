@@ -16,6 +16,9 @@ if [ "${1:-}" = suite ]; then
     verdict=ok
     if [ "$code" -ne 0 ] || [ "$passed" -eq 0 ] || [ "$skipped" -ne 0 ]; then
         verdict=FAILED
+        # The end of the log alone can miss the test that failed.
+        grep -E -B 8 '^ *--- FAIL: |^FAIL |^panic: ' "$log" | head -n 80 || :
+        echo "--- end of the log:"
         tail -n 40 "$log"
     fi
     echo "$verdict $2: exit $code, $passed passed, $skipped skipped"

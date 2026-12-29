@@ -230,7 +230,8 @@ func TestBATCH02MixedLoad(t *testing.T) {
 	f.mark(shop, 4)
 	f.mark(kiosk, 4)
 	ids := []string{shop, alice, binh, chi, kiosk}
-	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(t.Context(), loadLimit)
 	defer cancel()
 	var mu sync.Mutex
 	counts := map[string]int64{}
@@ -271,8 +272,13 @@ func TestBATCH02MixedLoad(t *testing.T) {
 		})
 	}
 	snapshots := 0
+	enough := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(failures) > 0 || counts["batch posted"] >= 100 && counts["batch insufficient_funds"] > 0 && counts["single posted"] >= 20 && snapshots >= 100
+	}
 	var broken error
-	for ; ctx.Err() == nil && broken == nil; snapshots++ {
+	for ; ctx.Err() == nil && broken == nil && (time.Since(start) < 4*time.Second || !enough()); snapshots++ {
 		var total, lowest int64
 		err := f.db.QueryRow(t.Context(), "SELECT sum(balance)::bigint,min(balance) FROM app.wallets").Scan(&total, &lowest)
 		if err == nil && (total != 5000000 || lowest < 0) {
@@ -298,7 +304,8 @@ func TestBATCH02MixedLoad(t *testing.T) {
 func TestBATCH02NoHalfVisible(t *testing.T) {
 	f := setup(t)
 	f.mark(chi, 4)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(t.Context(), loadLimit)
 	defer cancel()
 	var paid atomic.Int64
 	var wg sync.WaitGroup
@@ -316,7 +323,8 @@ func TestBATCH02NoHalfVisible(t *testing.T) {
 		})
 	}
 	snapshots, half := 0, int64(0)
-	for ; ctx.Err() == nil && half == 0; snapshots++ {
+	enough := func() bool { return t.Failed() || paid.Load() >= 50 && snapshots >= 50 }
+	for ; ctx.Err() == nil && half == 0 && (time.Since(start) < time.Second || !enough()); snapshots++ {
 		half = f.number(`SELECT abs((SELECT balance FROM app.wallets WHERE id=$1)-(SELECT balance FROM app.wallets WHERE id=$2))
             + abs((SELECT count(*) FROM app.batches)*2 - (SELECT count(*) FROM app.decisions WHERE kind='send'))`, binh, chi)
 	}

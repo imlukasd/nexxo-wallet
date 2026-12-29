@@ -114,7 +114,8 @@ func TestHOT02MixedLoad(t *testing.T) {
 	f.mark(shop, 4)
 	f.mark(kiosk, 4)
 	ids := []string{shop, alice, binh, chi, kiosk}
-	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(t.Context(), loadLimit)
 	defer cancel()
 	var mu sync.Mutex
 	counts := map[string]int64{}
@@ -147,8 +148,13 @@ func TestHOT02MixedLoad(t *testing.T) {
 		})
 	}
 	snapshots := 0
+	enough := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(failures) > 0 || counts["posted"] >= 100 && counts["insufficient_funds"] > 0 && snapshots >= 100
+	}
 	var broken error
-	for ; ctx.Err() == nil && broken == nil; snapshots++ {
+	for ; ctx.Err() == nil && broken == nil && (time.Since(start) < 4*time.Second || !enough()); snapshots++ {
 		var total, lowest int64
 		err := f.db.QueryRow(t.Context(), "SELECT sum(balance)::bigint,min(balance) FROM app.wallets").Scan(&total, &lowest)
 		if err == nil && (total != 5000000 || lowest < 0) {
