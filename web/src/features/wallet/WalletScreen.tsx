@@ -581,7 +581,8 @@ export function WalletScreen({ user, ready, suspended, ending, generation, isVer
         leave()
         return true
       }}>{current?.body}</Modal>
-    {!suspended && <Intro actor={user.id} ready={ready && !ending} stage={intro} later={paying} change={setIntro} connect={() => setConnecting(true)} />}
+    {!suspended && <Intro actor={user.id} ready={ready && !ending} stage={intro} later={paying} aside={mobile && drawer}
+      change={setIntro} connect={() => setConnecting(true)} home={() => title.current?.focus({ preventScroll: true })} />}
     <Coin fate={closed || suspended ? null : fates[state.phase]} />
     <div role="status" className={toast.shown ? 'toast show' : 'toast'}>{toast.text}</div>
     {receiptPaper.page}

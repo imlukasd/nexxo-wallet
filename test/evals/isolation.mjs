@@ -26,15 +26,15 @@ function rows() {
 async function run() {
   browser = await chromium.launch({ channel: process.env.WALLET_BROWSER_CHANNEL || undefined })
   const shared = await browser.newContext({ baseURL: origin })
-  // The offer to watch the film would cover the page after 15 seconds.
-  await shared.addInitScript(() => localStorage.setItem('nexxo:intro', 'seen'))
+  // The offer to watch the film would cover the page.
+  await shared.addInitScript(() => localStorage.setItem('nexxo:intro', 'off'))
   const people = {}
   step = 'signup'
   for (const handle of ['dana', 'emil', 'fay']) {
     const creds = { handle, password: randomUUID() }
     const own = await browser.newContext({ baseURL: origin })
-    // The offer to watch the film would cover the page after 15 seconds.
-    await own.addInitScript(() => localStorage.setItem('nexxo:intro', 'seen'))
+    // The offer to watch the film would cover the page.
+    await own.addInitScript(() => localStorage.setItem('nexxo:intro', 'off'))
     const res = await own.request.post('/v1/signup', { data: creds, headers: write })
     expect(res.status()).toBe(201)
     people[handle] = { creds, own, id: (await res.json()).user.id }

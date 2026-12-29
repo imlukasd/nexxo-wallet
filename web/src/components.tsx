@@ -58,7 +58,7 @@ export function Avatar({ handle, direction }: { handle: string | null; direction
 }
 
 export function Money({ digits, masked = false }: { digits: string; masked?: boolean }) {
-  if (masked) return <><span aria-hidden="true" className="dots">••••••</span><span className="sr">Hidden</span></>
+  if (masked) return <><span aria-hidden="true" className="maskDots">••••••</span><span className="sr">Hidden</span></>
   const text = grouped(digits)
   // Counted from the right, so a longer balance keeps its last digits in place.
   return <>{[...text].map((char, at) => <span key={at - text.length} className="digit"><span>{char}</span></span>)}

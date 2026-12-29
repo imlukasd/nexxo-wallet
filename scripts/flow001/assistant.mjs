@@ -61,8 +61,8 @@ async function run() {
   for (const handle of ['ask_gia', 'ask_an', 'ask_binh']) {
     step = 'sign up ' + handle
     const context = await browser.newContext({ baseURL: origin })
-    // The offer to watch the film would cover the page after 15 seconds.
-    await context.addInitScript(() => localStorage.setItem('nexxo:intro', 'seen'))
+    // The offer to watch the film would cover the page.
+    await context.addInitScript(() => localStorage.setItem('nexxo:intro', 'off'))
     const password = randomUUID()
     const signUp = () => context.request.post('/v1/signup', { data: { handle, password }, headers: write })
     let response = await signUp()

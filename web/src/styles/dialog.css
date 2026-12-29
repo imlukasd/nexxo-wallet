@@ -724,17 +724,17 @@ dialog[open] {
 }
 
 /* The film about AI assistants. */
-.intro {
+.promo {
   width: min(520px,94vw);
 }
 
-.intro.film {
+.promo.playing {
   width: min(980px,94vw,calc((100dvh - 250px) * 16 / 9));
   min-width: min(340px,94vw);
 }
 
-.intro video,
-.intro img {
+.promo video,
+.promo img {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
@@ -742,18 +742,18 @@ dialog[open] {
   background: #edf0ee;
 }
 
-.intro .teaser {
+.promo .teaser {
   position: relative;
   display: block;
   width: 100%;
   overflow: hidden;
 }
 
-.intro .teaser:active {
+.promo .teaser:active {
   transform: none;
 }
 
-.intro .teaser:focus-visible {
+.promo .teaser:focus-visible {
   outline-offset: -4px;
 }
 
@@ -801,7 +801,7 @@ dialog[open] {
   }
 }
 
-.length {
+.runtime {
   position: absolute;
   right: 14px;
   bottom: 14px;
@@ -812,7 +812,7 @@ dialog[open] {
   font-size: .82rem;
 }
 
-.intro>.icon {
+.promo>.icon {
   position: absolute;
   top: 12px;
   right: 12px;
@@ -824,27 +824,27 @@ dialog[open] {
   box-shadow: var(--lift);
 }
 
-.intro .panel h2:focus {
+.promo .panel h2:focus {
   outline: none;
 }
 
-.intro .submit,
-.intro .submit:enabled:hover {
+.promo .submit,
+.promo .submit:enabled:hover {
   background: #115f48;
   color: #fff;
 }
 
-.intro .submit:enabled:hover {
+.promo .submit:enabled:hover {
   background: #0d4e3b;
 }
 
-.intro .submit svg {
+.promo .submit svg {
   fill: currentColor;
 }
 
 @media (max-width: 520px) {
-  .intro,
-  .intro.film {
+  .promo,
+  .promo.playing {
     width: 100%;
     min-width: 0;
   }
@@ -855,5 +855,100 @@ dialog[open] {
   .playBadge::before {
     animation: none;
     transition: none;
+  }
+}
+
+/* Later visits get a small card in the corner instead. It blocks nothing and can be turned off. */
+.promoCard {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  width: min(336px,calc(100vw - 24px));
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line),0 18px 44px -16px #0b201e66;
+  animation: arrive .32s var(--sheetEase);
+}
+
+.promoCard .watch {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 13px;
+  padding: 10px 0 10px 10px;
+  border-radius: 18px;
+  text-align: left;
+}
+
+.promoCard .still {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 92px;
+  aspect-ratio: 16 / 10;
+  border-radius: 11px;
+  overflow: hidden;
+  color: #fff;
+}
+
+.promoCard .still img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.promoCard .still svg {
+  position: relative;
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 50%;
+  background: #115f48;
+  fill: currentColor;
+}
+
+.promoCard .words {
+  min-width: 0;
+  white-space: normal;
+  font-size: .93rem;
+  line-height: 1.3;
+}
+
+.promoCard small {
+  display: block;
+  margin-top: 2px;
+  color: var(--sub);
+  font-size: .81rem;
+  font-weight: 400;
+}
+
+.promoCard .icon {
+  align-self: flex-start;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  color: var(--sub);
+}
+
+@media (max-width: 520px) {
+  .promoCard {
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .promoCard {
+    animation: none;
+  }
+}
+
+@media print {
+  .promoCard {
+    display: none;
   }
 }

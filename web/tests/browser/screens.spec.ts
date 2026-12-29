@@ -156,6 +156,23 @@ for (const [wait, message] of [
   })
 }
 
+// The mask once shared a class name with the moving scene, which pulled it to the top of the cover.
+test('a hidden balance stays where the balance was', async ({ page }) => {
+  await open(page)
+  const place = () => page.evaluate(() => [...document.querySelectorAll('.hero .money, .hero .label')].map(item => {
+    const outer = item.getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents(item.querySelector('.maskDots') ?? item)
+    const text = range.getBoundingClientRect()
+    return { top: Math.round(outer.top), height: Math.round(outer.height), inside: text.width > 0 && text.top >= outer.top - 12 && text.bottom <= outer.bottom + 12 }
+  }))
+  const before = await place()
+  expect(before.length).toBeGreaterThan(1)
+  await button(page, 'Hide balance').click()
+  await expect(page.locator('.hero .money .maskDots')).toBeVisible()
+  expect(await place()).toEqual(before)
+})
+
 test('hiding the balance masks every amount until a receipt is revealed', async ({ page }) => {
   await open(page)
   await button(page, 'Hide balance').click()

@@ -36,6 +36,9 @@ test('PIN-01: the first transfer sets a PIN without losing the draft', async ({ 
   await button(page, 'Create PIN to continue').click()
   await expect(heading(page, 'Create your PIN')).toBeVisible()
   await expect(page.locator('.reviewSum')).toHaveCount(0)
+  // A style of the film about assistants once made this text wider than its dialog.
+  expect(await page.getByRole('dialog').evaluate(node => [...node.querySelectorAll('p')].filter(item =>
+    item.getBoundingClientRect().right > node.getBoundingClientRect().right).length)).toBe(0)
   const save = async (password: string, first: string, second: string) => {
     await field(page, 'Password').fill(password)
     await field(page, 'New PIN').fill(first)
