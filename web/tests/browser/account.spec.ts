@@ -123,25 +123,31 @@ test('AUTH-04: without an answer at the end the wallet is hidden until the user 
   await expect(page.getByLabel('Available balance', { exact: true })).toHaveText('1,000,000 VND')
   await page.clock.runFor(5000)
   await expect(idle(page)).toBeVisible()
-  // The server answers again right after the first failure past the deadline.
-  const end = await page.evaluate(() => Date.now()) + 60_000
-  let late = 0, uses = 0
-  await page.route('**/v1/me', async route => {
-    if (await page.evaluate(() => Date.now()) > end + 1000) late++
-    return late > 1 ? route.fallback() : route.fulfill({ status: 503, json: { error: 'unavailable' } })
+  // The server answers again as soon as the wallet is hidden. A deadline computed here would differ from
+  // the one of the page by the time that a slow machine needs between the two.
+  const failed = page.getByRole('alert').filter({ hasText: 'could not be verified' })
+  let down = true, questions = 0, uses = 0
+  await page.route('**/v1/me', route => {
+    questions++
+    return down ? route.fulfill({ status: 503, json: { error: 'unavailable' } }) : route.fallback()
   })
   await page.route('**/v1/wallet', route => {
     uses++
     return route.fallback()
   })
-  for (let step = 0; step < 14; step++) {
+  // Each step waits for its answer. Otherwise the time would run on after the wallet was hidden.
+  for (let step = 0; step < 14 && !await failed.isVisible(); step++) {
     await page.clock.runFor(5000)
-    await page.waitForTimeout(20)
+    await failed.waitFor({ timeout: 250 }).catch(() => {})
   }
-  await expect(page.getByRole('alert')).toContainText('could not be verified')
+  await expect(failed).toBeVisible()
+  down = false
+  questions = 0
   await expect(page.getByLabel('Available balance', { exact: true })).toBeHidden()
   await page.clock.runFor(30_000)
-  expect(uses).toBe(0)
+  // Requests arrive in order, so after this one nothing that the page asked by itself is still on its way.
+  await page.evaluate(() => fetch('/v1/pin'))
+  expect([questions, uses]).toEqual([0, 0])
   await button(page, 'Try again').click()
   await expect(page.getByLabel('Available balance', { exact: true })).toHaveText('1,000,000 VND')
   await expect.poll(() => uses).toBe(1)
