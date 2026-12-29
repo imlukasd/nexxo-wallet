@@ -164,6 +164,8 @@ func testWriterBoundary(t *testing.T, f fixture) {
                 'app.send(uuid,uuid,text,bigint,integer)'::regprocedure,
                 'app.send_batch(uuid,uuid,text[],bigint[],integer)'::regprocedure,'app.set_pin(bytea,integer,text)'::regprocedure,
                 'app.create_agent_token(bytea,integer,bytea,text)'::regprocedure,'app.revoke_agent_token(bytea,uuid)'::regprocedure,
+                'app.approve_grant(bytea,integer,bytea,text,text,text,bytea,boolean)'::regprocedure,
+                'app.redeem_code(bytea,text,text,bytea,bytea,bytea,bytea)'::regprocedure,'app.refresh_grant(text,bytea,bytea,bytea,bytea)'::regprocedure,
                 'app.claim_intent(uuid,uuid,text[],bigint[])'::regprocedure,'app.dismiss_intent(uuid,uuid)'::regprocedure,
                 'app.reserve_pin_try(uuid)'::regprocedure,'app.clear_pin_tries(uuid,integer,integer)'::regprocedure) AND has_function_privilege(x.oid,'EXECUTE'))
         AND NOT EXISTS (SELECT FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND has_function_privilege(x.oid,'EXECUTE')

@@ -117,6 +117,11 @@ export function Assistant({ actor, verify }: { actor: string; verify: () => Prom
       <p>To answer you, the company that runs the assistant receives this data. Disconnecting does not delete it there.</p>
       <p>A connection ends after 30 days, or when you change your password or sign out on all devices.</p>
     </div>
+    {list?.endpoint && <>
+      <p>Claude and Claude Code connect without a token: add this address there and allow it on the page that opens.</p>
+      <Copy label="Address" value={list.endpoint} />
+      <p>For another assistant, create a token here.</p>
+    </>}
     {list?.endpoint === null && <p className="hint">Connections are not available on this server.</p>}
     {list?.endpoint && <form className="secret" onSubmit={event => void create(event)} noValidate>
       <label htmlFor="agent-name">Name</label>
@@ -139,7 +144,8 @@ export function Assistant({ actor, verify }: { actor: string; verify: () => Prom
       {items.length === 0 && <p className="hint">No connections yet.</p>}
       <ul className="links">{items.map(item => <li key={item.id} className="split">
         <div className="fill"><div className="ell">{item.name}</div>
-          <small className="block">{item.lastUsedAt ? 'Last used ' + day(item.lastUsedAt) : 'Never used'} · Ends {day(item.expiresAt)}</small></div>
+          <small className="block">{item.lastUsedAt ? 'Last used ' + day(item.lastUsedAt) : 'Never used'} · Ends {day(item.expiresAt)}</small>
+          <small className="block">{item.canPrepare ? 'Reads and prepares transfers' : 'Reads only'}</small></div>
         <IconButton icon="close" label={'Disconnect ' + item.name} disabled={busy} onClick={() => void disconnect(item.id)} />
       </li>)}</ul>
     </>}

@@ -35,6 +35,7 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
            'app.postings', 'app.receipts', 'app.wallets', 'app.write_stops', 'app.live_sessions', 'app.transfer_pins',
            'app.busy_wallets', 'app.balance_shards', 'app.batches', 'app.batch_lines', 'app.batch_receipts',
            'app.agent_tokens', 'app.live_agent_tokens', 'app.agent_connections',
+           'app.agent_grants', 'app.agent_codes', 'app.live_agent_grants', 'app.live_agent_access',
            'app.intents', 'app.intent_lines', 'app.intent_states', 'app.wallet_intents',
            'migration.goose_db_version']) AS t(name)
        WHERE has_any_column_privilege(name, 'INSERT,UPDATE') OR has_table_privilege(name, 'DELETE,TRUNCATE,TRIGGER')
@@ -68,6 +69,9 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
    AND has_table_privilege('app.agent_connections', 'SELECT')
    AND has_function_privilege('app.create_agent_token(bytea,integer,bytea,text)', 'EXECUTE')
    AND has_function_privilege('app.revoke_agent_token(bytea,uuid)', 'EXECUTE')
+   AND has_function_privilege('app.approve_grant(bytea,integer,bytea,text,text,text,bytea,boolean)', 'EXECUTE')
+   AND has_function_privilege('app.redeem_code(bytea,text,text,bytea,bytea,bytea,bytea)', 'EXECUTE')
+   AND has_function_privilege('app.refresh_grant(text,bytea,bytea,bytea,bytea)', 'EXECUTE')
    AND has_table_privilege('app.wallet_intents', 'SELECT')
    AND has_function_privilege('app.claim_intent(uuid,uuid,text[],bigint[])', 'EXECUTE')
    AND has_function_privilege('app.dismiss_intent(uuid,uuid)', 'EXECUTE')
@@ -90,7 +94,7 @@ SELECT current_user = 'wallet_app' AND session_user = current_user
        WHERE tgrelid IN ('app.decisions'::regclass, 'app.batches'::regclass) AND tgname = 'require_claim'
          AND tgfoid = 'app.require_claim()'::regprocedure AND tgenabled IN ('O','A')
    )
-   AND (SELECT max(version_id) >= 15 FROM migration.goose_db_version WHERE is_applied)`
+   AND (SELECT max(version_id) >= 16 FROM migration.goose_db_version WHERE is_applied)`
 
 // errIncompatible means the database answered but its schema, version or
 // privileges are unsafe. Any other failure means it could not be asked.

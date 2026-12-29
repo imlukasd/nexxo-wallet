@@ -15,11 +15,16 @@ pg_restore --file="$tmp/ledger.sql" "$tmp/dump"
 # a migration ran meanwhile, dropping the used schema fails and all rolls back.
 echo 'DROP SCHEMA migration RESTRICT;' >"$tmp/restore.sql"
 cat "$tmp/ledger.sql" >>"$tmp/restore.sql"
-# A token that was ended after the backup must not come back. Older backups have none.
+# A token or sign-in that was ended after the backup must not come back. Older backups have none.
 cat >>"$tmp/restore.sql" <<'SQL'
 SELECT to_regclass('app.agent_tokens') IS NOT NULL AS agents \gset
 \if :agents
     DELETE FROM app.agent_tokens;
+\endif
+SELECT to_regclass('app.agent_grants') IS NOT NULL AS signed_in \gset
+\if :signed_in
+    DELETE FROM app.agent_grants;
+    DELETE FROM app.agent_codes;
 \endif
 SQL
 cat "$(dirname "$0")/reconcile.sql" >>"$tmp/restore.sql"

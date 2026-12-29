@@ -58,11 +58,11 @@ A wallet, because it shows the hard part of a payment system in a small space: m
 A user can connect Claude, or another assistant that supports MCP, and ask in the chat: "How much did I send to bao last month?" The answer comes from three tools: balance, transfers and totals. "Send 100k to bao" finds the person, stores the transfer and gives a link. The user checks it in the wallet and types the PIN there. [How to connect](docs/local-development.md#connect-an-ai-assistant).
 
 - **It cannot pay.** `/mcp` uses its own database login, which can run seven functions: five that read, one that stores a transfer to confirm and one that reads its state. None of them moves money. No prompt or tool description is counted as protection.
-- **It reads one wallet.** The user creates a token with the password. It ends after 30 days, on request, or with a password change. The session cookie does not work on `/mcp`, and the token does not work on the rest of the API.
+- **It reads one wallet.** Claude and Claude Code sign in: the wallet opens a page, asks for the password and lets the user allow reading alone or preparing as well. Other assistants use a token made in the wallet. A connection ends after 30 days, on request, or with a password change. The session cookie does not work on `/mcp`, and no token works on the rest of the API.
 - **The server adds up, not the model.** Totals are computed in the database. A summary that takes too long gives an error, never part of a total.
 - **It can be wrong about what it prepared.** The wallet shows the stored people and amounts, not the words of the chat. The result comes from the ledger. A user who confirms without reading can still be misled.
 - **Collecting names is slow, not impossible.** It may try 60 handles a minute, counted in lists as well. Part of a name finds only people the user has paid.
-- **What it costs:** the company that runs the assistant receives the balance, names and amounts. The page says so before a token is created.
+- **What it costs:** the company that runs the assistant receives the balance, names and amounts. The page says so before anything is connected.
 
 ## How sign-in works
 

@@ -94,7 +94,7 @@ func (s *Service) logoutAll(w http.ResponseWriter, r *http.Request, _ edge.User)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// endSessions runs a function of migration 007, 009 or 013. Each is a single atomic
+// endSessions runs a function of migration 007, 009, 013 or 016. Each is a single atomic
 // statement that refuses a session or version that is no longer current.
 func (s *Service) endSessions(r *http.Request, sql string, args ...any) error {
 	ctx, cancel := context.WithTimeout(r.Context(), storeTimeout)

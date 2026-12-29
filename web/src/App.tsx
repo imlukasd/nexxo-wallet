@@ -5,6 +5,7 @@ import { readJSON, request, retryNotice, sessionSeconds } from './api/http.ts'
 import { useAppearance } from './appearance.ts'
 import { Brand } from './components.tsx'
 import { Auth } from './features/auth/Auth.tsx'
+import { Authorize } from './features/auth/Authorize.tsx'
 import { Idle } from './features/auth/Idle.tsx'
 import { dropDraft, tabStorage } from './features/transfer/draft.ts'
 import { WalletScreen } from './features/wallet/WalletScreen.tsx'
@@ -286,7 +287,8 @@ export function App() {
     </div>}
     {user && access === 'ready' && deadline?.warn && <Idle stay={() => stay(user.id)} leave={() => void logout()} />}
     <div ref={content} className={access === 'ready' ? undefined : 'veiled'}>
-      {user ? <WalletScreen key={user.id} user={user} ready={access === 'ready'} suspended={access === 'error'} look={look}
+      {user && location.pathname === '/authorize' ? <Authorize key={user.id} user={user} look={look} verify={verify} logout={() => logout()} /> :
+        user ? <WalletScreen key={user.id} user={user} ready={access === 'ready'} suspended={access === 'error'} look={look}
         generation={generation} isVerified={isVerified} verify={verify} notice={notice} logout={() => logout()} logoutAll={() => logout(user.id)}
         changePassword={(current, password) => changePassword(user.id, current, password)}
         savePin={(password, pin) => savePin(user.id, password, pin)} /> :

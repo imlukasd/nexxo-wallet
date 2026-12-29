@@ -46,7 +46,7 @@ func routes(origin string) http.Handler {
 		"GET /v1/pin", "POST /v1/pin",
 		"GET /v1/wallet", "POST /v1/transfers", "GET /v1/receipt", "POST /v1/batches", "GET /v1/batch-receipt",
 		"GET /v1/recipient",
-		"GET /v1/agent-tokens", "POST /v1/agent-tokens", "POST /v1/agent-tokens/revoke",
+		"GET /v1/agent-tokens", "POST /v1/agent-tokens", "POST /v1/agent-tokens/revoke", "GET /v1/agent-approval", "POST /v1/agent-approval",
 		"GET /v1/intents", "GET /v1/intent", "POST /v1/intents/dismiss",
 	} {
 		mux.HandleFunc(pattern, unavailable)
@@ -76,6 +76,7 @@ func walletRoutes(origin string, live, hold, realIP bool, pool, assistant *pgxpo
 	identity := auth.New(pool, live)
 	identity.TrustedProxies = proxies
 	identity.RealIP = realIP
+	identity.Origin = origin
 	if assistant != nil {
 		identity.AgentEndpoint = origin + agent.Path
 	}
@@ -84,9 +85,11 @@ func walletRoutes(origin string, live, hold, realIP bool, pool, assistant *pgxpo
 
 	// Only the entry point and built assets are public. Never fall back to
 	// index.html for an unknown API path or list a directory.
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFileFS(w, r, dist, "index.html")
-	})
+	page := func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, dist, "index.html") }
+	mux.HandleFunc("GET /{$}", page)
+	if assistant != nil {
+		mux.HandleFunc("GET /authorize", page)
+	}
 	mux.HandleFunc("GET /assets/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := "assets/" + r.PathValue("name")
 		info, err := fs.Stat(dist, name)
@@ -99,26 +102,31 @@ func walletRoutes(origin string, live, hold, realIP bool, pool, assistant *pgxpo
 		}
 		http.ServeFileFS(w, r, dist, name)
 	})
-	return withAssistant(origin, assistant, edge.Middleware(origin, breaker.Wrap(mux)))
+	return withAssistant(origin, assistant, identity.Token, edge.Middleware(origin, breaker.Wrap(mux)))
 }
 
 // withAssistant branches before edge.Middleware: an assistant sends no origin and
 // no wallet header, and the rules of the page must not be loosened for it.
-func withAssistant(origin string, pool *pgxpool.Pool, page http.Handler) http.Handler {
+func withAssistant(origin string, pool *pgxpool.Pool, token http.HandlerFunc, page http.Handler) http.Handler {
 	https := strings.HasPrefix(origin, "https://")
 	door := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		edge.Begin(w, https)
 		edge.Fail(w, http.StatusNotFound, "not_found")
 	})
-	if pool != nil {
+	if pool == nil {
+		token = door
+	} else {
 		door = agent.Handler(pool, origin).ServeHTTP
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == agent.Path {
+		switch r.URL.Path {
+		case agent.Path:
 			door(w, r)
-			return
+		case auth.TokenPath:
+			token(w, r)
+		default:
+			page.ServeHTTP(w, r)
 		}
-		page.ServeHTTP(w, r)
 	})
 }
 

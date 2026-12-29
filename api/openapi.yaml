@@ -2,12 +2,13 @@
 openapi: 3.1.0
 info:
   title: Wallet sandbox
-  version: 2.5.0
+  version: 2.6.0
   description: Same-origin contract for demo VND. Reject duplicate JSON fields, duplicate security
     headers, trailing JSON values and bodies over 8192 bytes before accepting a request. Strict parsing,
     authorization and retry semantics require implementation tests. The session scheme names the live
     cookie. Use wallet_dev only for local HTTP. AI assistants use /mcp, which speaks the Model
-    Context Protocol and is described in docs/mcp.md.
+    Context Protocol and is described in docs/mcp.md, with /token and the documents under /.well-known
+    that follow OAuth 2.1.
 security:
 - Session: []
 paths:
@@ -288,7 +289,7 @@ paths:
     post:
       operationId: createAgentToken
       description: >-
-        Let an AI assistant read this wallet through /mcp for 30 days, after checking the password. The
+        Let an AI assistant read this wallet and prepare transfers through /mcp for 30 days, after checking the password. The
         token appears only in this answer. A password change or signing out everywhere ends it. After a
         lost reply, end the unknown connection and create another. A wrong password counts toward the
         sign-in limits. Answers 503 where assistants are switched off.
@@ -368,6 +369,135 @@ paths:
           $ref: '#/components/responses/Error413'
         '415':
           $ref: '#/components/responses/Error415'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /v1/agent-approval:
+    get:
+      operationId: reviewAgentApproval
+      description: >-
+        Read what an AI assistant asks for when it sent the browser to /authorize. Send the query of that
+        page unchanged. Nothing is stored, and asking does not extend the session. An unknown client or
+        redirect address gets 400 and no address to go to. Any other fault gives valid false, and
+        refuseUrl tells the assistant about it.
+      parameters:
+      - $ref: '#/components/parameters/Actor'
+      - name: client_id
+        in: query
+        required: true
+        description: One of the two known clients.
+        schema:
+          type: string
+      - name: redirect_uri
+        in: query
+        required: true
+        description: Exactly as registered. A local program may use any port.
+        schema:
+          type: string
+      - name: response_type
+        in: query
+        required: true
+        description: Must be code.
+        schema:
+          type: string
+      - name: code_challenge
+        in: query
+        required: true
+        description: SHA-256 of the verifier in base64url.
+        schema:
+          type: string
+      - name: code_challenge_method
+        in: query
+        required: true
+        description: Must be S256.
+        schema:
+          type: string
+      - name: scope
+        in: query
+        required: true
+        description: wallet:read, or wallet:read and transfers:prepare.
+        schema:
+          type: string
+      - name: resource
+        in: query
+        required: true
+        description: The address of /mcp on this server.
+        schema:
+          type: string
+      - name: state
+        in: query
+        description: Returned to the assistant unchanged.
+        schema:
+          type: string
+          maxLength: 2048
+      responses:
+        '200':
+          description: What to show to the user.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentApprovalReview'
+        '400':
+          $ref: '#/components/responses/ErrorApproval'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+    post:
+      operationId: approveAgent
+      description: >-
+        Let the assistant sign in, after checking the password. The answer is an address with a code that
+        works once within 60 seconds. No connection exists before the assistant trades it at /token, so a
+        lost reply can be repeated. A wrong password counts toward the sign-in limits. Answers 503 where
+        assistants are switched off.
+      parameters:
+      - $ref: '#/components/parameters/Origin'
+      - $ref: '#/components/parameters/Write'
+      - $ref: '#/components/parameters/Actor'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentApproval'
+      responses:
+        '200':
+          description: Send the browser to this address.
+          headers:
+            X-Request-ID:
+              $ref: '#/components/headers/RequestID'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentApproved'
+        '400':
+          $ref: '#/components/responses/ErrorApproval'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/ErrorTooManyTokens'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/ErrorWrongPassword'
+        '429':
+          $ref: '#/components/responses/Error429'
         '500':
           $ref: '#/components/responses/Error500'
         '503':
@@ -994,6 +1124,7 @@ components:
       - createdAt
       - expiresAt
       - lastUsedAt
+      - canPrepare
       properties:
         id:
           $ref: '#/components/schemas/UUID'
@@ -1014,6 +1145,9 @@ components:
           - type: string
             format: date-time
           - type: 'null'
+        canPrepare:
+          type: boolean
+          description: Whether this connection may also prepare transfers. A pasted token always may.
     AgentToken:
       type: object
       additionalProperties: false
@@ -1023,6 +1157,7 @@ components:
       - createdAt
       - expiresAt
       - lastUsedAt
+      - canPrepare
       - token
       properties:
         id:
@@ -1044,6 +1179,9 @@ components:
           - type: string
             format: date-time
           - type: 'null'
+        canPrepare:
+          type: boolean
+          description: Whether this connection may also prepare transfers. A pasted token always may.
         token:
           type: string
           readOnly: true
@@ -1066,6 +1204,65 @@ components:
           items:
             $ref: '#/components/schemas/AgentConnection'
           maxItems: 5
+    AgentApprovalReview:
+      type: object
+      additionalProperties: false
+      required:
+      - client
+      - host
+      - local
+      - prepare
+      - valid
+      - refuseUrl
+      properties:
+        client:
+          type: string
+          enum:
+          - Claude
+          - Claude Code
+        host:
+          type: string
+          description: Where the answer goes, with the port of a local program.
+        local:
+          type: boolean
+          description: The answer goes to a program on the computer of the user.
+        prepare:
+          type: boolean
+          description: The assistant also asks to prepare transfers.
+        valid:
+          type: boolean
+          description: If false, send the browser to refuseUrl at once.
+        refuseUrl:
+          type: string
+          format: uri
+    AgentApproval:
+      type: object
+      additionalProperties: false
+      required:
+      - request
+      - password
+      - prepare
+      properties:
+        request:
+          type: string
+          description: The query of /authorize, unchanged.
+        password:
+          type: string
+          format: password
+          writeOnly: true
+        prepare:
+          type: boolean
+          description: Whether the user also allows to prepare transfers. Refused if the assistant did not ask.
+    AgentApproved:
+      type: object
+      additionalProperties: false
+      required:
+      - redirectUrl
+      properties:
+        redirectUrl:
+          type: string
+          format: uri
+          readOnly: true
     AgentTokenRequest:
       type: object
       additionalProperties: false
@@ -1738,6 +1935,26 @@ components:
                 type: string
                 enum:
                 - unavailable
+    ErrorApproval:
+      description: Invalid request, or an assistant or address that this server does not know. Nothing was created.
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestID'
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - error
+            properties:
+              error:
+                type: string
+                enum:
+                - invalid_request
+                - unknown_client
     ErrorTooManyTokens:
       description: This user already has five live connections. Nothing was created.
       headers:

@@ -29,15 +29,16 @@ type agentConnection struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 	ExpiresAt  time.Time  `json:"expiresAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`
+	CanPrepare bool       `json:"canPrepare"`
 }
 
 func (s *Service) agentTokens(w http.ResponseWriter, r *http.Request, user edge.User) {
 	ctx, cancel := context.WithTimeout(r.Context(), storeTimeout)
 	defer cancel()
-	rows, _ := s.pool.Query(ctx, `SELECT id::text, name, created_at, expires_at, last_used_at
+	rows, _ := s.pool.Query(ctx, `SELECT id::text, name, created_at, expires_at, last_used_at, can_prepare
         FROM app.agent_connections WHERE user_id = $1 ORDER BY created_at, id`, user.ID)
 	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (c agentConnection, err error) {
-		err = row.Scan(&c.ID, &c.Name, &c.CreatedAt, &c.ExpiresAt, &c.LastUsedAt)
+		err = row.Scan(&c.ID, &c.Name, &c.CreatedAt, &c.ExpiresAt, &c.LastUsedAt, &c.CanPrepare)
 		c.CreatedAt, c.ExpiresAt = c.CreatedAt.UTC(), c.ExpiresAt.UTC()
 		if c.LastUsedAt != nil {
 			*c.LastUsedAt = c.LastUsedAt.UTC()
@@ -66,9 +67,7 @@ type agentRequest struct {
 // createAgentToken asks for the password, so a stolen session alone cannot open
 // a door that outlives it. The token is in this answer and nowhere else.
 func (s *Service) createAgentToken(w http.ResponseWriter, r *http.Request, user edge.User) {
-	if s.AgentEndpoint == "" {
-		event(w, r, "assistant_off", http.StatusServiceUnavailable)
-		edge.Fail(w, http.StatusServiceUnavailable, "unavailable")
+	if s.assistantOff(w, r) {
 		return
 	}
 	network, ok := s.admitNetwork(w, r, &s.loginAddresses, 30)
@@ -95,7 +94,7 @@ func (s *Service) createAgentToken(w http.ResponseWriter, r *http.Request, user 
 	made := struct {
 		agentConnection
 		Token string `json:"token"`
-	}{agentConnection{Name: *body.Name}, agentTokenPrefix + tokenEncoding.EncodeToString(raw[:])}
+	}{agentConnection{Name: *body.Name, CanPrepare: true}, agentTokenPrefix + tokenEncoding.EncodeToString(raw[:])}
 	err := s.pool.QueryRow(ctx, "SELECT id::text, created_at, expires_at FROM app.create_agent_token($1,$2,$3,$4)",
 		s.sessionDigest(r), version, digest[:], made.Name).Scan(&made.ID, &made.CreatedAt, &made.ExpiresAt)
 	var rejected *pgconn.PgError

@@ -50,6 +50,7 @@ type caller struct {
 	digest    []byte
 	userID    string
 	requestID string
+	prepare   bool // the user also allowed to prepare transfers
 }
 
 type callerKey struct{}
@@ -59,8 +60,13 @@ type callerKey struct{}
 func Handler(pool *pgxpool.Pool, origin string) http.Handler {
 	https := strings.HasPrefix(origin, "https://")
 	s := &service{pool: pool, origin: origin, names: edge.Quota(namesPerMinute)}
-	server := s.server()
-	rpc := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
+	reads, prepares := s.server(false), s.server(true)
+	rpc := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		if from(r.Context()).prepare {
+			return prepares
+		}
+		return reads
+	},
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: maxBody})
 	spend := edge.Budget(perMinute)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -69,14 +75,21 @@ func Handler(pool *pgxpool.Pool, origin string) http.Handler {
 			edge.Reject(w, r, http.StatusForbidden, "forbidden", "origin_rejected")
 			return
 		}
-		digest := tokenDigest(r)
-		if digest == nil {
-			unauthorized(w, r)
+		raw := bearer(r)
+		if raw == nil {
+			s.unauthorized(w, r)
 			return
 		}
-		user, err := s.identify(r.Context(), digest)
+		// A token from a sign-in is bound to this address, a pasted one is not.
+		digest := edge.AudienceDigest(origin+Path, raw)
+		user, prepare, err := s.identify(r.Context(), digest)
 		if errors.Is(err, pgx.ErrNoRows) {
-			unauthorized(w, r)
+			pasted := sha256.Sum256(raw)
+			digest = pasted[:]
+			user, prepare, err = s.identify(r.Context(), digest)
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			s.unauthorized(w, r)
 			return
 		}
 		if err != nil {
@@ -100,7 +113,7 @@ func Handler(pool *pgxpool.Pool, origin string) http.Handler {
 		}{body, limited}
 		requestID := w.Header().Get("X-Request-ID")
 		seen := &statusWriter{ResponseWriter: w}
-		rpc.ServeHTTP(seen, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{digest, user.ID, requestID})))
+		rpc.ServeHTTP(seen, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{digest, user.ID, requestID, prepare})))
 		if seen.status >= 400 {
 			record(requestID, "protocol_rejected", seen.status)
 		}
@@ -122,8 +135,15 @@ func startsList(body *bufio.Reader) bool {
 	}
 }
 
-func unauthorized(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("WWW-Authenticate", `Bearer realm="Nexxo Wallet"`)
+// unauthorized also tells an assistant where to sign in and what it can ask for.
+// The document and the rights belong to internal/auth.
+func (s *service) unauthorized(w http.ResponseWriter, r *http.Request) {
+	challenge := `Bearer realm="Nexxo Wallet", resource_metadata="` + s.origin +
+		`/.well-known/oauth-protected-resource/mcp", scope="wallet:read transfers:prepare"`
+	if len(r.Header.Values("Authorization")) != 0 {
+		challenge += `, error="invalid_token"`
+	}
+	w.Header().Set("WWW-Authenticate", challenge)
 	edge.Reject(w, r, http.StatusUnauthorized, "unauthorized", "token_rejected")
 }
 
@@ -132,7 +152,7 @@ const tokenPrefix = "nxw_"
 
 var tokenEncoding = base64.RawURLEncoding.Strict()
 
-func tokenDigest(r *http.Request) []byte {
+func bearer(r *http.Request) []byte {
 	values := r.Header.Values("Authorization")
 	if len(values) != 1 {
 		return nil
@@ -146,15 +166,14 @@ func tokenDigest(r *http.Request) []byte {
 	if err != nil || len(raw) != 32 {
 		return nil
 	}
-	digest := sha256.Sum256(raw)
-	return digest[:]
+	return raw
 }
 
-func (s *service) identify(ctx context.Context, digest []byte) (user edge.User, err error) {
+func (s *service) identify(ctx context.Context, digest []byte) (user edge.User, prepare bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	err = s.pool.QueryRow(ctx, "SELECT user_id::text, handle FROM app.agent_identity($1)", digest).Scan(&user.ID, &user.Handle)
-	return user, err
+	err = s.pool.QueryRow(ctx, "SELECT user_id::text, handle, can_prepare FROM app.agent_identity($1)", digest).Scan(&user.ID, &user.Handle, &prepare)
+	return user, prepare, err
 }
 
 // outcome names the cause of a failure for the log.

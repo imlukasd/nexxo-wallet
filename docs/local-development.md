@@ -26,7 +26,7 @@ With Docker Compose and a free port 8080, run `docker compose up --build` and op
 | WALLET_TRUSTED_PROXIES | Comma-separated address ranges of every proxy between the browser and the app, for example `10.20.0.0/16`. Only a literal `/0` is refused, so list the narrowest ranges that contain your proxies and no clients |
 | WALLET_CLIENT_HEADER | Leave it unset to read `X-Forwarded-For`. Set `X-Real-IP` only for a host that overwrites that header with the client it saw. Any other value is refused |
 | WALLET_HTTP_HOST | `0.0.0.0` in a container, behind an ingress that ends HTTPS |
-| WALLET_AGENT_PASSWORD | Optional. Its own secret for the `wallet_agent` login. The published demo password is refused. Without it there is no `/mcp` and the wallet works as before |
+| WALLET_AGENT_PASSWORD | Optional. Its own secret for the `wallet_agent` login. The published demo password is refused. Without it there is no `/mcp`, nothing to sign in to, and the wallet works as before |
 
 `scripts/release/bootstrap.sh` and `migrate.sh` read the same PG variables. Set PGSSLMODE=verify-full for them as well: neither script enforces it, and their logins are more powerful than the app's. Bootstrap needs a superuser.
 
@@ -70,7 +70,13 @@ Three services in one project, created in this order. All build from this reposi
 
 ## Connect an AI assistant
 
-Open "Connect an AI assistant" in the account of the wallet, enter a name and the password, and copy the address and the token. For Claude Code:
+Claude Code can sign in. Add the address, then run `/mcp` inside Claude Code and choose to authenticate. The wallet opens in the browser and asks for the password and what the assistant may do:
+
+```sh
+claude mcp add --transport http nexxo-wallet http://localhost:8080/mcp
+```
+
+Another assistant needs a token. Open "Connect an AI assistant" in the account of the wallet, enter a name and the password, and copy the address and the token. The same works for Claude Code:
 
 ```sh
 claude mcp add --transport http nexxo-wallet http://localhost:8080/mcp --header "Authorization: Bearer <token>"

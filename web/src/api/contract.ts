@@ -57,21 +57,33 @@ function moment(value: unknown): value is string {
 }
 
 // AI assistants that this user connected. Without an endpoint the server has none.
-export type AgentConnection = { id: string; name: string; createdAt: string; expiresAt: string; lastUsedAt: string | null }
+export type AgentConnection = { id: string; name: string; createdAt: string; expiresAt: string; lastUsedAt: string | null; canPrepare: boolean }
 function agentConnection(value: Record<string, unknown>) {
   return uuid(value.id) && typeof value.name === 'string' && moment(value.createdAt) && moment(value.expiresAt) &&
-    (value.lastUsedAt === null || moment(value.lastUsedAt))
+    (value.lastUsedAt === null || moment(value.lastUsedAt)) && typeof value.canPrepare === 'boolean'
 }
 export type AgentList = { endpoint: string | null; items: AgentConnection[] }
 export function agentList(value: unknown): value is AgentList {
   return fields(value, 'endpoint items') && (value.endpoint === null || typeof value.endpoint === 'string') &&
-    Array.isArray(value.items) && value.items.every(item => fields(item, 'id name createdAt expiresAt lastUsedAt') && agentConnection(item))
+    Array.isArray(value.items) && value.items.every(item => fields(item, 'id name createdAt expiresAt lastUsedAt canPrepare') && agentConnection(item))
 }
 
 export type NewAgentToken = AgentConnection & { token: string }
 export function newAgentToken(value: unknown): value is NewAgentToken {
-  return fields(value, 'id name createdAt expiresAt lastUsedAt token') && agentConnection(value) &&
+  return fields(value, 'id name createdAt expiresAt lastUsedAt canPrepare token') && agentConnection(value) &&
     typeof value.token === 'string' && /^nxw_[A-Za-z0-9_-]{43}$/.test(value.token)
+}
+
+// An assistant that wants to sign in, as the server understood its request.
+// Both addresses come from the server, never from the request itself.
+export type ApprovalReview = { client: string; host: string; local: boolean; prepare: boolean; valid: boolean; refuseUrl: string }
+const webAddress = (value: unknown): value is string => typeof value === 'string' && /^https?:\/\//.test(value)
+export function approvalReview(value: unknown): value is ApprovalReview {
+  return fields(value, 'client host local prepare valid refuseUrl') && typeof value.client === 'string' && typeof value.host === 'string' &&
+    typeof value.local === 'boolean' && typeof value.prepare === 'boolean' && typeof value.valid === 'boolean' && webAddress(value.refuseUrl)
+}
+export function approved(value: unknown): value is { redirectUrl: string } {
+  return fields(value, 'redirectUrl') && webAddress(value.redirectUrl)
 }
 
 // Why a new transfer was refused. A refusal says nothing about an earlier

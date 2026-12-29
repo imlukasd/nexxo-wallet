@@ -39,6 +39,14 @@ func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/agent-tokens", look(s.agentTokens))
 	mux.HandleFunc("POST /v1/agent-tokens", guard(s.createAgentToken))
 	mux.HandleFunc("POST /v1/agent-tokens/revoke", guard(s.revokeAgentToken))
+	mux.HandleFunc("GET /v1/agent-approval", look(s.reviewApproval))
+	mux.HandleFunc("POST /v1/agent-approval", guard(s.approve))
+	if s.AgentEndpoint != "" {
+		// An assistant tries the address with the path of /mcp first.
+		mux.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", s.protectedResource)
+		mux.HandleFunc("GET /.well-known/oauth-protected-resource", s.protectedResource)
+		mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.authorizationServer)
+	}
 }
 
 // fail maps an error to its response. Busy and storage branches are logged;

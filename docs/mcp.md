@@ -1,7 +1,7 @@
 <!-- nexxo-fp: 553def3b -->
 # MCP V1: read and prepare from an AI assistant
 
-Plan, written on 2026-12-27 against `805de85` and changed by the candidate on 2026-12-28, when the brief of MCP-006 also corrected how an intent is confirmed. The status of each task is in [tasks.json](../tasks.json). MCP-003 and MCP-006 to MCP-008 belong to the submission. MCP-004 and MCP-009 are optional.
+Plan, written on 2026-12-27 against `805de85` and changed by the candidate on 2026-12-28, when the brief of MCP-006 also corrected how an intent is confirmed. The status of each task is in [tasks.json](../tasks.json). MCP-003, MCP-004 and MCP-006 to MCP-008 belong to the submission. MCP-009 is optional.
 
 **MCP** (Model Context Protocol) lets an AI assistant call tools on a server. **The agent** is the model that decides which tool to call. **The host** is the product around it, such as Claude or ChatGPT. **The widget** is a small page of ours that the host shows inside the chat.
 
@@ -26,6 +26,8 @@ Plan, written on 2026-12-27 against `805de85` and changed by the candidate on 20
 | M7 | The claim of an intent and its payment are one transaction. An intent keeps the name of its assistant, not a link to the token. At most five wait, for 30 minutes. Ending a connection leaves its waiting intents to the user | 2026-12-28 |
 | M8 | The user pays a prepared transfer as it is or declines it. The wallet has no edit button: a change is a new request in the chat. A link that carries the names and amounts itself was rejected, because opening it twice could pay twice and anybody could write one | 2026-12-28 |
 | M9 | An assistant can try 60 names a minute and user, counted over `find_recipient` and every line of `prepare_transfer`. A limit on calls would allow 1,200. The minute is a fixed window, so up to 120 can pass across a boundary. The state is asked for by `intentId` only. Warnings stay on the review page, where an assistant cannot hide them | 2026-12-28 |
+| M10 | Signing in from the assistant asks for the password again. Exactly two clients can do it, Claude and Claude Code, with addresses pinned in the code. Reading is always part of it, preparing is a box that starts empty. Pasted tokens stay, with both rights | 2026-12-29 |
+| M11 | An access token lives 15 minutes, a connection 30 days from the consent, whatever happens in between. A refresh token whose answer got lost works once more, as long as nobody used the new one. Any other reuse ends the connection | 2026-12-29 |
 
 MCP-001, MCP-002 and MCP-005 were dropped with M2. MCP-003 took over the read tools and the token. Values marked **D** below are recommendations. The candidate confirms or changes them in the brief of the task.
 
@@ -113,7 +115,7 @@ Two credentials, and neither can stand in for the other:
 
 | Credential | Held by | Can | Cannot |
 |---|---|---|---|
-| Agent token | The assistant | Read balance, history and totals of its user. From MCP-008 on, create an intent | Use `/v1`, move money |
+| Agent token | The assistant | Read balance, history and totals of its user. Create an intent, if the user allowed it | Use `/v1`, move money |
 | Session cookie and PIN | The browser on the wallet origin | Create and end tokens, approve and send | Leave the wallet origin |
 
 **Why one binary.** The boundary is the database role and the credential, not the process. A second service would add a deployment and a failure mode without closing a gap on a single server. A fully compromised process holds both database logins, as it does today for sessions and transfers. Split it when MCP traffic needs its own scaling or release cycle.
@@ -244,20 +246,21 @@ A widget could technically show a PIN field. The user cannot see the address of 
 | 013 · MCP-003 | `app.agent_tokens`: digests only, bound to `auth_version` like sessions. Four functions for the agent, two for the wallet, and indexes on wallet and `recorded_at` for posted rows. One of them replaces the pair index of 008 |
 | 014 · MCP-006 | `app.intents(id, owner, k, total, prepared_by, created_at, expires_at, dismissed_at)` with unique `(owner, k)`, and `app.intent_lines`. `app.claim_intent` and `app.dismiss_intent` for the wallet, `app.agent_prepare` and `app.agent_intent` for the agent. There is no link to the token, because ended tokens are deleted. The previous image closes `/mcp` on this schema, because it accepts exactly four functions |
 | 015 · MCP-008 | `app.agent_recipients` for the agent, the seventh function. The previous image closes `/mcp` on this schema, because it accepts exactly six |
+| 016 · MCP-004 | `app.agent_grants`, one row for each signed-in connection, and `app.agent_codes`. Three functions for the wallet: `app.approve_grant`, `app.redeem_code` and `app.refresh_grant`. The agent keeps its seven, and three of them now refuse a connection that only reads. The previous image runs on this schema, `/mcp` included |
 | Agent functions | Each takes the **token digest**, never a user ID, as `app.set_pin` does with the session. A wrong query cannot reach another user |
-| MCP route | `/mcp`. MCP-004 adds the OAuth routes |
-| Wallet routes | `GET` and `POST /v1/agent-tokens`, `POST /v1/agent-tokens/revoke`. MCP-006 adds `GET /v1/intents`, `GET /v1/intent` and `POST /v1/intents/dismiss`. Paying keeps its two routes. A change is always a POST, because only a POST has its origin checked |
-| Request checks | `/mcp` branches off **before** `edge.Middleware`. It reads no cookie and refuses every request with an `Origin`. `/v1` does not change |
+| MCP route | `/mcp`. MCP-004 adds `POST /token`, the page `/authorize` and three documents under `/.well-known`. See [Signing in](#signing-in) |
+| Wallet routes | `GET` and `POST /v1/agent-tokens`, `POST /v1/agent-tokens/revoke`. MCP-004 adds `GET` and `POST /v1/agent-approval`. MCP-006 adds `GET /v1/intents`, `GET /v1/intent` and `POST /v1/intents/dismiss`. Paying keeps its two routes. A change is always a POST, because only a POST has its origin checked |
+| Request checks | `/mcp` and `/token` branch off **before** `edge.Middleware`. They read no cookie and refuse every request with an `Origin`. `/v1` does not change |
 | Logs | The new routes in `knownRoute`, or every line says "other". Never log tokens, arguments or amounts |
 | Page | "Connect an AI assistant" in the account. MCP-007 adds "Waiting for you" and opening an intent from the link |
 | Boundaries | `scripts/check.sh boundaries` refuses imports between `internal/agent` and `internal/auth` or `internal/money` |
 | Off by default | Without a password for `wallet_agent` there is no `/mcp`, and the wallet works as before |
 
 - Building an index on `app.decisions` blocks transfers until the migration commits, as 005 and 008 did.
-- A restored backup would bring ended tokens back to life. `restore.sh` deletes all agent tokens.
+- A restored backup would bring ended tokens back to life. `restore.sh` deletes all agent tokens, sign-ins and codes.
 - Host traffic comes from shared addresses, so `/mcp` is limited per user and not per network.
 - An unsafe or unreachable agent role closes `/mcp` only. The wallet and its readiness do not depend on it.
-- MCP-004: use predefined OAuth clients. Fetching a client's metadata document would make the server request outside URLs, which opens the way to SSRF. Access tokens last 15 minutes and refresh tokens 30 days with rotation (**D**).
+- The clients of MCP-004 are predefined. Fetching a client's metadata document would make the server request outside URLs, which opens the way to SSRF. The cost: if Anthropic changes an address, sign-in fails until this code changes. Pasted tokens keep working.
 - The previous image must keep running on each new schema, as the [extension rules](extensions.md#rules-for-all-of-them) require.
 
 ---
@@ -286,7 +289,7 @@ All use the Standard tier: separate approvals for the brief, the failing tests a
 flowchart LR
   T3["MCP-003<br/>Connect and read"] --> T6["MCP-006<br/>Intents"] --> T7["MCP-007<br/>Wallet review"] --> T8["MCP-008<br/>Prepare and card"]
   T8 --> R["RELEASE-003"]
-  T8 --> T4["MCP-004<br/>OAuth, optional"]
+  T8 --> T4["MCP-004<br/>Signing in"]
   T8 --> T9["MCP-009<br/>Memos, deferred"]
 ```
 
@@ -325,12 +328,12 @@ flowchart LR
 - **Accept when.** The agent finds the recipient, the user confirms in the wallet, and the agent reports the state from the ledger.
 - **Tests.** PREP-07 to PREP-09 in the [catalogue](invariants-and-tests.md#acceptance-catalogue). **Negative controls** that must be caught: granting `app.send`, counting calls instead of names, a wildcard in the search, suggesting people who only sent money, returning the key, a link built from the request, a card that believes the assistant, calling a lost answer "not stored". Vietnamese phrases such as "100k", two people named An and "split by three" measure usefulness. They are not evidence of safety.
 
-### MCP-004 · Connect by signing in (optional)
+### MCP-004 · Connect by signing in
 
 - **Objective.** The assistant opens the wallet, the user signs in and agrees. No token to copy.
 - **Depends on.** MCP-008.
 - **Approach.** Authorization code with PKCE S256, bound to the `resource` it was issued for. Consent runs in the wallet session and names reading and preparing separately. Refresh tokens rotate, and reuse of an old one ends the grant.
-- **Tests.** Reused code, wrong verifier, wrong redirect, wrong audience, missing scope, old refresh token, password change, restored backup.
+- **Tests.** OAUTH-01 to OAUTH-03 in the [catalogue](invariants-and-tests.md#acceptance-catalogue). **Negative controls** that must be caught: granting `app.send`, hiding the tools without a refusal in the database, an exception that rolls back the ending of a connection, a renewal that takes over the new version of the user, a consent without the password, an address compared by its beginning, a code without its verifier or after its time, an old refresh token that always works, a database fault reported as `invalid_grant`.
 
 ### MCP-009 · Memos and the encrypted widget (deferred)
 
@@ -340,10 +343,53 @@ flowchart LR
 
 ---
 
+## Signing in
+
+MCP-004. The user gives an assistant the address of `/mcp` and nothing else.
+
+```mermaid
+sequenceDiagram
+  participant A as Assistant
+  participant B as Browser
+  participant W as Wallet
+  A->>W: POST /mcp without a token
+  W-->>A: 401, where to sign in and which rights exist
+  A->>B: open /authorize with a challenge and its address
+  B->>W: read the request, then password and rights
+  W-->>B: address of the assistant with a code, 60 seconds
+  B->>A: the code
+  A->>W: POST /token with the code and the verifier
+  W-->>A: access token, 15 minutes, and refresh token
+```
+
+What each part is for:
+
+- **The verifier (PKCE)** proves that whoever trades the code also started the sign-in. It proves nothing about the user. That is the job of the session and the password.
+- **The pinned address** keeps the code from going to a stranger. An unknown client or address is never sent anywhere, not even with an error. For Claude Code the address is this computer on any port, so another program there could ask in its name. The page says so and asks whether the user started it.
+- **`resource`** must be this server's `/mcp`, at the consent and at every trade. The stored digests of the code, the connection and the access token include that address. A second server on the same database, or this one under a new address, does not know them. After a change of address the old sign-ins stay in the list and keep their places until the user disconnects them or 30 days have passed. A pasted token names no server.
+- **The rights** are `wallet:read` and `transfers:prepare`. The database refuses to prepare without the second one. The shorter list of tools is only a courtesy.
+
+| What happens | Result |
+|---|---|
+| A code comes with a wrong verifier, client or address | Refused and spent. The user has to agree again |
+| A code comes twice | The connection made from it ends |
+| The answer to a renewal is lost | The same refresh token works once more, and the pair that got lost is cancelled |
+| An old refresh token comes after the new pair was used | Two holders. The connection ends for both |
+| The database does not answer, or many renew at once | 503 or 429, never `invalid_grant`, which would make the assistant forget its connection |
+| The user disconnects, changes the password or signs out everywhere | The next call and the next renewal are refused |
+| The answer to the first trade is lost | The code is spent and the user signs in once more. If the assistant tries the code again, the connection nobody holds ends. Otherwise the user can disconnect it in the list |
+
+One row holds a connection for its whole life. A renewal replaces the digests in it, so nothing grows with time. A refresh token carries the name of its connection beside its secret, which is how an old one is recognised without storing every old one. The functions report a refusal as a value: an exception would roll back the ending that goes with it.
+
+`/token` uses at most two database connections at a time and answers 300 requests a minute and network. The hosted Claude calls from shared addresses, so that limit is high.
+
 ## Known limits
 
+- **Two renewals at once.** If two programs share one signed-in connection and both renew it, the later answer cancels the earlier one. When the first program then uses its cancelled token, that looks like theft and the connection ends. The user signs in again. The same happens if a repeated renewal arrives after the new pair was used.
+- **A sign-in that somebody else started.** A link to `/authorize` can come from anybody. The page names the program and asks whether the user just started it. For Claude on the web, the rest depends on Claude checking `state`.
+- **A flood at `/token`** can delay renewals, but it cannot end a connection and does not hold up the wallet.
 - **Phishing.** A compromised agent can show a link to a fake wallet. "Waiting for you" lets the user open the wallet without a link. A passkey, which works only on the real domain, would be the stronger answer and is outside V1.
-- **A copied token.** Whoever gets the token reads the wallet until it is ended or 30 days have passed. It cannot pay, and the page shows when it was last used.
+- **A copied token.** Whoever gets a pasted token reads the wallet until it is ended or 30 days have passed. An access token from a sign-in is worth 15 minutes. A copied refresh token is noticed when both holders use it, which can take until the next renewal. None of them can pay, and the page shows when a connection was last used.
 - **Privacy.** The agent reads balances, handles and amounts that the user allowed, and the provider of the assistant receives them. A compromised agent can pass them on.
 - **Attention.** A user who does not read the review can confirm a harmful intent. The warnings lower that risk, they do not remove it.
 - **Publication.** Assume that preparing transfers cannot be listed publicly in ChatGPT.
