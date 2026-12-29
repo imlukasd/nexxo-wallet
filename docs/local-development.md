@@ -70,16 +70,23 @@ Three services in one project, created in this order. All build from this reposi
 
 ## Connect an AI assistant
 
-Claude Code can sign in. Add the address, then run `/mcp` inside Claude Code and choose to authenticate. The wallet opens in the browser and asks for the password and what the assistant may do:
+The wallet shows its own address under "Connect an AI assistant" in the account. It follows the server, so always copy it from the wallet that you want to connect:
+
+| Wallet | Address |
+|---|---|
+| Live | `https://nexxo-wallet-production.up.railway.app/mcp` |
+| Local | `http://localhost:8080/mcp` |
+
+In live mode the address is WALLET_ORIGIN plus `/mcp`. It exists only if WALLET_AGENT_PASSWORD is set. The examples below use the live wallet. Claude Code can sign in. Add the address, then run `/mcp` inside Claude Code and choose to authenticate. The wallet opens in the browser and asks for the password and what the assistant may do:
 
 ```sh
-claude mcp add --transport http nexxo-wallet http://localhost:8080/mcp
+claude mcp add --transport http nexxo-wallet https://nexxo-wallet-production.up.railway.app/mcp
 ```
 
 Another assistant needs a token. Open "Connect an AI assistant" in the account of the wallet, enter a name and the password, and copy the address and the token. The same works for Claude Code:
 
 ```sh
-claude mcp add --transport http nexxo-wallet http://localhost:8080/mcp --header "Authorization: Bearer <token>"
+claude mcp add --transport http nexxo-wallet https://nexxo-wallet-production.up.railway.app/mcp --header "Authorization: Bearer <token>"
 ```
 
 Then ask, for example, "How much did I send to bao this month?" or "Send 100k to bao". The second one answers with a link to the wallet, where the transfer waits for the PIN. Claude on the web calls from Anthropic's network, so it needs a deployed wallet with a public HTTPS address. That route is untested. The app and the database carry their own time zone data, so update both images together.
