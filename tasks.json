@@ -558,15 +558,22 @@
       "phase": 5,
       "title": "Let the user connect an AI assistant by signing in instead of pasting a token",
       "owner": "auth",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["MCP-008"],
       "scope": ["db/", "internal/", "cmd/wallet/", "api/", "web/", "test/", "scripts/", "README.md", "docs/"],
       "acceptanceTests": ["OAUTH-01", "OAUTH-02", "OAUTH-03"],
       "acceptance": "Optional, never blocks the release. The user grants reading and preparing separately inside the wallet. Codes work once and need their PKCE verifier. A token works only for the server it was issued for. The next call after a revocation, a password change or a sign-out everywhere is refused, and a restored backup revives no grant. Plan: docs/mcp.md.",
       "learningDepth": "deep",
       "learningObjectives": ["Explain what PKCE proves and what it cannot prove about the user."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "Candidate approved the brief, the tests, the change to the money tests and the push to main in chat on 2026-12-29, and wants no separate acceptance after a push",
+      "evidence": [
+        {
+          "revision": "f49fe0ee0525f15879db530399fa49776aa8ea3e",
+          "ref": "agent-log/20261229-045922-mcp-004-sign-in.md",
+          "passed": ["OAUTH-01", "OAUTH-02", "OAUTH-03"]
+        }
+      ]
     },
     {
       "id": "MCP-006",
