@@ -35,7 +35,9 @@ export const outgoing = {
   recordedAt: '2026-01-03T11:28:00Z', amount: '120000',
 }
 
-export async function mockApi(page: Page) {
+// The offer to watch the film appears after 15 seconds and would cover a slow test. Only its own suite wants it.
+export async function mockApi(page: Page, { intro = false } = {}) {
+  if (!intro) await page.addInitScript(() => { localStorage.setItem('nexxo:intro', 'seen') })
   const model = {
     user: null as typeof alice | null,
     posts: 0, reads: 0, badRequests: 0,

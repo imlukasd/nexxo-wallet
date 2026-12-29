@@ -288,7 +288,7 @@ export function App() {
     {user && access === 'ready' && deadline?.warn && <Idle stay={() => stay(user.id)} leave={() => void logout()} />}
     <div ref={content} className={access === 'ready' ? undefined : 'veiled'}>
       {user && location.pathname === '/authorize' ? <Authorize key={user.id} user={user} look={look} verify={verify} logout={() => logout()} /> :
-        user ? <WalletScreen key={user.id} user={user} ready={access === 'ready'} suspended={access === 'error'} look={look}
+        user ? <WalletScreen key={user.id} user={user} ready={access === 'ready'} suspended={access === 'error'} ending={deadline?.warn === true} look={look}
         generation={generation} isVerified={isVerified} verify={verify} notice={notice} logout={() => logout()} logoutAll={() => logout(user.id)}
         changePassword={(current, password) => changePassword(user.id, current, password)}
         savePin={(password, pin) => savePin(user.id, password, pin)} /> :

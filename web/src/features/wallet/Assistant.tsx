@@ -10,7 +10,7 @@ const signedOut = 'Your sign-in could not be confirmed. Sign in again.'
 const validName = (name: string) => name !== '' && Array.from(name).length <= 40
 
 // Only this component holds a new token. Closing the panel forgets it.
-export function Assistant({ actor, verify }: { actor: string; verify: () => Promise<void> }) {
+export function Assistant({ actor, verify, watch }: { actor: string; verify: () => Promise<void>; watch: () => void }) {
   const [list, setList] = useState<AgentList | null>(null)
   const [made, setMade] = useState<NewAgentToken | null>(null)
   const [busy, setBusy] = useState(true)
@@ -111,6 +111,7 @@ export function Assistant({ actor, verify }: { actor: string; verify: () => Prom
   const items = list?.items ?? []
   return <>
     <p>Ask Claude or another assistant about your balance, history and totals, or let it prepare a transfer.</p>
+    {list?.endpoint && <button type="button" className="link" onClick={watch}><Icon name="play" size={16} />Watch the video</button>}
     <div className="facts">
       <Term icon="eye">It can see your balance and your transfers, with names and amounts.</Term>
       <Term icon="lock">It can look up names and prepare transfers, which only you can confirm with your PIN. It cannot send money.</Term>

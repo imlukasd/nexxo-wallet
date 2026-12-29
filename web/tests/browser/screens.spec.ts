@@ -8,8 +8,8 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
 const balance = (page: Page) => page.getByLabel('Available balance', { exact: true })
 
-async function open(page: Page) {
-  const api = await mockApi(page)
+async function open(page: Page, options = {}) {
+  const api = await mockApi(page, options)
   api.user = alice
   api.wallet.items.unshift(outgoing)
   api.wallet.balance = '880000'
@@ -226,7 +226,8 @@ test('activity search and filters state how far they reach', async ({ page }) =>
 })
 
 test('theme and cover persist without account data, and bad values fall back', async ({ page }) => {
-  await open(page)
+  // Without the mark that the other tests leave in localStorage. This server has no assistants to offer.
+  await open(page, { intro: true })
   await button(page, 'Dark').click()
   await button(page, 'Change cover').click()
   await button(page, 'Butterfly').click()

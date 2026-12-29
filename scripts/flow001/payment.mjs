@@ -93,6 +93,8 @@ async function authenticate(person, signup) {
 
 async function profile(browser, handle) {
   const context = await browser.newContext({ baseURL: origin })
+  // The offer to watch the film would cover the page after 15 seconds.
+  await context.addInitScript(() => localStorage.setItem('nexxo:intro', 'seen'))
   context.setDefaultTimeout(10000)
   context.on('request', r => {
     if (r.method() === 'POST' && r.url() === origin + '/v1/transfers') posts++

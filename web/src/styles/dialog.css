@@ -722,3 +722,138 @@ dialog[open] {
     animation: none;
   }
 }
+
+/* The film about AI assistants. */
+.intro {
+  width: min(520px,94vw);
+}
+
+.intro.film {
+  width: min(980px,94vw,calc((100dvh - 250px) * 16 / 9));
+  min-width: min(340px,94vw);
+}
+
+.intro video,
+.intro img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: #edf0ee;
+}
+
+.intro .teaser {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+}
+
+.intro .teaser:active {
+  transform: none;
+}
+
+.intro .teaser:focus-visible {
+  outline-offset: -4px;
+}
+
+.playBadge {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  background: #115f48;
+  color: #fff;
+  box-shadow: 0 10px 26px -8px #0b201e80;
+  transition: transform .2s var(--ease);
+}
+
+.playBadge svg {
+  fill: currentColor;
+  translate: 1px 0;
+}
+
+.teaser:hover .playBadge {
+  transform: scale(1.09);
+}
+
+.playBadge::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid #115f48;
+  animation: ring 1.9s var(--ease) 5;
+  opacity: 0;
+}
+
+@keyframes ring {
+  from {
+    opacity: .7;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+}
+
+.length {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  padding: 3px 9px;
+  border-radius: 20px;
+  background: #0b201ec7;
+  color: #fff;
+  font-size: .82rem;
+}
+
+.intro>.icon {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+
+.intro .panel h2:focus {
+  outline: none;
+}
+
+.intro .submit,
+.intro .submit:enabled:hover {
+  background: #115f48;
+  color: #fff;
+}
+
+.intro .submit:enabled:hover {
+  background: #0d4e3b;
+}
+
+.intro .submit svg {
+  fill: currentColor;
+}
+
+@media (max-width: 520px) {
+  .intro,
+  .intro.film {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playBadge,
+  .playBadge::before {
+    animation: none;
+    transition: none;
+  }
+}

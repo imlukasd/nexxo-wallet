@@ -24,6 +24,8 @@ async function run() {
   browser = await chromium.launch({ channel: process.env.WALLET_BROWSER_CHANNEL || undefined })
   const password = randomUUID()
   const outside = await browser.newContext({ baseURL: origin })
+  // The offer to watch the film would cover the page after 15 seconds.
+  await outside.addInitScript(() => localStorage.setItem('nexxo:intro', 'seen'))
   for (const handle of ['sign_gia', 'sign_an']) {
     step = 'sign up ' + handle
     const signUp = () => outside.request.post('/v1/signup', { data: { handle, password }, headers: write })
@@ -75,6 +77,8 @@ async function run() {
 
   step = 'sign in on the way'
   const context = await browser.newContext({ baseURL: origin })
+  // The offer to watch the film would cover the page after 15 seconds.
+  await context.addInitScript(() => localStorage.setItem('nexxo:intro', 'seen'))
   const page = await context.newPage()
   page.setDefaultTimeout(10000)
   const blocked = []

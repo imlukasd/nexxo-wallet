@@ -21,6 +21,7 @@ import { Outcome, PastReceipt } from '../transfer/Slip.tsx'
 import { Status } from '../transfer/Status.tsx'
 import { Activity } from './Activity.tsx'
 import { Assistant } from './Assistant.tsx'
+import { firstStage, Intro } from './Intro.tsx'
 import { append, contacts, entries, type Entry, type History } from './ledger.ts'
 import { Overview } from './Overview.tsx'
 import { Replay } from './Replay.tsx'
@@ -33,6 +34,8 @@ type Props = {
   ready: boolean
   // A modal would block the page that offers to verify the session again.
   suspended: boolean
+  // The question whether to stay signed in is open or about to open.
+  ending: boolean
   generation: number
   isVerified: (generation: number) => boolean
   verify: () => Promise<void>
@@ -67,7 +70,7 @@ function dropLink(id: string) {
   if (location.hash === '#intent=' + id) history.replaceState(history.state, '', location.pathname + location.search)
 }
 
-export function WalletScreen({ user, ready, suspended, generation, isVerified, verify, logout, logoutAll, changePassword, savePin, notice, look }: Props) {
+export function WalletScreen({ user, ready, suspended, ending, generation, isVerified, verify, logout, logoutAll, changePassword, savePin, notice, look }: Props) {
   const active = useRef<number | null>(null)
   const needsRecovery = useRef(true)
   const sequence = useRef(0)
@@ -102,6 +105,9 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   const [collapsed, setCollapsed] = useState(false)
   const [drawer, setDrawer] = useState(false)
   const [toast, setToast] = useState({ text: '', shown: false })
+  const [intro, setIntro] = useState(firstStage)
+  // The film led to connecting while a payment was open.
+  const [connecting, setConnecting] = useState(false)
   const mobile = useMobile()
   const title = useRef<HTMLHeadingElement>(null)
   const rail = useRef<HTMLElement>(null)
@@ -253,6 +259,14 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
     setLinked(null)
     setView({ kind: 'prepared', id: linked })
   }, [ready, view, linked, session, state])
+
+  // An open payment is never replaced. The steps to connect follow once it is closed.
+  const paying = view?.kind === 'send' || view?.kind === 'batch' || view?.kind === 'prepared' || view?.kind === 'result'
+  useEffect(() => {
+    if (!connecting || paying || linked !== null) return
+    setConnecting(false)
+    setView({ kind: 'assistant' })
+  }, [connecting, paying, linked])
 
   const list = useMemo(() => data ? entries(data) : [], [data])
   const loaded = data !== null
@@ -417,7 +431,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
       case 'password': return setting('password', <Password handle={user.handle} change={changePassword} />,
         () => show({ kind: 'account' }))
       case 'pin': return setting('pin', <PinSetup save={savePin} />, () => show({ kind: 'account' }))
-      case 'assistant': return setting('assistant', <Assistant actor={user.id} verify={verify} />, () => show({ kind: 'account' }))
+      case 'assistant': return setting('assistant', <Assistant actor={user.id} verify={verify} watch={() => setIntro('film')} />, () => show({ kind: 'account' }))
       case 'covers': return panel('covers', <Covers look={look} done={dismiss} />)
       case 'thread': return {
         label: current.handle, className: '', stage: 'thread',
@@ -567,6 +581,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
         leave()
         return true
       }}>{current?.body}</Modal>
+    {!suspended && <Intro actor={user.id} ready={ready && !ending} stage={intro} later={paying} change={setIntro} connect={() => setConnecting(true)} />}
     <Coin fate={closed || suspended ? null : fates[state.phase]} />
     <div role="status" className={toast.shown ? 'toast show' : 'toast'}>{toast.text}</div>
     {receiptPaper.page}

@@ -33,6 +33,8 @@ async function run() {
   for (const handle of ['prep_uyen', 'prep_vinh', 'prep_xuan']) {
     step = 'sign up ' + handle
     const context = await browser.newContext({ baseURL: origin })
+    // The offer to watch the film would cover the page after 15 seconds.
+    await context.addInitScript(() => localStorage.setItem('nexxo:intro', 'seen'))
     const password = randomUUID()
     const signUp = () => context.request.post('/v1/signup', { data: { handle, password }, headers: write })
     let response = await signUp()
@@ -80,6 +82,8 @@ async function run() {
 
   step = 'open the link before signing in'
   const own = await browser.newContext({ baseURL: origin })
+  // The offer to watch the film would cover the page after 15 seconds.
+  await own.addInitScript(() => localStorage.setItem('nexxo:intro', 'seen'))
   const page = await own.newPage()
   page.setDefaultTimeout(10000)
   await page.goto('/#intent=' + single)

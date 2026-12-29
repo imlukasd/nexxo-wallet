@@ -16,7 +16,11 @@ let browser
 async function run() {
   browser = await chromium.launch({ channel: process.env.WALLET_BROWSER_CHANNEL || undefined })
   const ui = await browser.newContext({ baseURL: origin })
+  // The offer to watch the film would cover the page after 15 seconds.
+  await ui.addInitScript(() => localStorage.setItem('nexxo:intro', 'seen'))
   const other = await browser.newContext({ baseURL: origin })
+  // The offer to watch the film would cover the page after 15 seconds.
+  await other.addInitScript(() => localStorage.setItem('nexxo:intro', 'seen'))
   const page = await ui.newPage()
   page.setDefaultTimeout(10000)
   step = 'signup'
