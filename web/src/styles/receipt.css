@@ -27,8 +27,8 @@
   align-items: flex-start;
   height: 112px;
   padding: 18px 20px;
-  --focus: 55% 40%;
-  --cell: 7px;
+  --cell: 2;
+  --stage: .60 .60 2.2;
   background: linear-gradient(145deg,#102a2766,transparent 85%),var(--photo) var(--focus)/cover;
 }
 

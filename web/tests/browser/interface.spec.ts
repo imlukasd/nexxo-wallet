@@ -51,10 +51,10 @@ test('UX-03a: the account groups its actions and signs out last', async ({ page 
     await expect(heading(page, 'Your account')).toBeVisible()
   }
   await dialog(page).getByRole('button', { name: 'Dark', exact: true }).click()
-  await dialog(page).getByRole('button', { name: 'Blue hour', exact: true }).click()
+  await dialog(page).getByRole('button', { name: 'Butterfly', exact: true }).click()
   await expect(heading(page, 'Your account')).toBeVisible()
   await expect(page.locator('html')).toHaveClass('dark')
-  await expect(page.locator('html')).toHaveAttribute('data-cover', 'tide')
+  await expect(page.locator('html')).toHaveAttribute('data-cover', 'butterfly')
 })
 
 test('UX-03a: the account fits a 320px screen', async ({ page }) => {
@@ -86,17 +86,20 @@ test('UX-03b: every activity filter fits inside its group', async ({ page }) => 
   }
 })
 
-test('UX-03c: the cover moves, then rests within five seconds until it is used', async ({ page }) => {
+test('UX-03c: the cover moves, then rests within fifteen seconds until it is used', async ({ page }) => {
   const draws = await countDraws(page)
   await page.clock.install()
   await open(page)
+  // The frames are loaded first.
+  await page.clock.runFor(700)
+  await expect(page.locator('.hero .dots canvas')).toBeVisible()
   await page.clock.runFor(1000)
   const early = await draws()
   expect(early, 'The cover never moved').toBeGreaterThan(20)
-  await page.clock.runFor(4000)
+  await page.clock.runFor(14_000)
   const rested = await draws()
   await page.clock.runFor(60_000)
-  expect(await draws(), 'The cover still moves after five seconds').toBe(rested)
+  expect(await draws(), 'The cover still moves after fifteen seconds').toBe(rested)
 
   const box = await page.getByRole('region', { name: 'Balance' }).boundingBox()
   if (!box) throw new Error('No balance on the page')
@@ -116,7 +119,9 @@ test('UX-03c: an open dialog stops the cover behind it', async ({ page }) => {
   const draws = await countDraws(page)
   await page.clock.install()
   await open(page)
-  await page.clock.runFor(200)
+  // The frames are loaded first.
+  await page.clock.runFor(700)
+  await expect(page.locator('.hero .dots canvas')).toBeVisible()
   await button(page, 'Send money').click()
   await expect(page.getByLabel('Recipient handle')).toBeVisible()
   await page.clock.runFor(100)
@@ -131,7 +136,7 @@ test('UX-03d: reduced motion shows a still cover', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install()
   await open(page)
-  await expect(page.locator('.hero .glyphs canvas')).toBeVisible()
+  await expect(page.locator('.hero .dots canvas')).toBeVisible()
   await page.clock.runFor(300)
   const still = await draws()
   expect(still).toBeGreaterThan(0)
@@ -157,13 +162,13 @@ for (const [name, spoil] of [
     } as typeof real
   }],
 ] as const) {
-  test(`UX-03d: with ${name} the photo stays and the wallet works`, async ({ page }) => {
+  test(`UX-03d: with ${name} a still picture stays and the wallet works`, async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     await page.addInitScript(spoil)
     const api = await open(page)
-    await expect(page.locator('.hero .glyphs')).toBeAttached()
-    await expect(page.locator('.hero .glyphs canvas')).toHaveCount(0)
+    await expect(page.locator('.hero .dots')).toBeAttached()
+    await expect(page.locator('.hero .dots canvas')).toHaveCount(0)
     await expect(page.locator('.hero img.art')).toBeVisible()
     await fillTransfer(page)
     await button(page, 'Review transfer').click()
@@ -298,7 +303,7 @@ test('UX-03f: a prepared transfer that ended is not celebrated', async ({ page }
 async function contrast(page: Page, selector: string) {
   const box = await page.locator(selector).first().boundingBox()
   if (!box) throw new Error('Nothing to measure at ' + selector)
-  const style = await page.addStyleTag({ content: `.heroUI * { color: transparent !important; text-shadow: none !important;
+  const style = await page.addStyleTag({ content: `.heroUI *, .accessArt * { color: transparent !important; text-shadow: none !important;
     -webkit-text-stroke-color: transparent !important; transition: none !important }` })
   const image = (await page.screenshot({ clip: box })).toString('base64')
   await style.evaluate(element => (element as Element).remove())
@@ -329,21 +334,45 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await page.clock.install()
     const poor: string[] = []
-    for (const cover of ['silk', 'tide', 'bloom']) {
+    for (const cover of ['bloom', 'butterfly', 'pegasus']) {
       await page.addInitScript(cover => localStorage.setItem('nexxo:appearance', JSON.stringify({ dark: false, cover })), cover)
-      if (cover === 'silk') await open(page)
+      if (cover === 'bloom') await open(page)
       else await page.reload()
       await expect(balance(page)).toHaveText('880,000 VND')
       for (const time of [900, 5000]) {
         await page.clock.runFor(time)
-        for (const [selector, least] of [['.money', 3], ['.label h1', 4.5], ['.currency', 4.5], ['.hero .handle .ell', 4.5],
-          ['.spark .split .ell', 4.5]] as const) {
+        for (const [selector, least] of [['.money', 3], ['.label h1', 4.5], ['.currency', 4.5], ['.hero .handle .ell', 4.5]] as const) {
           const ratio = await contrast(page, selector)
           if (ratio < least) poor.push(`${cover} ${time}ms ${selector} ${ratio.toFixed(2)} < ${least}`)
         }
       }
-      expect(await draws(), 'No glyphs were drawn').toBeGreaterThan(0)
+      expect(await draws(), 'Nothing was drawn').toBeGreaterThan(0)
     }
     expect(poor).toEqual([])
+  })
+}
+
+for (const [width, height] of [[1440, 900], [900, 1000], [390, 844]] as const) {
+  test(`UX-05: the flight before signing in never ends and leaves its words readable at ${width}px`, async ({ page }) => {
+    const draws = await countDraws(page)
+    await page.setViewportSize({ width, height })
+    await page.clock.install()
+    await mockApi(page)
+    await page.goto('/')
+    await expect(heading(page, 'Welcome back')).toBeVisible()
+    await expect(page.locator('.accessArt .dots canvas')).toBeVisible()
+    const poor: string[] = []
+    for (const time of [900, 1300]) {
+      await page.clock.runFor(time)
+      for (const [selector, least] of [['.artWords', 3], ...(width > 740 ? [['.artNotes', 4.5] as const] : [])] as const) {
+        const ratio = await contrast(page, selector)
+        if (ratio < least) poor.push(`${time}ms ${selector} ${ratio.toFixed(2)} < ${least}`)
+      }
+    }
+    expect(poor).toEqual([])
+    await page.clock.runFor(20_000)
+    const later = await draws()
+    await page.clock.runFor(1000)
+    expect(await draws(), 'The flight stopped').toBeGreaterThan(later + 20)
   })
 }

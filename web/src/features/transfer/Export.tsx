@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { vnd, type Movement } from '../../api/contract.ts'
-import { covers, type Cover } from '../../appearance.ts'
+import { posters, type Cover } from '../../appearance.ts'
 import { Brand, Fact, IconButton, Title } from '../../components.tsx'
 import { Icon } from '../../icons.tsx'
 import { reveal } from '../../motion.ts'
@@ -46,7 +46,7 @@ async function draw(cover: Cover, id: string, amount: string, rows: [string, str
   const pen = canvas.getContext('2d')
   if (!pen) throw new Error('Canvas unavailable')
   const photo = new Image()
-  photo.src = covers[cover].url
+  photo.src = posters[cover]
   await Promise.all([photo.decode(), document.fonts.ready])
   const width = 640
   const height = 473 + rows.length * 61

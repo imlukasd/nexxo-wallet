@@ -1,9 +1,9 @@
 // nexxo-fp: cb8ccf91
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Wallet } from '../../api/contract.ts'
-import { covers, coverKeys, type Appearance, type Cover } from '../../appearance.ts'
-import { Avatar, Brand, CoverArt, Disclosure, IconButton, useTilt } from '../../components.tsx'
-import { Glyphs } from '../../Glyphs.tsx'
+import { covers, coverKeys, posters, type Appearance, type Cover } from '../../appearance.ts'
+import { Avatar, Brand, Disclosure, IconButton, useTilt } from '../../components.tsx'
+import { Dots } from '../../Dots.tsx'
 import { Icon, type IconName } from '../../icons.tsx'
 import { useMobile } from '../../media.ts'
 import { enter } from '../../motion.ts'
@@ -83,8 +83,7 @@ export function Settings({ handle, cover, children }: { handle: string; cover: C
   useTilt(card)
   return <div className="settingsGrid">
     <div className="stand"><div className="idCard" ref={card}>
-      <CoverArt cover={cover} />
-      <Glyphs cover={cover} host={card} />
+      <Dots scene={cover} host={card} />
       <Brand />
       <div className="idName"><Avatar handle={handle} />
         <div className="fill"><strong className="ell">@{handle}</strong><small>Demo account</small></div></div>
@@ -127,7 +126,7 @@ export function Account({ look, signOut, signOutAll, password, pin, assistant }:
       <ThemeSwitch look={look} />
       <div className="swatches split"><span>{covers[look.cover].name}</span>
         <div className="row">{coverKeys.map(key => <button type="button" key={key} className="swatch" aria-label={covers[key].name}
-          title={covers[key].name} aria-pressed={key === look.cover} style={{ backgroundImage: `url("${covers[key].url}")` }}
+          title={covers[key].name} aria-pressed={key === look.cover} style={{ backgroundImage: `url("${posters[key]}")` }}
           onClick={() => look.change({ cover: key })} />)}</div></div>
     </Group>
     <Group name="Session" note="Tabs share your sign-in. Signing out affects the current session across tabs.">
@@ -180,7 +179,7 @@ export function Password({ handle, change }: {
 export function Covers({ look, done }: { look: Appearance; done: () => void }) {
   return <div className="covers">{coverKeys.map(key =>
     <button type="button" key={key} className="cover" aria-pressed={look.cover === key}
-      style={{ backgroundImage: `linear-gradient(90deg,#0006,transparent),url("${covers[key].url}")` }}
+      style={{ backgroundImage: `linear-gradient(90deg,#0007,transparent 62%),url("${posters[key]}")` }}
       onClick={() => {
         look.change({ cover: key })
         done()

@@ -202,7 +202,7 @@ test('BATCH-03: mistakes are named at their line before anything is sent', async
   await stays(/This is your own wallet/)
   await field(page, 'Recipient 2').fill('chi')
   await field(page, 'Amount 2').fill('012')
-  await stays(/Enter 1 to 1,000,000 VND/)
+  await stays(/Enter 10,000 to 1,000,000 VND/)
   await expect(field(page, 'Amount 2')).toBeFocused()
   await field(page, 'Amount 2').fill('750001')
   await stays(/at most 1,000,000 VND/)

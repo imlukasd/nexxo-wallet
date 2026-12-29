@@ -384,8 +384,8 @@ dialog[open] {
 }
 
 .idCard {
-  --focus: 63% 40%;
-  --cell: 7px;
+  --stage: .5 .46 .92;
+  --cell: 2;
   --across: 0;
   --down: 0;
   position: sticky;
@@ -407,18 +407,12 @@ dialog[open] {
   transition: transform .32s var(--ease);
 }
 
-.idCard .art {
-  object-fit: cover;
-  object-position: var(--focus);
-  z-index: -2;
-}
-
 .idCard::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(180deg,#0a231e80,transparent 32%,transparent 48%,#04191594);
+  background: linear-gradient(180deg,transparent 60%,#04151c99);
 }
 
 /* The light stays where it is while the card turns under it. */
@@ -645,7 +639,7 @@ dialog[open] {
     background: none;
   }
   .idCard {
-    --focus: 60% 38%;
+    --stage: .74 .5 1.5;
     width: 100%;
     height: 100%;
     margin: 0;

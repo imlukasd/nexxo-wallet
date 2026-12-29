@@ -1,9 +1,9 @@
 // nexxo-fp: aac94465
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { handle } from '../../api/contract.ts'
-import { coverKeys, covers, type Appearance } from '../../appearance.ts'
-import { Brand, CoverArt, Disclosure, IconButton, Title } from '../../components.tsx'
-import { Glyphs } from '../../Glyphs.tsx'
+import type { Appearance } from '../../appearance.ts'
+import { Brand, Disclosure, IconButton, Title } from '../../components.tsx'
+import { Dots } from '../../Dots.tsx'
 import { Icon } from '../../icons.tsx'
 import { reveal } from '../../motion.ts'
 
@@ -19,15 +19,12 @@ export function Access({ look, children }: { look: Appearance; children: ReactNo
   const art = useRef<HTMLDivElement>(null)
   return <div className="app"><main className="access">
     <div className="accessArt" ref={art}>
-      <CoverArt cover={look.cover} />
-      <Glyphs cover={look.cover} host={art} />
+      <Dots scene="pegasus" host={art} endless />
       <Brand />
-      <div className="artPicker split" role="group" aria-label="Wallet cover">
-        <div><small>Wallet cover</small><p className="coverName">{covers[look.cover].name}</p></div>
-        <div className="tools">{coverKeys.map(key => <button type="button" key={key} aria-label={covers[key].name}
-          title={covers[key].name} aria-pressed={key === look.cover} style={{ backgroundImage: `url("${covers[key].url}")` }}
-          onClick={() => look.change({ cover: key })} />)}</div>
-      </div>
+      <p className="artWords">Money moves.<br />The record stays.</p>
+      <ol className="artNotes">
+        <li>Every transfer is one entry</li><li>Every balance adds up</li><li>No entry is rewritten</li>
+      </ol>
     </div>
     <div className="accessPane">
       <div className="accessTop split"><span>Demo wallet</span>

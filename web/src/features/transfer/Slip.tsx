@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { vnd, type Outcome } from '../../api/contract.ts'
 import type { Cover } from '../../appearance.ts'
 import { Avatar, Brand, CopyID, Fact, IconButton, Title } from '../../components.tsx'
-import { Glyphs } from '../../Glyphs.tsx'
+import { Dots } from '../../Dots.tsx'
 import { Icon } from '../../icons.tsx'
 import { calm, ease, reveal } from '../../motion.ts'
 import { Seal } from '../../Seal.tsx'
@@ -43,7 +43,7 @@ export function Paper({ title, top, close, tick, total, tone, person, list, cele
 }) {
   const art = useRef<HTMLDivElement>(null)
   return <div className="paper">
-    <div className="rArt split" ref={art}>{celebrate && <Glyphs cover={celebrate} host={art} burst />}{top}<IconButton icon="close" label="Close" onClick={close} /></div>
+    <div className="rArt split" ref={art}>{celebrate && <Dots scene={celebrate} host={art} burst />}{top}<IconButton icon="close" label="Close" onClick={close} /></div>
     <div className="rSummary">
       {id ? <div className="medal"><Seal id={id} /><span className="tick"><Icon name="check" size={16} /></span></div> :
         <span className={tick === 'check' ? 'tick' : 'tick no'}><Icon name={tick} size={27} /></span>}

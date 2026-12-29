@@ -39,6 +39,12 @@ export function amount(value: unknown): value is string {
   return typeof value === 'string' && /^([1-9][0-9]{0,5}|1000000)$/.test(value)
 }
 
+// The least a new payment can be. Receipts and history from before this rule can hold less.
+export const minTransfer = 10_000n
+export function sendable(value: unknown): value is string {
+  return amount(value) && BigInt(value) >= minTransfer
+}
+
 // The month the wallet was opened, and whether this user has paid it before.
 export type Recipient = { handle: string; since: string; paidBefore: boolean }
 export function recipient(value: unknown, name: string): value is Recipient {
@@ -121,6 +127,37 @@ export function wallet(value: unknown): Wallet {
     return { balance: value.balance, currency: 'VND', items: value.items, next: value.next }
   }
   throw new Error('Invalid wallet')
+}
+
+// Entries that were selected by time or direction. There is no balance beside them.
+export type ActivityPage = { items: Movement[]; next: string | null }
+export function activityPage(value: unknown): ActivityPage {
+  if (fields(value, 'items next') && Array.isArray(value.items) && value.items.length <= 20 && value.items.every(movement) &&
+      new Set(value.items.map(item => item.id)).size === value.items.length &&
+      (value.next === null || (uuid(value.next) && value.items.length === 20 && value.items.at(-1)?.id === value.next))) {
+    return { items: value.items, next: value.next }
+  }
+  throw new Error('Invalid activity')
+}
+
+export type Period = { from: string; to: string; sent: string; received: string; openingCredit: string; count: number; balance: string }
+export type Balances = { opening: string; periods: Period[] }
+const whole = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value)
+// The figures must be about the periods that were asked for, and each balance must follow from the one before.
+export function balances(value: unknown, edges: readonly number[]): Balances {
+  if (!fields(value, 'currency opening periods') || value.currency !== 'VND' || !whole(value.opening) ||
+      !Array.isArray(value.periods) || value.periods.length !== edges.length - 1) throw new Error('Invalid balances')
+  const at = (moment: unknown, index: number) => typeof moment === 'string' && Date.parse(moment) === (edges[index] ?? NaN) * 1000
+  let balance = BigInt(value.opening)
+  const periods = value.periods.map((item: unknown, index): Period => {
+    if (!fields(item, 'from to sent received openingCredit count balance') || !at(item.from, index) || !at(item.to, index + 1) ||
+        !whole(item.sent) || !whole(item.received) || !whole(item.openingCredit) || !whole(item.balance) ||
+        !Number.isSafeInteger(item.count) || Number(item.count) < 0) throw new Error('Invalid balances')
+    balance += BigInt(item.received) + BigInt(item.openingCredit) - BigInt(item.sent)
+    if (balance !== BigInt(item.balance)) throw new Error('Balances do not add up')
+    return { from: String(item.from), to: String(item.to), sent: item.sent, received: item.received, openingCredit: item.openingCredit, count: Number(item.count), balance: item.balance }
+  })
+  return { opening: value.opening, periods }
 }
 
 export function receipt(value: unknown): value is Receipt {

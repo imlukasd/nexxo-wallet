@@ -1,5 +1,5 @@
 // nexxo-fp: 7ba0926e
-import { amount, batchReceipt, fields, handle, intentKey, payable, pinReason, preparable, preparedIntent, receipt, uuid,
+import { amount, batchReceipt, fields, handle, intentKey, payable, pinReason, preparable, preparedIntent, receipt, sendable, uuid,
   type BatchReceipt, type Line, type PinReason, type Receipt } from '../../api/contract.ts'
 import { apiError, parseJSON, readJSON, request } from '../../api/http.ts'
 import { dropDraft, newDraft, saveDraft } from './draft.ts'
@@ -10,6 +10,7 @@ type SessionOptions = {
   storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
   send: (request: Request) => Promise<Response>
   isCurrent?: () => boolean
+  now?: () => number // milliseconds, never set back
 }
 
 // A list brings the key of its draft, and what an assistant prepared brings its
@@ -67,8 +68,13 @@ const admission = new Map([
 ])
 const storageError = 'Transfer storage is unavailable or invalid. Check activity before starting another transfer.'
 const unsent = 'This tab could not save the payment in its storage, so nothing was sent. Reload before you try again.'
+const smallest = 'The smallest transfer is now 10,000 VND, so this one can no longer be sent.'
 const conflict = 'The receipt does not match this transfer. Sending is blocked. Check activity and the original instructions.'
 const lookupOnly = 'Only receipt checks are available for this transfer. Check activity before continuing.'
+// The server looks for a decision before it refuses a small amount, and never makes a new one for it. Only a
+// request that an older server still works on could be recorded after that. Each one ends well within this time.
+const settledAfter = 60_000
+const tooSmall = (from: Content) => !('lines' in from ? from.lines : [from]).every(line => sendable(line.amount))
 class StorageReadError extends Error {}
 type Pending = { original: Intent; lookupOnlyId?: string; markerConflict?: boolean }
 // The adapter survives account switches within this document. Index by actor,
@@ -76,13 +82,15 @@ type Pending = { original: Intent; lookupOnlyId?: string; markerConflict?: boole
 const pendingByTab = new WeakMap<SessionOptions['storage'], Map<string, Pending>>()
 
 export function createTransferSession(options: SessionOptions) {
-  const { actorId, storage, origin, send, isCurrent = () => true } = options
+  const { actorId, storage, origin, send, isCurrent = () => true, now = () => performance.now() } = options
   const slot = 'nexxo:pending:' + actorId
   const guard = slot + ':lookup-only'
   const pending = pendingByTab.get(storage) ?? new Map<string, Pending>()
   pendingByTab.set(storage, pending)
   let state: State = { phase: 'idle' }
   let revision = 0
+  // The page refuses a new payment below the minimum, so one that is still open was sent before this moment.
+  let lastSent = now()
 
   function read(name: string) {
     try {
@@ -222,6 +230,9 @@ export function createTransferSession(options: SessionOptions) {
     const kind = 'prepared' in intent ? { prepared: intent.prepared } : batch && { batch }
     const attemptId = ++revision
     state = { phase: lookup ? 'checking' : 'sending', intent }
+    const before = lastSent
+    const quiet = now() - before
+    if (!lookup) lastSent = now()
     const current = () => isCurrent() && revision === attemptId
     const uncertain = (note?: string): State => known === undefined
       ? { phase: 'unknown', intent, note }
@@ -281,7 +292,14 @@ export function createTransferSession(options: SessionOptions) {
       // One second means a busy server, not a limit that this user reached.
       const note = status !== 429 ? undefined : response.headers.get('Retry-After') === '1' ?
         'The server is busy. Try again in a moment.' : 'Too many attempts. Wait before trying again.'
-      // Rejection of a retry cannot settle the earlier attempt.
+      // The one refusal of a retry that can settle it: an amount from before the minimum.
+      if (action === 'retry' && !('prepared' in intent) && status === 400 && apiError(data, 'invalid_request') && tooSmall(intent)) {
+        lastSent = before // This request can no longer be recorded.
+        state = quiet < settledAfter ? uncertain(`${smallest} Retry in a minute to find out whether it was recorded.`) :
+          release(intent) ? { phase: 'rejected', note: `${smallest} It was never recorded and nothing was paid.`, ...kind } : stuck(storageError, intent)
+        return
+      }
+      // Any other rejection of a retry cannot settle the earlier attempt.
       if (action === 'first' && code && apiError(data, code)) {
         state = release(intent)
           ? { phase: 'rejected', note: note ?? 'Request rejected. Review the details and try again.', ...kind }
@@ -302,7 +320,7 @@ export function createTransferSession(options: SessionOptions) {
     }
     const batch = 'lines' in review
     const prepared = batch ? review.prepared : undefined
-    if (batch ? !intentKey(review.key) || (prepared === undefined ? !payable(review.lines.map(plain)) : !uuid(prepared) || !preparable(review.lines.map(plain))) : !amount(review.amount) || !handle(review.to)) {
+    if (batch ? !intentKey(review.key) || (prepared === undefined ? !payable(review.lines.map(plain)) || !review.lines.every(line => sendable(line.amount)) : !uuid(prepared) || !preparable(review.lines.map(plain))) : !sendable(review.amount) || !handle(review.to)) {
       state = { phase: 'rejected', note: batch ? 'Check the recipients and amounts.' : 'Check the recipient and amount.', ...(prepared !== undefined ? { prepared } : batch && { batch }) }
       return
     }

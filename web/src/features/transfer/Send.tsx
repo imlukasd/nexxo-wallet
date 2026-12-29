@@ -1,6 +1,6 @@
 // nexxo-fp: f002b624
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from 'react'
-import { amount, grouped, handle, recipient, vnd, type PinReason, type Recipient } from '../../api/contract.ts'
+import { amount, grouped, handle, minTransfer, recipient, sendable, vnd, type PinReason, type Recipient } from '../../api/contract.ts'
 import { apiError, readJSON, request } from '../../api/http.ts'
 import { Disclosure, Fact, IconButton, Title } from '../../components.tsx'
 import { Icon } from '../../icons.tsx'
@@ -15,7 +15,8 @@ export type Draft = { to: string; amount: string }
 export type Step = 0 | 1 | 2
 const steps = ['Recipient', 'Amount', 'Review'] as const
 export const handleRule = 'Use 3–20 lowercase letters, numbers or underscores.'
-export const amountRule = 'Enter 1 to 1,000,000 VND. Digits only, no leading zeros or separators.'
+const amountRule = 'Enter 10,000 to 1,000,000 VND. Digits only, no leading zeros or separators.'
+export const amountHint = (value: string) => amount(value) ? 'The smallest transfer is 10,000 VND.' : amountRule
 
 type Props = {
   actorId: string
@@ -203,7 +204,7 @@ function Amount({ funds, list, draft, lookup, change, go }: {
   const [checked, setChecked] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   const value = draft.amount
-  const valid = amount(value)
+  const valid = sendable(value)
   const invalid = !valid && (checked || value !== '')
   const balance = funds.data ? BigInt(funds.data.balance) : null
   const left = valid && balance !== null ? balance - BigInt(value) : null
@@ -217,7 +218,7 @@ function Amount({ funds, list, draft, lookup, change, go }: {
     else field.current?.focus()
   }
   // Only a hint from the last loaded balance. The server decides when the transfer is sent.
-  const hint = !valid ? amountRule : left === null || funds.hidden ? vnd(value) :
+  const hint = balance !== null && balance < minTransfer && !funds.hidden ? 'You need at least 10,000 VND to send money.' : !valid ? amountHint(value) : left === null || funds.hidden ? vnd(value) :
     left < 0n ? `${vnd(value)} · more than your last loaded balance` : `${vnd(value)} · ${vnd(left.toString())} left after sending`
 
   return <form onSubmit={submit} noValidate>

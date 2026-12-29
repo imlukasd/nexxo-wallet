@@ -23,6 +23,7 @@ import { Activity } from './Activity.tsx'
 import { Assistant } from './Assistant.tsx'
 import { append, contacts, entries, type Entry, type History } from './ledger.ts'
 import { Overview } from './Overview.tsx'
+import { Replay } from './Replay.tsx'
 import { Account, Covers, Panel, Password, Receive, Search, Settings } from './Panels.tsx'
 import { People, Thread } from './People.tsx'
 import { MobileBar, pageNames, Sidebar, type Page } from './Shell.tsx'
@@ -105,7 +106,6 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
   const title = useRef<HTMLHeadingElement>(null)
   const rail = useRef<HTMLElement>(null)
   const main = useRef<HTMLElement>(null)
-  const origin = useRef<DOMRect | null>(null)
   const receiptPaper = usePrint(user.handle)
 
   useLayoutEffect(() => {
@@ -170,6 +170,16 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
       if (current()) setBusy(false)
     }
   }, [user.id, verify, currentSession, lookForIntents])
+
+  // Figures beside the wallet: one period or one selection. They never change what the wallet shows.
+  const read = useCallback(async (path: string) => {
+    if (!currentSession()) throw new Error('No session')
+    const response = await fetch(request(location.origin, path, { actor: user.id }))
+    if (!currentSession()) throw new Error('No session')
+    if (response.status === 401 || response.status === 403) void verify()
+    if (response.status !== 200) throw new Error('Not available')
+    return readJSON(response)
+  }, [user.id, verify, currentSession])
 
   const run = useCallback(async (operation: () => Promise<void>, prepared = false) => {
     if (!currentSession()) return
@@ -246,6 +256,8 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
 
   const list = useMemo(() => data ? entries(data) : [], [data])
   const loaded = data !== null
+  // Every refresh of the wallet also reads the figures beside it again.
+  const version = String(data?.readAt)
   const locked = state.phase !== 'idle' && state.phase !== 'refused'
   const closed = view === null
   const unanswered = 'intent' in state
@@ -279,13 +291,11 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
     setDrawer(false)
     window.scrollTo(0, 0)
     if (next === page) return
-    const shared = (name: Page) => name === 'overview' || name === 'replay'
-    origin.current = shared(page) && shared(next) ? main.current?.querySelector('.plot')?.getBoundingClientRect() ?? null : null
     setPage(next)
     // The control that was used may leave with the old page or the drawer.
     requestAnimationFrame(() => {
       if (mobile || document.activeElement === document.body) title.current?.focus({ preventScroll: true })
-      if (!shared(page) || !shared(next)) enter(main.current?.querySelector('.page'))
+      enter(main.current?.querySelector('.page'))
     })
   }
   function show(next: View) {
@@ -481,7 +491,8 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
             edit={() => {
               session.dismiss()
               setState(session.snapshot())
-              setStep(1)
+              // After a reload the form is empty, so it starts with the recipient.
+              setStep(draft.to ? 1 : 0)
               setReviewing(false)
               show(state.phase !== 'rejected' ? { kind: 'send' } : state.prepared ? { kind: 'prepared', id: state.prepared } :
                 { kind: state.batch ? 'batch' : 'send' })
@@ -517,11 +528,11 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
     <main ref={main} inert={mobile && drawer}>
       <MobileBar handle={user.handle} toggle={toggleSide} search={() => show({ kind: 'search' })}
         account={() => show({ kind: 'account' })} />
-      {page === 'overview' || page === 'replay' ? <div className="page" key="overview">
+      {page === 'overview' ? <div className="page" key="overview">
         <Overview handle={user.handle} data={data} list={list} busy={busy} hidden={hidden} locked={locked} cover={look.cover}
-          replay={page === 'replay'} origin={origin} title={title} covered={!closed} toggleHidden={() => setHidden(!hidden)}
+          title={title} covered={!closed} toggleHidden={() => setHidden(!hidden)}
           expand={toggleSide} copy={() => void copyHandle()} chooseCover={() => show({ kind: 'covers' })} send={() => compose()}
-          receive={() => show({ kind: 'receive' })} swap={replay => go(replay ? 'replay' : 'overview')} more={more} open={openEntry}
+          receive={() => show({ kind: 'receive' })} open={openEntry}
           tools={<div className="tools">{refreshButton}
             <IconButton icon="search" label="Search activity" onClick={() => show({ kind: 'search' })} />
             <button type="button" className="ghost" onClick={() => go('activity')}>View all</button></div>}>
@@ -538,8 +549,9 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
           </button>
         </div>
         {notices}
-        {page === 'activity' ? <Activity data={data} list={list} busy={busy} hidden={hidden} open={openEntry}
+        {page === 'activity' ? <Activity read={read} version={version} data={data} list={list} busy={busy} hidden={hidden} open={openEntry}
           refresh={() => void refresh()} more={more} /> :
+          page === 'replay' ? <Replay read={read} version={version} list={list} hidden={hidden} covered={!closed} open={openEntry} /> :
           <People list={list} hidden={hidden} busy={busy} older={Boolean(data?.next)} more={more}
             open={handle => show({ kind: 'thread', handle })} />}
       </div>}

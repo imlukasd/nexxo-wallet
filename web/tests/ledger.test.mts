@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { append, contacts, entries, heights, search, sentRecently } from '../src/features/wallet/ledger.ts'
+import { append, contacts, entries, search, sentRecently, withBalances } from '../src/features/wallet/ledger.ts'
 import type { Movement, Wallet } from '../src/api/contract.ts'
 
 const at = '2026-01-03T11:28:00Z'
@@ -85,7 +85,9 @@ test('the repeat warning needs the same recipient, amount and a recent send', ()
   assert.equal(sentRecently(list, 'chi', '120000', now), false)
 })
 
-test('chart heights stay inside the plot for flat and very large balances', () => {
-  assert.deepEqual(heights(['7', '7']), [100, 100])
-  assert.deepEqual(heights(['0', '900719925474099312345678']), [187, 16])
+test('an entry that was read by time has a balance only when the loaded history knows it', () => {
+  const list = entries(page('950000', [move('in', 'chi', '70000'), move('out', 'binh', '120000'), seed()]))
+  const old = move('in', 'dung', '50000')
+  const known = { ...(list[1] ?? assert.fail()), after: null }
+  assert.deepEqual(withBalances([known, old], list).map(item => item.after), ['880000', null])
 })

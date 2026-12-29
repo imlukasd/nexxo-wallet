@@ -2,16 +2,19 @@
 import { useLayoutEffect, useState } from 'react'
 import { fields } from './api/contract.ts'
 import bloom from './assets/covers/bloom.webp'
-import silk from './assets/covers/silk.webp'
-import tide from './assets/covers/tide.webp'
+import butterfly from './assets/covers/butterfly.webp'
+import pegasus from './assets/covers/pegasus.webp'
+import type { Scene } from './dots/scenes.ts'
 
+// One still picture of every scene, made by art/bake.mjs from the same films.
+export const posters: Record<Scene, string> = { bloom, butterfly, pegasus }
 export const covers = {
-  silk: { name: 'Daybreak', url: silk },
-  tide: { name: 'Blue hour', url: tide },
-  bloom: { name: 'In bloom', url: bloom },
+  bloom: { name: 'Bloom' },
+  butterfly: { name: 'Butterfly' },
+  pegasus: { name: 'Pegasus' },
 }
 export type Cover = keyof typeof covers
-export const coverKeys: readonly Cover[] = ['silk', 'tide', 'bloom']
+export const coverKeys: readonly Cover[] = ['bloom', 'butterfly', 'pegasus']
 type Look = { dark: boolean; cover: Cover }
 
 // Presentation only. Nothing about the account or its money is stored here.
@@ -21,13 +24,13 @@ function load(): Look {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(slot) ?? 'null')
     if (fields(saved, 'dark cover')) {
-      const cover = coverKeys.find(key => key === saved.cover)
-      if (cover && typeof saved.dark === 'boolean') return { dark: saved.dark, cover }
+      // A cover that no longer exists must not take the theme with it.
+      if (typeof saved.dark === 'boolean') return { dark: saved.dark, cover: coverKeys.find(key => key === saved.cover) ?? 'bloom' }
     }
   } catch {
     // Unreadable storage or an old value falls back to the default look.
   }
-  return { dark: false, cover: 'silk' }
+  return { dark: false, cover: 'bloom' }
 }
 
 export function useAppearance() {

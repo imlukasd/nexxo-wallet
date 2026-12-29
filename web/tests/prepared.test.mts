@@ -170,7 +170,7 @@ for (const lines of [one, several]) {
     assert.equal(reopened.draft(), own)
 
     session.dismiss()
-    await session.confirm({ actorId, to: 'chi', amount: '1' }, pin)
+    await session.confirm({ actorId, to: 'chi', amount: '10000' }, pin)
     assert.equal(reopened.routes().at(-1), 'POST /v1/transfers', 'Another transfer cannot start')
   })
 

@@ -192,46 +192,30 @@ test('UX-04g: one list gives everybody the seal of their own transfer', async ({
   expect(await picture(page, '.medal .seal')).toBe(first)
 })
 
-test('UX-04h: the land under the balance rests, wakes for a step and shows only real balances', async ({ page }) => {
-  await page.addInitScript(() => {
-    const target = window as unknown as { draws: number }
-    target.draws = 0
-    const draw = WebGL2RenderingContext.prototype.drawArrays
-    WebGL2RenderingContext.prototype.drawArrays = function (...values) {
-      target.draws++
-      draw.apply(this, values)
-    }
-  })
-  const draws = () => page.evaluate(() => (window as unknown as { draws: number }).draws)
-  await page.clock.install()
+test('UX-04h: a step through the past rolls between real balances and draws no scene', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-01-05T08:00:00Z') })
   const api = await mockApi(page)
   api.user = alice
-  api.wallet.items = [{ ...outgoing, id: randomUUID(), amount: '80000' }, outgoing, seed]
+  api.wallet.items = [{ ...outgoing, id: randomUUID(), amount: '80000', recordedAt: '2026-01-04T11:28:00Z' }, outgoing, seed]
   api.wallet.balance = '800000'
   await page.goto('/')
-  await button(page, 'Open balance replay').press('Enter')
+  await page.getByRole('navigation').getByRole('button', { name: 'Balance replay', exact: true }).click()
   const shown = page.locator('.historic')
   await expect(shown).toHaveText('800,000 VND')
-  await page.mouse.move(5, 5)
-  await expect(page.locator('.hero .glyphs canvas')).toBeVisible()
-  await expect(page.locator('.hero .glyphs')).toHaveCSS('opacity', '1')
-  await page.clock.runFor(5000)
-  const rested = await draws()
-  await page.clock.runFor(20_000)
-  expect(await draws(), 'The land still moves').toBe(rested)
-
+  await expect(page.locator('main canvas')).toHaveCount(0)
   await shown.evaluate(output => {
     const target = window as unknown as { texts: string[] }
     target.texts = []
     new MutationObserver(() => target.texts.push(output.textContent ?? '')).observe(output, { subtree: true, childList: true, characterData: true })
   })
-  await button(page, 'Previous transfer').click()
+  await button(page, 'Previous day').click()
+  await expect(page.getByText('Sun, Jan 4').first()).toBeVisible()
+  await button(page, 'Previous day').click()
   await expect(shown).toHaveText('880,000 VND')
-  await page.clock.runFor(500)
-  expect(await draws(), 'The step moved nothing').toBeGreaterThan(rested + 5)
-  await button(page, 'Previous transfer').click()
+  await page.clock.runFor(600)
+  await button(page, 'Previous day').click()
   await expect(shown).toHaveText('1,000,000 VND')
   await page.clock.runFor(600)
   const texts = await page.evaluate(() => (window as unknown as { texts: string[] }).texts)
-  expect(texts.filter(text => !['880,000 VND', '1,000,000 VND'].includes(text))).toEqual([])
+  expect(texts.filter(text => !['800,000 VND', '880,000 VND', '1,000,000 VND'].includes(text))).toEqual([])
 })

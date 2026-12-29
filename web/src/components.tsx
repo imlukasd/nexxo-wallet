@@ -1,7 +1,6 @@
 // nexxo-fp: 1692176c
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { grouped } from './api/contract.ts'
-import { covers, type Cover } from './appearance.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { calm } from './motion.ts'
 
@@ -89,24 +88,6 @@ export function useTilt(card: RefObject<HTMLElement | null>) {
 
 // Long balances shrink to stay on one line.
 export const fit = (digits: string) => ({ '--fit': Math.min(1, 10.5 / grouped(digits).length) })
-
-// Decode a new cover before it fades in over the old one.
-export function CoverArt({ cover }: { cover: Cover }) {
-  const [layers, setLayers] = useState([cover])
-  const current = layers.at(-1)
-  useLayoutEffect(() => {
-    if (current === cover) return
-    let live = true
-    const show = () => { if (live) setLayers(old => [...old.filter(key => key !== cover), cover]) }
-    const image = new Image()
-    image.src = covers[cover].url
-    image.decode().then(show, show)
-    return () => { live = false }
-  }, [cover, current])
-  return <>{layers.map((key, index) =>
-    <img key={key} className={index ? 'art incoming' : 'art'} alt="" src={covers[key].url}
-      onAnimationEnd={index ? () => setLayers([key]) : undefined} />)}</>
-}
 
 export function Fact({ name, children }: { name: string; children: ReactNode }) {
   return <div className="split item"><dt>{name}</dt><dd>{children}</dd></div>

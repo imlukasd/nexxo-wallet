@@ -88,10 +88,8 @@ export function sentRecently(list: readonly Entry[], to: string, amount: string,
     Math.abs(now - Date.parse(item.recordedAt)) < 600_000)
 }
 
-// Heights for the 1000 × 200 chart. Only the drawing leaves exact integers.
-export function heights(balances: readonly string[]): number[] {
-  const values = balances.map(BigInt)
-  const low = values.reduce((a, b) => a < b ? a : b, values[0] ?? 0n)
-  const high = values.reduce((a, b) => a > b ? a : b, values[0] ?? 0n)
-  return values.map(value => high === low ? 100 : 187 - Number((value - low) * 17100n / (high - low)) / 100)
+// Entries that were read by time have no balance beside them. The loaded history knows it for the recent ones.
+export function withBalances(items: readonly Movement[], list: readonly Entry[]): Entry[] {
+  const known = new Map(list.map(item => [item.id, item.after]))
+  return items.map(item => ({ ...item, after: known.get(item.id) ?? null }))
 }

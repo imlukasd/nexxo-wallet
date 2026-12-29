@@ -426,10 +426,9 @@ button:not(:disabled):active {
     scroll-behavior: auto !important;
   }
   button:active,
-  .hero .art,
   .hero .white:hover,
   .hero .glass:hover,
-  .artPicker button:hover {
+  .people .opt:hover {
     transform: none !important;
   }
 }
@@ -437,15 +436,16 @@ button:not(:disabled):active {
 /* Nexxo additions */
 :root {
   color-scheme: light;
-  --photo: url('../assets/covers/silk.webp');
-}
-
-:root[data-cover=tide] {
-  --photo: url('../assets/covers/tide.webp');
-}
-
-:root[data-cover=bloom] {
   --photo: url('../assets/covers/bloom.webp');
+  --focus: 74% 50%;
+}
+
+:root[data-cover=butterfly] {
+  --photo: url('../assets/covers/butterfly.webp');
+}
+
+:root[data-cover=pegasus] {
+  --photo: url('../assets/covers/pegasus.webp');
 }
 
 .sr {

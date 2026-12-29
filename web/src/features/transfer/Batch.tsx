@@ -1,6 +1,6 @@
 // nexxo-fp: cf9b07ef
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { amount, handle, maxLines, maxTotal, payable, recipient, sum, vnd, type Line, type PinReason, type Problem } from '../../api/contract.ts'
+import { amount, handle, maxLines, maxTotal, payable, recipient, sendable, sum, vnd, type Line, type PinReason, type Problem } from '../../api/contract.ts'
 import { apiError, readJSON, request } from '../../api/http.ts'
 import type { Cover } from '../../appearance.ts'
 import { Avatar, Brand, CopyID, Disclosure, Fact, IconButton, Title } from '../../components.tsx'
@@ -10,7 +10,7 @@ import { sentRecently, type Entry } from '../wallet/ledger.ts'
 import { blankLine, filled, type BatchDraft, type DraftLine } from './draft.ts'
 import { Flow, type Funds } from './Flow.tsx'
 import { PinGate, PinScreen, type SavePin } from './Pin.tsx'
-import { amountRule, handleRule, month, multiline } from './Send.tsx'
+import { amountHint, handleRule, month, multiline } from './Send.tsx'
 import type { BatchDecision } from './session.ts'
 import { Demo, Paper, useArrival } from './Slip.tsx'
 
@@ -73,7 +73,7 @@ function mistake(line: DraftLine, index: number, lines: readonly DraftLine[], ow
   const refused = { field: 'to', text: `No wallet is named ${to}. Check the spelling.` }
   if (handle(to) && (check(to) === 'missing' || (line.problem && check(to) === 'checking'))) return refused
   if (finished && filled(line) && !handle(to)) return { field: 'to', text: handleRule }
-  if (finished && filled(line) && !amount(line.amount)) return { field: 'amount', text: amountRule }
+  if (finished && filled(line) && !sendable(line.amount)) return { field: 'amount', text: amountHint(line.amount) }
   // The server's mark stays visible, but a check that failed cannot confirm it. Last, so it hides no other mistake.
   if (handle(to) && line.problem && check(to) === 'unavailable') return { ...refused, warning: true }
   return null

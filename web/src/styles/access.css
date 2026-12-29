@@ -15,10 +15,6 @@
   background: var(--line);
 }
 
-.artPicker .tools {
-  gap: 11px;
-}
-
 .accessArt .brand,
 .sourceArt .brand,
 .rArt .brand {
@@ -32,6 +28,10 @@
   border-color: var(--sub);
 }
 
+body:has(.access) {
+  background: var(--paper);
+}
+
 .app:has(.access) {
   background: var(--paper);
   max-width: none;
@@ -39,76 +39,64 @@
 
 .access {
   display: grid;
-  grid-template-columns: 50% 50%;
+  grid-template-columns: minmax(0,1.62fr) minmax(0,1fr);
   width: 100%;
   min-height: calc(100dvh - 2 * var(--gap));
   background: var(--paper);
 }
 
+/* The horse flies on for as long as the page is open. The words stand beside its way. */
 .accessArt {
-  --focus: 65% 50%;
-  --cell: 11px;
-  border-radius: 24px;
-  padding: clamp(25px,3.4vw,60px);
+  --cell: 2;
+  --stage: .56 .46 1.02;
+  --focus: 50% 50%;
+  border-radius: 28px;
+  padding: clamp(24px,2.6vw,44px);
+  background: #0a1a2c;
 }
 
-.accessArt .art,
-.accessArt:after {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  inset: 0;
-  object-fit: cover;
-  object-position: var(--focus);
-  z-index: -2;
-}
-
-.accessArt:after {
-  content: "";
-  z-index: -1;
-  background: linear-gradient(180deg,#1029265e,transparent 37%,transparent 65%,#072321a8);
-}
-
-.accessArt .brand,
-.artPicker {
+.accessArt :is(.brand,.artWords,.artNotes) {
   position: relative;
+  width: fit-content;
 }
 
 .accessArt .brand {
-  font-size: 1.95rem;
+  font-size: 1.6rem;
 }
 
 .accessArt .brand .mark {
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
 }
 
-.coverName {
-  margin-top: 4px;
-  font-size: 2.1rem;
+.artWords {
+  margin-top: auto;
+  font-weight: 500;
+  font-size: clamp(2.5rem,4.6vw,5.4rem);
+  line-height: .98;
+  letter-spacing: -.06em;
 }
 
-.artPicker small {
-  color: #fff;
+.artNotes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 26px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  font: .8rem/1.4 ui-monospace,Consolas,monospace;
+  letter-spacing: -.02em;
 }
 
-.artPicker button {
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background-position: 64% 45%;
-  background-size: cover;
-  box-shadow: inset 0 0 0 1px #fff4;
-  transition: transform .23s var(--ease);
-}
-
-.artPicker button[aria-pressed=true] {
-  outline: 2px solid white;
-  outline-offset: 3px;
-}
-
-.artPicker button:hover {
-  transform: translateY(-3px);
+.artNotes li::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 9px;
+  border-radius: 1px;
+  background: #ffb35c;
+  translate: 0 -1px;
 }
 
 .accessPane {
@@ -197,16 +185,15 @@
   font-size: inherit;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1100px) {
   .access {
-    grid-template-columns: 44% 56%;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
   }
-  .artPicker button {
-    width: 37px;
-    height: 37px;
+  .accessArt {
+    --stage: .52 .42 .74;
   }
-  .coverName {
-    font-size: 1.65rem;
+  .artNotes {
+    display: grid;
   }
 }
 
@@ -217,11 +204,10 @@
     gap: 0;
   }
   .accessArt {
-    --focus: 60% 39%;
-    --cell: 8px;
-    min-height: clamp(156px,26svh,295px);
-    padding: 22px;
-    border-radius: 19px;
+    --stage: .76 .5 1.04;
+    min-height: clamp(190px,30svh,320px);
+    padding: 20px;
+    border-radius: 24px;
   }
   .accessArt .brand {
     font-size: 1.45rem;
@@ -230,13 +216,11 @@
     width: 34px;
     height: 34px;
   }
-  .artPicker small,
-  .coverName {
-    display: none;
+  .artWords {
+    font-size: 1.7rem;
   }
-  .artPicker button {
-    width: 36px;
-    height: 36px;
+  .artNotes {
+    display: none;
   }
   .accessPane {
     flex: 1;
@@ -270,11 +254,6 @@
 }
 
 /* Nexxo additions */
-.coverName {
-  line-height: 1.12;
-  letter-spacing: -.033em;
-}
-
 .authForm .hint:empty {
   display: none;
 }
@@ -292,10 +271,6 @@
 .accessBottom .demoLine {
   margin: 0;
   font-size: inherit;
-}
-
-.accessArt .art.incoming {
-  animation-duration: .385s;
 }
 
 .consent .facts {

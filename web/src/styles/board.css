@@ -1,0 +1,391 @@
+/* nexxo-fp: a4d2e76b */
+/* Figures, periods and the balance chart. Flat tiles, hairlines and large numbers. */
+:root {
+  --mint: #b9eed3;
+  --mintInk: #0b3527;
+  --night: #121816;
+  --nightInk: #fff;
+  --nightSub: #b3bfba;
+  --bar: #d5dfda;
+  --barMoved: #8fc4ab;
+  --barChosen: #0f6b4d;
+}
+
+:root.dark {
+  --mint: #1f5a45;
+  --mintInk: #d6f7e7;
+  --night: #edf3f0;
+  --nightInk: #0f1513;
+  --nightSub: #4b5652;
+  --bar: #2a322f;
+  --barMoved: #3f7a63;
+  --barChosen: #8be3ba;
+}
+
+.bento {
+  display: grid;
+  gap: var(--gap);
+}
+
+.bento.three {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  margin-bottom: 18px;
+}
+
+.bento.four {
+  grid-template-columns: repeat(3,minmax(0,1fr)) auto;
+  margin-top: var(--gap);
+}
+
+.tile {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 2px;
+  min-width: 0;
+  min-height: 148px;
+  padding: 19px 21px 18px;
+  border-radius: 24px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+  letter-spacing: -.015em;
+}
+
+.tile > span {
+  font-weight: 400;
+  font-size: .92rem;
+  line-height: 1.3;
+  color: var(--sub);
+}
+
+.tile strong {
+  margin-top: auto;
+  font-weight: 500;
+  font-size: clamp(1.1rem,16cqw,2.9rem);
+  line-height: 1.12;
+  letter-spacing: -.05em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tile small {
+  font-size: .82rem;
+}
+
+.tile.mint {
+  background: var(--mint);
+  color: var(--mintInk);
+}
+
+.tile.mint > :is(span,small) {
+  color: inherit;
+}
+
+.tile.night {
+  background: var(--night);
+  color: var(--nightInk);
+}
+
+.tile.night > :is(span,small) {
+  color: var(--nightSub);
+}
+
+.tile.round {
+  container-type: normal;
+  justify-content: center;
+  align-items: center;
+  width: 148px;
+  height: 148px;
+  padding: 0;
+  place-self: center;
+  border-radius: 50%;
+  background: none;
+  border: 1px solid var(--edge);
+}
+
+.tile.round strong {
+  margin: 0;
+  font-size: 2.7rem;
+}
+
+.chart {
+  display: flex;
+  flex-direction: column;
+}
+
+.bars {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
+  align-items: end;
+  gap: clamp(2px,.45vw,7px);
+}
+
+.bars i {
+  height: max(4px,var(--tall));
+  border-radius: 5px 5px 2px 2px;
+  background: var(--bar);
+  transform-origin: bottom;
+  transition: background .16s;
+}
+
+.bars .moved {
+  background: var(--barMoved);
+}
+
+.bars .chosen {
+  background: var(--barChosen);
+}
+
+.bars .ahead {
+  height: 4px;
+  opacity: .5;
+}
+
+.bars input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+.bars:has(input:focus-visible) {
+  outline: 2px solid var(--highlight);
+  outline-offset: 8px;
+  border-radius: 6px;
+}
+
+.marks {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
+  gap: clamp(2px,.45vw,7px);
+  height: 25px;
+  margin-top: 9px;
+  border-top: 1px solid var(--line);
+  color: var(--sub);
+  font-size: .8rem;
+}
+
+.marks span {
+  position: relative;
+}
+
+.marks b {
+  position: absolute;
+  top: 7px;
+  left: 0;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.card {
+  background: var(--paper);
+  border-radius: 28px;
+}
+
+.board {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(18px,2vw,30px) clamp(18px,2.2vw,34px);
+}
+
+.boardTop {
+  flex-wrap: wrap;
+}
+
+.boardTop .segment {
+  border-radius: 30px;
+}
+
+.boardTop .segment button,
+.boardTop .segment::before {
+  border-radius: 30px;
+}
+
+.boardTitle {
+  margin-top: clamp(20px,2.4vw,36px);
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.boardTitle h2 {
+  font-size: clamp(2rem,3.6vw,3.6rem);
+  line-height: 1.06;
+  letter-spacing: -.05em;
+}
+
+.board .icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  color: var(--ink);
+}
+
+.board .icon:disabled,
+.chip:disabled,
+.board .pill:disabled {
+  opacity: .42;
+}
+
+.boardFigure {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px 28px;
+  flex-wrap: wrap;
+  container-type: inline-size;
+  margin-top: 16px;
+}
+
+.boardFigure p {
+  padding-bottom: 8px;
+}
+
+.boardFigure strong {
+  display: block;
+  font-weight: 500;
+  font-size: 1.1rem;
+}
+
+.boardFigure p span {
+  color: var(--sub);
+  font-size: .92rem;
+}
+
+.historic {
+  font-weight: 500;
+  font-size: calc(clamp(2.5rem,8.4cqw,6rem) * var(--fit,1));
+  line-height: 1.08;
+  letter-spacing: -.055em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.boardChart .chart {
+  height: clamp(170px,27vh,300px);
+  margin-top: 26px;
+}
+
+.boardTools {
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.pill.ink {
+  height: 42px;
+  min-width: 112px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 40px;
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  font-size: .9rem;
+  font-weight: 500;
+}
+
+.chip:enabled:not([aria-pressed=true]):hover,
+label.chip:hover {
+  background: var(--tint);
+}
+
+.chip[aria-pressed=true] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.dates {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dateChip {
+  padding-right: 12px;
+}
+
+.dateChip span:not(.sr) {
+  color: var(--sub);
+  font-weight: 400;
+}
+
+.dateChip input {
+  width: 8.4em;
+  padding: 0;
+  font-size: .9rem;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.dateChip:focus-within {
+  outline: 2px solid #50ae92;
+  outline-offset: 2px;
+}
+
+.replay .caveat {
+  margin-top: var(--gap);
+}
+
+@media (max-width: 760px) {
+  .bento.three,
+  .bento.four {
+    grid-template: auto / repeat(2,minmax(0,1fr));
+  }
+  .bento.three .tile:last-child {
+    grid-column: span 2;
+  }
+  .tile {
+    min-height: 124px;
+    padding: 16px 17px 15px;
+    border-radius: 21px;
+  }
+  .tile.round {
+    width: 124px;
+    height: 124px;
+  }
+  .tile.round strong {
+    font-size: 2.2rem;
+  }
+  .card {
+    border-radius: 24px;
+  }
+  .boardTop .segment {
+    width: 100%;
+  }
+  .boardFigure {
+    display: block;
+  }
+  .historic {
+    font-size: calc(clamp(2.3rem,14cqw,4rem) * var(--fit,1));
+  }
+  .board .icon {
+    width: 40px;
+    height: 40px;
+  }
+}

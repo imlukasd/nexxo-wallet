@@ -115,9 +115,9 @@ for (const reason of ['wrong', 'locked']) test(`PIN-01: a ${reason} PIN of a lis
   await button(page, 'Back').click()
   await field(page, 'Recipient handle').fill('binh')
   await field(page, 'Recipient handle').press('Enter')
-  await field(page, 'Amount in VND').fill('1000')
+  await field(page, 'Amount in VND').fill('10000')
   await button(page, 'Review transfer').click()
-  await expect(button(page, 'Send 1,000 VND')).toBeVisible()
+  await expect(button(page, 'Send 10,000 VND')).toBeVisible()
   await expect(page.getByText(/Wrong PIN|locked/i)).toHaveCount(0)
 })
 

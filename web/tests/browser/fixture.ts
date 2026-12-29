@@ -101,6 +101,34 @@ export async function mockApi(page: Page) {
       const next = model.wallet.items.length > index + 21 ? items.at(-1)?.id : null
       return reply(200, { ...model.wallet, items, next })
     }
+    // The two reads below select over the whole history, as the server does.
+    const at = (row: { recordedAt: string }) => Date.parse(row.recordedAt) / 1000
+    if (endpoint === 'GET /v1/activity') {
+      if (model.failRefresh) return reply(503, { error: 'unavailable' })
+      const asked = url.searchParams
+      const chosen = model.wallet.items.filter(row => at(row) >= Number(asked.get('from') ?? 0) && at(row) < Number(asked.get('to') ?? Infinity) &&
+        (!asked.has('direction') || row.direction === asked.get('direction')))
+      const index = chosen.findIndex(row => row.id === asked.get('before'))
+      if (asked.has('before') && index < 0) return reply(400, { error: 'invalid_request' })
+      const items = chosen.slice(index + 1, index + 21)
+      return reply(200, { items, next: chosen.length > index + 21 ? items.at(-1)?.id : null })
+    }
+    if (endpoint === 'GET /v1/balances') {
+      if (model.failRefresh) return reply(503, { error: 'unavailable' })
+      const edges = (url.searchParams.get('edges') ?? '').split(',').map(Number)
+      const sum = (from: number, to: number, direction: string) => model.wallet.items
+        .filter(row => at(row) >= from && at(row) < to && row.direction === direction).reduce((total, row) => total + BigInt(row.amount), 0n)
+      const net = (from: number, to: number) => sum(from, to, 'in') + sum(from, to, 'seed') - sum(from, to, 'out')
+      const time = (edge: number) => new Date(edge * 1000).toISOString().replace('.000Z', 'Z')
+      return reply(200, {
+        currency: 'VND', opening: String(net(0, edges[0] ?? 0)),
+        periods: edges.slice(1).map((to, index) => {
+          const from = edges[index] ?? 0
+          return { from: time(from), to: time(to), sent: String(sum(from, to, 'out')), received: String(sum(from, to, 'in')),
+            openingCredit: String(sum(from, to, 'seed')), count: model.wallet.items.filter(row => at(row) >= from && at(row) < to).length, balance: String(net(0, to)) }
+        }),
+      })
+    }
     // Nothing was prepared for this user. The suite about intents answers these itself.
     if (endpoint === 'GET /v1/intents') return reply(200, { items: [] })
     const key = headers['idempotency-key']
@@ -120,6 +148,8 @@ export async function mockApi(page: Page) {
       model.badRequests++
       return route.abort()
     }
+    // The minimum comes after the lookup of the key and before the PIN, as on the server.
+    if (!model.decision && Number(amount) < 10_000) return reply(400, { error: 'invalid_request' })
     if (!model.decision) {
       // A new transfer needs the PIN. A decided one was answered with or without it.
       const refusal = model.pin === null ? 'pin_not_set' : model.wrongPins > 4 ? 'pin_locked' :

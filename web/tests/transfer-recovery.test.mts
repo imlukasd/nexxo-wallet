@@ -183,3 +183,95 @@ test('only an explicit retry after 404 reuses the original intent and fields', a
   assert.ok(session.state.receipt?.id === receipt.id, 'Wrong retry decision ID')
   assert.ok(tab.storage.getItem(pendingKey) === null, 'Retry left a settled intent pending')
 })
+
+// A tab can hold a transfer from before the minimum of 10,000 VND. The server looks for a decision before it
+// refuses the amount, so its 400 is final once no earlier request can still be running.
+function small(amount = '5000') {
+  const values = new Map<string, string>()
+  const replies: (Response | null)[] = []
+  const requests: Request[] = []
+  const clock = { now: 0 }
+  const key = randomUUID()
+  values.set(pendingKey, JSON.stringify({ version: 1, actor: actorId, key, to: 'binh', amount }))
+  const session = createTransferSession({
+    actorId, origin, now: () => clock.now,
+    storage: {
+      getItem: name => values.get(name) ?? null,
+      setItem(name, value) { values.set(name, value) },
+      removeItem(name) { values.delete(name) },
+    },
+    async send(request) {
+      requests.push(request)
+      const reply = replies.shift()
+      if (!reply) throw new TypeError('Network connection lost')
+      return reply
+    },
+  })
+  async function retry(at: number, reply: Response | null) {
+    clock.now = at * 1000
+    replies.push(reply)
+    await session.retrySameTransfer()
+    return session.state.phase
+  }
+  async function look(reply: Response) {
+    replies.push(reply)
+    await session.checkReceipt()
+    return session.state.phase
+  }
+  return { session, key, requests, replies, retry, look, pending: () => values.get(pendingKey) }
+}
+const tooSmall = () => response(400, { error: 'invalid_request' })
+const unresolved = () => response(404, { error: 'unresolved' })
+
+test('MIN-01: an old transfer below the minimum that was never recorded frees the tab', async () => {
+  const tab = small()
+  assert.equal(await tab.look(unresolved()), 'unknown')
+  assert.equal(await tab.retry(1, tooSmall()), 'unknown', 'The first request can still be running')
+  assert.ok(tab.pending(), 'The transfer was dropped too early')
+  const early = tab.session.snapshot()
+  assert.match('note' in early ? early.note ?? '' : '', /10,000 VND/)
+
+  assert.equal(await tab.retry(61, tooSmall()), 'rejected')
+  const late = tab.session.snapshot()
+  assert.match('note' in late ? late.note ?? '' : '', /never recorded/)
+  assert.equal(tab.pending(), undefined)
+
+  tab.session.dismiss()
+  assert.equal(tab.session.state.phase, 'idle')
+  await tab.session.confirm({ actorId, to: 'binh', amount: '10000' }, '482915')
+  const next = tab.requests.at(-1)?.headers.get('Idempotency-Key')
+  assert.ok(next && uuidV4.test(next) && next !== tab.key, 'A new transfer needs its own key')
+  assert.equal(tab.requests.length, 4)
+})
+
+test('MIN-01: an old small transfer that was recorded late still shows its receipt', async () => {
+  const tab = small()
+  await tab.look(unresolved())
+  assert.equal(await tab.retry(1, tooSmall()), 'unknown')
+  const receipt = { id: randomUUID(), actorId, key: tab.key, outcome: 'posted', to: 'binh', amount: '5000', currency: 'VND' }
+  assert.equal(await tab.look(response(200, receipt)), 'posted')
+  assert.equal(tab.session.state.receipt?.id, receipt.id)
+})
+
+test('MIN-01: a retry without an answer starts the wait again, and a refused one does not', async () => {
+  const tab = small()
+  await tab.look(unresolved())
+  assert.equal(await tab.retry(50, null), 'unknown')
+  assert.equal(await tab.retry(61, tooSmall()), 'unknown', 'The lost retry can still be running')
+  assert.equal(await tab.retry(109, tooSmall()), 'unknown')
+  assert.equal(await tab.retry(110, tooSmall()), 'rejected')
+})
+
+test('MIN-01: no other refusal of a retry frees the tab', async () => {
+  for (const [name, amount, reply] of [
+    ['an allowed amount', '10000', tooSmall()],
+    ['a limit', '5000', response(429, { error: 'rate_limited' })],
+    ['another 400', '5000', response(400, { error: 'other' })],
+    ['a server error', '5000', response(503, { error: 'unavailable' })],
+  ] as const) {
+    const tab = small(amount)
+    await tab.look(unresolved())
+    assert.equal(await tab.retry(3600, reply), 'unknown', name)
+    assert.ok(tab.pending(), name)
+  }
+})

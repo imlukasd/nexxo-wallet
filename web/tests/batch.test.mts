@@ -39,8 +39,9 @@ function tab(values = new Map<string, string>()) {
     },
     removeItem(name: string) { values.delete(name) },
   }
+  const clock = { now: 0 }
   const open = (actor = actorId) => createTransferSession({
-    actorId: actor, origin, storage,
+    actorId: actor, origin, storage, now: () => clock.now,
     async send(request) {
       requests.push({
         route: request.method + ' ' + new URL(request.url).pathname, key: request.headers.get('Idempotency-Key'),
@@ -53,7 +54,7 @@ function tab(values = new Map<string, string>()) {
     },
   })
   const saved = (slot: string): unknown => JSON.parse(storage.getItem(slot) ?? 'null')
-  return { open, requests, replies, refuse, storage, values, saved, routes: () => requests.map(request => request.route) }
+  return { open, clock, requests, replies, refuse, storage, values, saved, routes: () => requests.map(request => request.route) }
 }
 
 function drafted(lines = dinner) {
@@ -147,7 +148,7 @@ test('BATCH-03: nothing short of the stored result opens a list whose result is 
     await session.checkReceipt()
     assert.equal(session.state.phase, 'unknown', error)
     await session.confirm({ actorId, key: randomUUID(), lines: dinner.slice(1) }, '482915')
-    await session.confirm({ actorId, to: 'binh', amount: '1' }, '482915')
+    await session.confirm({ actorId, to: 'binh', amount: '10000' }, '482915')
     assert.deepEqual(page.routes(), [lookup], 'Another payment started while the first is unknown')
     assert.equal(page.storage.getItem(pendingSlot), before)
     assert.equal(page.saved(draftSlot), null, 'The unknown list can be edited')
@@ -281,11 +282,42 @@ test('BATCH-03: one tab has one open payment of either kind, and a transfer leav
   assert.equal(page.requests.at(-1)?.key, page.key)
 })
 
+test('MIN-01: a new list needs 10,000 VND for everybody, but one that was sent before that rule is still recovered', async () => {
+  const lines: Line[] = [{ to: 'binh', amount: '9999' }, { to: 'chi', amount: '10000' }]
+  const page = drafted(lines)
+  const session = page.open()
+  await session.confirm(page.review, '482915')
+  assert.equal(session.state.phase, 'rejected')
+  assert.deepEqual(page.routes(), [])
+  const old = interrupted(lines)
+  old.replies.push(reply(200, posted(old.key, lines)))
+  const restored = old.open()
+  await restored.checkReceipt()
+  assert.equal(restored.state.phase, 'posted')
+})
+
+test('MIN-01: an old list below the minimum that was never recorded becomes a draft again', async () => {
+  const lines: Line[] = [{ to: 'binh', amount: '9999' }, { to: 'chi', amount: '10000' }]
+  const page = interrupted(lines)
+  const session = page.open()
+  page.replies.push(reply(404, { error: 'unresolved' }), reply(400, { error: 'invalid_request' }), reply(400, { error: 'invalid_request' }))
+  await session.checkReceipt()
+  await session.retrySameTransfer()
+  assert.equal(session.state.phase, 'unknown')
+  assert.ok(page.saved(pendingSlot))
+  page.clock.now = 60_000
+  await session.retrySameTransfer()
+  assert.equal(session.state.phase, 'rejected')
+  assert.equal(page.saved(pendingSlot), null)
+  // The same key: if the server knew it after all, a corrected list could not be paid on top.
+  assert.deepEqual(page.saved(draftSlot), { version: 1, actor: actorId, key: page.key, lines: lines.map(line => ({ ...line, problem: null })) })
+})
+
 test('BATCH-03: an invalid list is neither sent nor recovered', async () => {
-  const many = Array.from({ length: 21 }, (_, index) => ({ to: 'person_' + index, amount: '1' }))
-  const lists: Line[][] = [[], dinner.slice(0, 1), many, [...dinner, { to: 'binh', amount: '1' }],
-    [{ to: 'binh', amount: '600000' }, { to: 'chi', amount: '400001' }], [{ to: 'binh', amount: '0' }, { to: 'chi', amount: '1' }],
-    [{ to: 'Binh', amount: '1' }, { to: 'chi', amount: '1' }]]
+  const many = Array.from({ length: 21 }, (_, index) => ({ to: 'person_' + index, amount: '10000' }))
+  const lists: Line[][] = [[], dinner.slice(0, 1), many, [...dinner, { to: 'binh', amount: '10000' }],
+    [{ to: 'binh', amount: '600000' }, { to: 'chi', amount: '400001' }], [{ to: 'binh', amount: '0' }, { to: 'chi', amount: '10000' }],
+    [{ to: 'Binh', amount: '10000' }, { to: 'chi', amount: '10000' }]]
   for (const lines of lists) {
     const page = drafted(lines)
     const session = page.open()

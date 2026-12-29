@@ -572,9 +572,9 @@ test('PREP-05: loading older activity does not lose the waiting list', async ({ 
     await route.fulfill({ status: 503, json: { error: 'unavailable' } })
   })
   await button(page, 'Refresh').click()
-  await page.getByRole('navigation').getByRole('button', { name: 'Balance replay' }).click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Activity' }).click()
   const older = page.waitForResponse(/before=/)
-  await button(page, 'Load older').click()
+  await button(page, 'Load more').click()
   await older
   release()
   await expect(page.getByText('Could not check for transfers that wait for you.')).toBeVisible()

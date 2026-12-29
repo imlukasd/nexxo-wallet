@@ -119,7 +119,7 @@ async function history(person, id) {
     .toHaveText(BigInt(balance).toLocaleString('en-US') + ' VND')
   const rows = page.locator('main .tx')
   await expect(rows).toHaveCount(id ? 2 : 1)
-  await expect(page.getByText('Opening credit')).toHaveCount(1)
+  await expect(rows.filter({ hasText: 'Opening credit' })).toHaveCount(1)
   if (!id) return
   expect(data.items[0]).toMatchObject({ id, amount: '120000', direction: sender ? 'out' : 'in',
     counterparty: sender ? 'binh' : 'alice' })
@@ -180,7 +180,7 @@ async function payment(alice) {
 }
 
 async function assets(page) {
-  step = 'fonts, photos, caching and receipt download under the server policy'
+  step = 'fonts, pictures, caching and receipt download under the server policy'
   await button(page, 'Save receipt').click()
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download PNG' }).click()])
   expect(await download.failure()).toBeNull()
@@ -188,7 +188,7 @@ async function assets(page) {
   const loaded = await page.evaluate(async () => {
     const icon = await fetch(document.querySelector('link[rel=icon]').href)
     return [[...document.fonts].some(font => font.family === 'Inter' && font.status === 'loaded'),
-      document.querySelector('.hero .art').naturalWidth > 0, icon.headers.get('content-type')]
+      document.querySelector('.hero .dots :is(canvas, img)') !== null, icon.headers.get('content-type')]
   })
   expect(loaded).toEqual([true, true, 'image/svg+xml'])
   const cached = await page.evaluate(async () => {
@@ -198,7 +198,7 @@ async function assets(page) {
     return { kinds: [...new Set(urls.map(url => url.split('.').pop()))].sort(),
       assets: [...new Set(await Promise.all(urls.map(policy)))], page: await policy('/'), wallet: await policy('/v1/wallet') }
   })
-  expect(cached).toEqual({ kinds: ['css', 'js', 'webp', 'woff2'],
+  expect(cached).toEqual({ kinds: ['css', 'js', 'webm', 'webp', 'woff2'],
     assets: ['public, max-age=31536000, immutable'], page: 'no-store', wallet: 'no-store' })
   expect(blocked).toBe(0)
   console.log('PASS ' + step)
@@ -216,6 +216,30 @@ async function verifyPair(alice, binh, receipt) {
   ledger(receipt.id)
   expect(posts).toBe(1)
   console.log('PASS ' + step + ': 880000 / 1120000, one send, matching IDs, sender-only receipt')
+  await past(alice)
+}
+
+// The page checks every answer against its question, so a figure on the screen came from an answer that adds up.
+async function past({ page }) {
+  step = 'activity by date and balance replay from the ledger'
+  const go = name => page.getByRole('navigation').getByRole('button', { name }).click()
+  const rows = page.locator('main .tx:not(.ghosted)')
+  const tiles = page.locator('.tile strong')
+  await go('Activity')
+  await button(page, 'Today').click()
+  await expect(tiles).toHaveText(['0', '−120,000', '2'])
+  await expect(rows).toHaveCount(2)
+  await button(page, 'Sent').click()
+  await expect(rows).toHaveCount(1)
+  await go('Balance replay')
+  for (const unit of ['Hours', 'Days', 'Months']) {
+    await button(page, unit).click()
+    await expect(page.locator('.historic')).toHaveText('880,000 VND')
+  }
+  await expect(tiles).toHaveText(['0', '−120,000', '+880,000', '2'])
+  await expect(rows).toHaveCount(2)
+  await go('Overview')
+  console.log('PASS ' + step)
 }
 
 // Three people have a wallet by now. The page pays two of them with one PIN.
