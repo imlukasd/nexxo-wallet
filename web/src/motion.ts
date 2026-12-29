@@ -19,7 +19,7 @@ export function reveal(element: Element | null | undefined, direction: 1 | -1 = 
 
 // Every changed digit leaves in the direction of the change and the new one follows. The text is the new
 // balance from the first frame, so no figure appears that the wallet never had.
-export function roll(output: Element, before: string, after: string) {
+export function roll(output: Element, before: string, after: string, quick = false) {
   if (calm()) return
   const way = BigInt(after) > BigInt(before) ? 1 : -1
   const digits = [...output.querySelectorAll<HTMLElement>('.digit')]
@@ -29,9 +29,9 @@ export function roll(output: Element, before: string, after: string) {
     const face = digit.firstElementChild
     if (!face || was === face.textContent) return
     digit.dataset.was = was
-    const timing: KeyframeAnimationOptions = { duration: 560, delay: 130 + index * 32, easing: ease, fill: 'both' }
+    const timing: KeyframeAnimationOptions = { duration: quick ? 300 : 560, delay: quick ? index * 14 : 130 + index * 32, easing: ease, fill: 'both' }
     const leaving = digit.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateY(${way * -.5}em)` }],
-      { ...timing, duration: 300, pseudoElement: '::before' })
+      { ...timing, duration: quick ? 170 : 300, pseudoElement: '::before' })
     const coming = face.animate([{ opacity: 0, transform: `translateY(${way * .5}em)` }, { opacity: 1, transform: 'none' }], timing)
     coming.onfinish = coming.oncancel = () => {
       delete digit.dataset.was

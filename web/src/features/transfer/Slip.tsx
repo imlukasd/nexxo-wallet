@@ -6,6 +6,7 @@ import { Avatar, Brand, CopyID, Fact, IconButton, Title } from '../../components
 import { Glyphs } from '../../Glyphs.tsx'
 import { Icon } from '../../icons.tsx'
 import { calm, ease, reveal } from '../../motion.ts'
+import { Seal } from '../../Seal.tsx'
 import { fullTime, type Entry } from '../wallet/ledger.ts'
 
 const explanations: Record<Exclude<Outcome, 'posted'>, string> = {
@@ -32,9 +33,11 @@ export function useArrival(done: boolean) {
   return ref
 }
 
-export function Paper({ title, top, close, tick, total, tone, person, list, celebrate, children }: {
+export function Paper({ title, top, close, tick, total, tone, person, list, celebrate, id, children }: {
   title: string; top: ReactNode; close: () => void; tick: 'check' | 'close'; total: ReactNode
   tone: string; person: ReactNode; list?: ReactNode; children: ReactNode
+  // The transfer that moved the money. Nothing else has a seal.
+  id?: string
   // The cover to light up. Only for an answer of the server that money moved just now.
   celebrate?: Cover
 }) {
@@ -42,7 +45,8 @@ export function Paper({ title, top, close, tick, total, tone, person, list, cele
   return <div className="paper">
     <div className="rArt split" ref={art}>{celebrate && <Glyphs cover={celebrate} host={art} burst />}{top}<IconButton icon="close" label="Close" onClick={close} /></div>
     <div className="rSummary">
-      <span className={tick === 'check' ? 'tick' : 'tick no'}><Icon name={tick} size={27} /></span>
+      {id ? <div className="medal"><Seal id={id} /><span className="tick"><Icon name="check" size={16} /></span></div> :
+        <span className={tick === 'check' ? 'tick' : 'tick no'}><Icon name={tick} size={27} /></span>}
       <Title dialog>{title}</Title>
       <div className={'total ' + tone}>{total}</div>
       <div className="rPerson row">{person}</div>
@@ -53,6 +57,7 @@ export function Paper({ title, top, close, tick, total, tone, person, list, cele
   </div>
 }
 
+const SealNote = ({ other }: { other: string }) => <p className="sealNote">The seal is drawn from the transfer ID. {other} sees the same one.</p>
 export const Demo = () => <Fact name="Currency">Demo VND · no cash value</Fact>
 const Hidden = () => <><span aria-hidden="true">••••••</span><span className="sr">Hidden</span></>
 
@@ -75,7 +80,7 @@ export function Outcome({ receipt, entry, cover, refreshing, hidden, cleanupFail
   const posted = receipt.outcome === 'posted'
   const later = refreshing ? 'Loading…' : 'Unavailable'
   return <div className="slip" ref={slip}>
-    <Paper title={posted ? 'Transfer recorded' : 'Transfer declined'} top={<Brand />} close={close} celebrate={posted ? cover : undefined}
+    <Paper title={posted ? 'Transfer recorded' : 'Transfer declined'} top={<Brand />} close={close} celebrate={posted ? cover : undefined} id={posted ? receipt.id : undefined}
       tick={posted ? 'check' : 'close'} tone={posted ? '' : 'muted'} total={(posted ? '−' : '') + vnd(receipt.amount)}
       person={<><Avatar handle={receipt.to} /><span className="ell">To {receipt.to}</span></>}>
       <Fact name="Status">{posted ? 'Recorded' : 'Declined'}</Fact>
@@ -84,6 +89,7 @@ export function Outcome({ receipt, entry, cover, refreshing, hidden, cleanupFail
       <Fact name="Transfer ID"><CopyID id={receipt.id} copied={setStatus} /></Fact>
       {posted && <Fact name="Balance after">{hidden ? <Hidden /> : entry ? entry.after ? vnd(entry.after) : 'Unavailable' : later}</Fact>}
     </Paper>
+    {posted && <SealNote other={receipt.to} />}
     <div className="rControls">
       {receipt.outcome !== 'posted' && <p className="caveat" role="alert"><Icon name="warning" />
         <span>{explanations[receipt.outcome]} No money moved.</span></p>}
@@ -123,7 +129,7 @@ export function PastReceipt({ entry, hidden, back, close, save, print, history, 
   const { counterparty: other, direction } = entry
   const out = direction === 'out'
   return <div className="slip" ref={slip}>
-    <Paper title={direction === 'seed' ? 'Opening credit' : out ? 'Money sent' : 'Money received'} close={close} tick="check"
+    <Paper title={direction === 'seed' ? 'Opening credit' : out ? 'Money sent' : 'Money received'} close={close} tick="check" id={entry.id}
       top={back ? <IconButton icon="prev" label="Back to history" onClick={back} /> : <Brand />}
       tone={out ? '' : 'plus'} total={masked ? <Hidden /> : (out ? '−' : '+') + vnd(entry.amount)}
       person={<><Avatar handle={other} /><span className="ell">{other ? (out ? 'To ' : 'From ') + other : 'One-time demo credit'}</span></>}>
@@ -133,6 +139,7 @@ export function PastReceipt({ entry, hidden, back, close, save, print, history, 
       <Fact name="Transfer ID"><CopyID id={entry.id} copied={setStatus} /></Fact>
       <Fact name="Balance after">{hidden ? <Hidden /> : entry.after ? vnd(entry.after) : 'Unavailable'}</Fact>
     </Paper>
+    {other && <SealNote other={other} />}
     <div className="rControls">
       <div className="row rActions">
         {masked ? <button type="button" className="submit" onClick={() => setShown(true)}><Icon name="eye" />Reveal receipt</button> : <>

@@ -2,11 +2,14 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { covers, type Cover } from './appearance.ts'
 import { useCursorLight } from './cursor-light.ts'
+import { landing } from './coin.ts'
 import { calm } from './motion.ts'
 
 // The glyphs fade out near these, so text and controls stay readable.
-const quiet = '.currency,.heroTop .tools,.cash,.spark,.brand,.artPicker,.idName,.rArt .icon'
+const quiet = '.currency,.heroTop .tools,.heroTop>.handle,.cash,.spark,.brand,.artPicker,.idName,.rArt .icon,.timeline,.runbar .row,.runbar .handle'
 const most = 8
+// The balance is read at this many places along the page.
+const samples = 96
 
 // One triangle covers the canvas.
 const corners = `#version 300 es
@@ -24,6 +27,8 @@ uniform float cell, time, grown, touch, wave;
 uniform vec2 pointer, source;
 uniform vec4 boxes[${most}];
 uniform int count;
+uniform float sky[${samples}], ridge, head, lean;
+uniform vec4 plot;
 out vec4 color;
 
 float hash(vec2 p) {
@@ -42,6 +47,12 @@ vec2 crop(vec2 at) {
   return (at + (drawn - area) * focus) / drawn;
 }
 float light(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
+// How far down the line of the balance runs above this place.
+float skyline(float x) {
+  float t = clamp((x - plot.x) / plot.z, 0., 1.) * ${samples - 1}.;
+  int i = int(floor(t));
+  return plot.y + mix(sky[i], sky[min(i + 1, ${samples - 1})], fract(t)) * plot.w;
+}
 
 void main() {
   vec2 at = vec2(gl_FragCoord.x, area.y - gl_FragCoord.y);
@@ -60,6 +71,20 @@ void main() {
   float near = exp(-pow(distance(middle, pointer) / (cell * 9.), 2.)) * touch;
   float reach = distance(middle, source) / area.x;
   float ring = wave < 0. ? 0. : exp(-pow((reach - wave * .95) * 13., 2.)) * (1. - smoothstep(.55, 1., wave));
+
+  // The photo gives way to the land under the balance. What came after the chosen moment is only dotted in.
+  float turned = 0., spark = 0.;
+  if (ridge > 0.) {
+    turned = smoothstep(0., .25, ridge * 1.5 - abs(middle.x - head) / area.x * .8 - hash(id + 7.) * .22);
+    float below = (middle.y - skyline(middle.x)) / cell;
+    float deep = clamp(below / max(1., (area.y - plot.y) / cell), 0., 1.);
+    float ground = below < .35 ? 0. : 4.6 - deep * 5.6 + (cloud - .5) * 1.8 - step(1.6, below) * .5;
+    float past = 1. - smoothstep(0., cell * 3., middle.x - head);
+    ground = mix(min(ground, below < .35 ? 0. : .7), ground, past);
+    spark = exp(-pow((middle.x - head) / (cell * 4.5), 2.)) * (1. - deep * .8) * step(.35, below);
+    level = mix(level, ground + spark * 1.9, turned);
+    ring *= mix(1., .5 * step(.35, below), turned);
+  }
   level = clamp(level + near * 2.2 + ring * 3.6, 0., 5.);
 
   float shown = smoothstep(0., .22, grown * 1.5 - distance(middle / area, vec2(.78, .4)) - hash(id) * .16);
@@ -79,12 +104,34 @@ void main() {
 
   vec3 ink = mix(min(seen * 1.5 + .12, 1.), vec3(1), .26);
   if (level > 2.15 && hash(id + floor(time * .8)) > .986) ink = vec3(1., .74, .42);
+  // Orange where money left, green where it came in.
+  ink = mix(ink, lean > 0. ? vec3(1., .72, .42) : vec3(.62, 1., .82), spark * turned * .85);
   float solid = glyph * shown * (.6 + .4 * smoothstep(.3, 3., level));
   float veil = shown * .26 * smoothstep(.3, 2.4, level);
   color = vec4(ink * solid, solid + (1. - solid) * veil);
 }`
 
-type Engine = { pause: (paused: boolean) => void; ring: () => void }
+// The balance over time, for the replay. Heights are those of the line in Plot.
+export type Skyline = { points: readonly number[]; index: number; out: boolean }
+type Engine = { pause: (paused: boolean) => void; ring: () => void; land: (next: Skyline | undefined) => void }
+
+// The same bends as the line, read at even steps.
+function trace({ points }: Skyline) {
+  return Array.from({ length: samples }, (_, at) => {
+    const spot = at / (samples - 1) * (points.length - 1)
+    const left = points[Math.floor(spot)] ?? 100
+    const right = points[Math.ceil(spot)] ?? left
+    // The curve of Plot: both handles lie .26 of the way in, at the height of their own end.
+    let t = spot % 1
+    const goal = t
+    for (let turn = 0; turn < 4; turn++) {
+      const x = 3 * (1 - t) ** 2 * t * .26 + 3 * (1 - t) * t * t * .74 + t ** 3
+      const slope = 3 * (1 - t) ** 2 * .26 + 6 * (1 - t) * t * .48 + 3 * t * t * .26
+      t -= (x - goal) / slope
+    }
+    return (left + (right - left) * t * t * (3 - 2 * t)) / 200
+  })
+}
 
 function build(gl: WebGL2RenderingContext) {
   const program = gl.createProgram()
@@ -100,10 +147,14 @@ function build(gl: WebGL2RenderingContext) {
 }
 
 // Draws until its motion is spent. Then it asks for no more frames, so a wallet that is left open costs nothing.
-function start(frame: HTMLElement, host: HTMLElement, photo: HTMLImageElement, burst: boolean, paused: boolean, lost: () => void): (Engine & { stop: () => void }) | null {
+function start(frame: HTMLElement, host: HTMLElement, photo: HTMLImageElement, burst: boolean, paused: boolean, land: Skyline | undefined, lost: () => void): (Engine & { stop: () => void }) | null {
   // A canvas of its own for every start: a context that was given back cannot be used again.
   const canvas = document.createElement('canvas')
-  const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'low-power' })
+  const wish: WebGLContextAttributes = { antialias: false, powerPreference: 'low-power' }
+  const card = canvas.getContext('webgl2', { ...wish, failIfMajorPerformanceCaveat: true })
+  // Without a graphics card the processor draws every pixel, so it gets half of the frames.
+  const slow = !card
+  const gl = card ?? canvas.getContext('webgl2', wish)
   const program = gl && build(gl)
   if (!gl || !program) return null
   const still = calm()
@@ -112,6 +163,7 @@ function start(frame: HTMLElement, host: HTMLElement, photo: HTMLImageElement, b
   const spots = {
     time: place('time'), grown: place('grown'), touch: place('touch'), wave: place('wave'), pointer: place('pointer'),
     source: place('source'), area: place('area'), boxes: place('boxes'), count: place('count'), detail: place('detail'),
+    sky: place('sky'), ridge: place('ridge'), head: place('head'), lean: place('lean'), plot: place('plot'),
   }
   gl.useProgram(program)
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
@@ -127,22 +179,29 @@ function start(frame: HTMLElement, host: HTMLElement, photo: HTMLImageElement, b
   gl.uniform2f(place('focus'), focus[0] ?? .5, focus[1] ?? .5)
   gl.uniform1f(place('cell'), cell * ratio)
 
-  let width = 0, height = 0, request = 0, previous = 0
+  let width = 0, height = 0, request = 0, previous = 0, odd = false
   let time = 3, age = 0, speed = 1, budget = 2000
   let x = 0, y = 0, touch = 0, touched = 0
   let wave = burst ? 0 : -1
+  // The light leaves the seal when the coin has landed.
+  let wait = burst ? landing : 0
+  let skyline = land, ridge = land ? 1 : 0, head = -1, goal = 0
 
   function draw() {
     if (!width || !gl) return
     gl.uniform1f(spots.time, time)
     gl.uniform1f(spots.grown, still ? 1 : 1 - (1 - Math.min(1, age / 1500)) ** 3)
     gl.uniform1f(spots.touch, touch)
-    gl.uniform1f(spots.wave, wave)
+    gl.uniform1f(spots.wave, wait > 0 ? -1 : wave)
+    gl.uniform1f(spots.ridge, 1 - (1 - ridge) ** 2)
+    gl.uniform1f(spots.head, head * ratio)
     gl.uniform2f(spots.pointer, x * ratio, y * ratio)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
   function step(now: number) {
     request = 0
+    odd = !odd
+    if (slow && odd) return queue()
     const elapsed = previous ? now - previous : 16
     previous = now
     // A slow frame must not jump, but it spends its whole time.
@@ -153,9 +212,12 @@ function start(frame: HTMLElement, host: HTMLElement, photo: HTMLImageElement, b
     speed += (Number(budget > 0) - speed) * (1 - Math.exp(-part / 420))
     touch += (Number(touched > 0) - touch) * (1 - Math.exp(-part / 140))
     time += part / 1000 * speed
-    if (wave >= 0) wave = wave < 1 ? wave + elapsed / 1300 : -1
+    if (wait > 0) wait -= elapsed
+    else if (wave >= 0) wave = wave < 1 ? wave + elapsed / 1300 : -1
+    ridge = Math.max(0, Math.min(1, ridge + (skyline ? 1 : -1) * part / 950))
+    head += (goal - head) * (1 - Math.exp(-part / 110))
     draw()
-    if (budget > 0 || speed > .02 || touch > .01 || wave >= 0) queue()
+    if (budget > 0 || speed > .02 || touch > .01 || wave >= 0 || Math.abs(goal - head) > .5 || (ridge > 0 && ridge < 1)) queue()
     else previous = 0
   }
   function queue() {
@@ -180,10 +242,27 @@ function start(frame: HTMLElement, host: HTMLElement, photo: HTMLImageElement, b
       const scale = Math.min(photo.naturalWidth / (width || 1), photo.naturalHeight / (height || 1))
       gl.uniform2f(spots.detail, Math.log2(Math.max(1, cell * scale)) - .6, Math.log2(Math.max(1, height * scale * .16)))
     }
-    gl.uniform2f(spots.source, canvas.width / 2, canvas.height)
+    if (wave < 0 || burst) gl.uniform2f(spots.source, canvas.width / 2, canvas.height)
+    survey()
     gl.uniform1i(spots.count, boxes.length / 4)
     if (boxes.length) gl.uniform4fv(spots.boxes, boxes.map(value => value * ratio))
     draw()
+  }
+
+  // Where the line stands. Its own animation must not count, so this reads the layout and not the screen.
+  function survey() {
+    const plot = host.querySelector<HTMLElement>('.plot.scrub')
+    if (!gl || !skyline || !plot) return
+    let left = 0, top = 0
+    for (let box: HTMLElement | null = plot; box && box !== host; box = box.offsetParent as HTMLElement | null) {
+      left += box.offsetLeft
+      top += box.offsetTop
+    }
+    gl.uniform4f(spots.plot, left * ratio, top * ratio, plot.clientWidth * ratio, plot.clientHeight * ratio)
+    gl.uniform1fv(spots.sky, trace(skyline))
+    gl.uniform1f(spots.lean, skyline.out ? 1 : -1)
+    goal = left + plot.clientWidth * (skyline.points.length > 1 ? skyline.index / (skyline.points.length - 1) : 1)
+    if (head < 0 || still) head = goal
   }
 
   const resize = new ResizeObserver(measure)
@@ -231,6 +310,26 @@ function start(frame: HTMLElement, host: HTMLElement, photo: HTMLImageElement, b
       budget = Math.max(budget, 1300)
       queue()
     },
+    land(next) {
+      const before = skyline
+      skyline = next
+      if (still) ridge = next ? 1 : 0
+      if (!before && next) head = -1
+      if (next) {
+        budget = Math.max(budget, 900)
+        // The step that was just taken sends its own small wave through the land.
+        if (before && before.index !== next.index && !still) {
+          wave = 0
+          const [across, down] = [next.index / Math.max(1, next.points.length - 1), next.points[next.index] ?? 100]
+          const plot = host.querySelector('.plot.scrub')?.getBoundingClientRect()
+          const outer = frame.getBoundingClientRect()
+          if (plot) gl.uniform2f(spots.source, (plot.left - outer.left + plot.width * across) * ratio, (plot.top - outer.top + plot.height * down / 200) * ratio)
+        }
+      } else budget = Math.max(budget, 1300)
+      watch()
+      measure()
+      queue()
+    },
     stop() {
       controller.abort()
       resize.disconnect()
@@ -242,7 +341,7 @@ function start(frame: HTMLElement, host: HTMLElement, photo: HTMLImageElement, b
 }
 
 // The photo below this layer is the whole picture on its own. Without WebGL it stays, with the light of the cursor.
-export function Glyphs({ cover, host, paused = false, burst = false, ring }: {
+export function Glyphs({ cover, host, paused = false, burst = false, ring, skyline }: {
   cover: Cover
   host: RefObject<HTMLElement | null>
   paused?: boolean
@@ -250,10 +349,12 @@ export function Glyphs({ cover, host, paused = false, burst = false, ring }: {
   burst?: boolean
   // A new value sends a wave from the balance.
   ring?: number
+  skyline?: Skyline
 }) {
   const frame = useRef<HTMLDivElement>(null)
   const engine = useRef<Engine | null>(null)
   const resting = useRef(paused)
+  const view = useRef(skyline)
   const [plain, setPlain] = useState(false)
   useCursorLight(host, plain && !paused && !burst)
 
@@ -270,18 +371,23 @@ export function Glyphs({ cover, host, paused = false, burst = false, ring }: {
     const fail = () => { if (live) setPlain(true) }
     const begin = () => {
       if (!live) return
-      running = start(inner, outer, image, burst, resting.current, fail)
+      running = start(inner, outer, image, burst, resting.current, view.current, fail)
       engine.current = running
       if (!running) fail()
     }
-    if (image.complete && image.naturalWidth) begin()
+    // Building the shader can block the page, so the balance goes first. A receipt already has its content.
+    const prepare = () => {
+      if (burst || !('requestIdleCallback' in window)) begin()
+      else requestIdleCallback(begin, { timeout: 600 })
+    }
+    if (image.complete && image.naturalWidth) prepare()
     else {
-      image.addEventListener('load', begin, { once: true })
+      image.addEventListener('load', prepare, { once: true })
       image.addEventListener('error', fail, { once: true })
     }
     return () => {
       live = false
-      image.removeEventListener('load', begin)
+      image.removeEventListener('load', prepare)
       image.removeEventListener('error', fail)
       engine.current = null
       running?.stop()
@@ -291,6 +397,11 @@ export function Glyphs({ cover, host, paused = false, burst = false, ring }: {
     resting.current = paused
     engine.current?.pause(paused)
   }, [paused])
+  useEffect(() => {
+    if (view.current === skyline) return
+    view.current = skyline
+    engine.current?.land(skyline)
+  }, [skyline])
   useEffect(() => { if (ring) engine.current?.ring() }, [ring])
 
   return <>

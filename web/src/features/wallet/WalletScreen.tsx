@@ -6,6 +6,8 @@ import type { Appearance } from '../../appearance.ts'
 import { Disclosure, IconButton } from '../../components.tsx'
 import { Icon } from '../../icons.tsx'
 import { useMobile } from '../../media.ts'
+import { Coin } from '../../Coin.tsx'
+import type { Fate } from '../../coin.ts'
 import { Modal } from '../../Modal.tsx'
 import { enter } from '../../motion.ts'
 import { Batch, BatchOutcome, people, type Found } from '../transfer/Batch.tsx'
@@ -49,6 +51,11 @@ type View =
 type Screen = { label: string; className: string; stage: string; body: ReactNode }
 
 const blank: Draft = { to: '', amount: '' }
+// Only what the server said for certain counts as paid or as not paid.
+const fates: Record<State['phase'], Fate | null> = {
+  idle: null, sending: 'sending', checking: 'checking', unknown: 'unknown', posted: 'posted',
+  denied: 'returned', closed: 'returned', refused: 'returned', rejected: 'returned', blocked: null, reauth: null,
+}
 const names = { search: 'Search activity', receive: 'Receive money', account: 'Your account', password: 'Change password', pin: 'Transfer PIN', assistant: 'Connect an AI assistant', covers: 'Wallet cover' }
 
 // The prepared transfer that this tab is paying, or has an answer about.
@@ -548,6 +555,7 @@ export function WalletScreen({ user, ready, suspended, generation, isVerified, v
         leave()
         return true
       }}>{current?.body}</Modal>
+    <Coin fate={closed || suspended ? null : fates[state.phase]} />
     <div role="status" className={toast.shown ? 'toast show' : 'toast'}>{toast.text}</div>
     {receiptPaper.page}
   </div>

@@ -6,6 +6,8 @@ import { covers, type Cover } from '../../appearance.ts'
 import { Brand, Fact, IconButton, Title } from '../../components.tsx'
 import { Icon } from '../../icons.tsx'
 import { reveal } from '../../motion.ts'
+import { outline, seal, size } from '../../seal.ts'
+import { Seal } from '../../Seal.tsx'
 import { zonedTime } from '../wallet/ledger.ts'
 
 // This list is complete on purpose. The balance and the intent key never leave the wallet.
@@ -28,7 +30,7 @@ export function usePrint(user: string) {
       flushSync(() => setItem(next))
       window.print()
     },
-    page: item && createPortal(<section className="printOnly"><Brand />
+    page: item && createPortal(<section className="printOnly"><Brand /><Seal id={item.id} />
       <h2>Demo transfer receipt</h2><h1>{vnd(item.amount)}</h1>
       <dl>{portable(user, item).map(([name, value]) => <Fact key={name} name={name}>{value}</Fact>)}</dl>
       <p>Demo VND · no cash value</p>
@@ -36,7 +38,10 @@ export function usePrint(user: string) {
   }
 }
 
-async function draw(cover: Cover, amount: string, rows: [string, string][]) {
+// The same colors as .ink-0 to .ink-5 in receipt.css.
+const inks = [['#0f5b45', '#e2682f'], ['#9a3a1c', '#0f6b57'], ['#2f3f93', '#d9612c'], ['#6d4a06', '#1f6f8b'], ['#6a2f86', '#d9822b'], ['#0e5670', '#c8446a']]
+
+async function draw(cover: Cover, id: string, amount: string, rows: [string, string][]) {
   const canvas = document.createElement('canvas')
   const pen = canvas.getContext('2d')
   if (!pen) throw new Error('Canvas unavailable')
@@ -44,7 +49,7 @@ async function draw(cover: Cover, amount: string, rows: [string, string][]) {
   photo.src = covers[cover].url
   await Promise.all([photo.decode(), document.fonts.ready])
   const width = 640
-  const height = 443 + rows.length * 61
+  const height = 473 + rows.length * 61
   canvas.width = width * 2
   canvas.height = height * 2
   pen.scale(2, 2)
@@ -64,11 +69,25 @@ async function draw(cover: Cover, amount: string, rows: [string, string][]) {
   pen.fillRect(0, 146, width, height - 146)
   text('Nexxo', 38, 58, 32, 'white')
   text('DEMO RECEIPT', 600, 54, 16, 'white', 'right')
-  text('Transfer recorded', 320, 210, 22, '#126446', 'center')
-  text(amount, 320, 286, 52, '#151b1a', 'center')
+  // The seal lies half on the photo, as in the wallet. Always in the colors of the light theme.
+  pen.beginPath()
+  pen.arc(320, 146, 62, 0, Math.PI * 2)
+  pen.fill()
+  const { cells, tone } = seal(id)
+  const [ink = '', accent = ''] = inks[tone] ?? []
+  pen.save()
+  pen.translate(320, 146)
+  pen.scale(106 / size, 106 / size)
+  pen.fillStyle = ink
+  pen.fill(new Path2D(outline(cells, false)))
+  pen.fillStyle = accent
+  pen.fill(new Path2D(outline(cells, true)))
+  pen.restore()
+  text('Transfer recorded', 320, 240, 22, '#126446', 'center')
+  text(amount, 320, 316, 52, '#151b1a', 'center')
   pen.strokeStyle = '#d8e0dd'
   rows.forEach(([name, value], index) => {
-    const y = 336 + index * 61
+    const y = 366 + index * 61
     pen.beginPath()
     pen.moveTo(38, y)
     pen.lineTo(602, y)
@@ -113,7 +132,7 @@ export function Export({ user, item, cover, back, close, print }: {
     if (!target) return
     let url = ''
     let live = true
-    draw(cover, vnd(item.amount), portable(user, item)).then(image => {
+    draw(cover, item.id, vnd(item.amount), portable(user, item)).then(image => {
       if (!live) return
       preview(image, target)
       image.toBlob(blob => {

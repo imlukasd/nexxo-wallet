@@ -7,7 +7,7 @@ import { Icon } from '../../icons.tsx'
 export type Funds = { handle: string; data: Wallet | null; busy: boolean; hidden: boolean }
 
 // The shell shared by the three steps and by a transfer that is still open.
-export function Flow({ funds, top, inert, close, closable = true, ref, overlay, children }: {
+export function Flow({ funds, top, inert, close, closable = true, ref, overlay, coin = false, children }: {
   funds: Funds
   top: ReactNode
   inert?: boolean
@@ -15,11 +15,14 @@ export function Flow({ funds, top, inert, close, closable = true, ref, overlay, 
   closable?: boolean
   ref?: Ref<HTMLDivElement>
   overlay?: ReactNode
+  // Room for the coin that shows how the transfer stands.
+  coin?: boolean
   children: ReactNode
 }) {
   const { data } = funds
   return <div className="flowGrid">
     <div className="sourceArt"><Brand />
+      {coin && <div className="coinStage" />}
       <div className="funds">
         <div className="row"><Icon name="wallet" size={18} /><span className="ell">@{funds.handle}</span></div>
         <div className="sourceMoney" style={data ? fit(data.balance) : undefined}>

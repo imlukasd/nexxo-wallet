@@ -21,6 +21,15 @@
   font-size: .91rem;
 }
 
+.coinStage {
+  position: absolute;
+  top: 19%;
+  left: 50%;
+  width: min(62%,190px);
+  aspect-ratio: 1;
+  translate: -50% 0;
+}
+
 .funds .row {
   gap: 8px;
   font-size: 1rem;
@@ -421,6 +430,12 @@
   .flowGrid {
     display: block;
     min-height: 0;
+  }
+  .coinStage {
+    inset: 9px 18px 9px auto;
+    width: auto;
+    max-height: 120px;
+    translate: none;
   }
   .sourceArt {
     margin: 9px 9px 0;

@@ -82,6 +82,96 @@
   animation: draw .32s ease-out .19s backwards;
 }
 
+/* The coin comes to rest here with its seal up. */
+.medal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 124px;
+  height: 124px;
+  margin: -62px auto 8px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.medal .seal {
+  width: 104px;
+  height: 104px;
+}
+
+.medal .tick {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  border-width: 4px;
+}
+
+.success .medal .tick {
+  animation-delay: .9s;
+}
+
+.success .medal .tick path {
+  animation-delay: 1.04s;
+}
+
+.seal {
+  flex: none;
+  color: var(--seal);
+}
+
+.seal .accent {
+  fill: var(--spot);
+}
+
+.seal[data-awaited] {
+  opacity: 0;
+}
+
+.ink-0 { --seal: #0f5b45; --spot: #e2682f; }
+.ink-1 { --seal: #9a3a1c; --spot: #0f6b57; }
+.ink-2 { --seal: #2f3f93; --spot: #d9612c; }
+.ink-3 { --seal: #6d4a06; --spot: #1f6f8b; }
+.ink-4 { --seal: #6a2f86; --spot: #d9822b; }
+.ink-5 { --seal: #0e5670; --spot: #c8446a; }
+.dark .ink-0 { --seal: #a5e0cb; --spot: #ff9a5c; }
+.dark .ink-1 { --seal: #f4b79c; --spot: #7ad9bd; }
+.dark .ink-2 { --seal: #b7c5ff; --spot: #ffa26b; }
+.dark .ink-3 { --seal: #ecd18b; --spot: #7fcbe6; }
+.dark .ink-4 { --seal: #dcb8f2; --spot: #ffc078; }
+.dark .ink-5 { --seal: #a3d9ec; --spot: #ff9db8; }
+
+.sealNote {
+  padding: 13px 16px 0;
+  font-size: .82rem;
+  line-height: 1.45;
+  text-align: center;
+  color: var(--sub);
+}
+
+.payees .seal {
+  width: 34px;
+  height: 34px;
+}
+
+/* A sheet of glass over everything that takes no click. */
+.coin {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+
 .rSummary h2 {
   font-size: 1rem;
   letter-spacing: -.015em;
@@ -408,10 +498,22 @@
   .rSummary {
     padding-bottom: 16px;
   }
-  .tick {
+  .rSummary > .tick {
     height: 56px;
     width: 56px;
     margin: -28px auto 5px;
+  }
+  .medal {
+    width: 100px;
+    height: 100px;
+    margin: -54px auto 4px;
+  }
+  .medal .seal {
+    width: 84px;
+    height: 84px;
+  }
+  .sealNote {
+    padding-top: 9px;
   }
   .rFacts {
     padding-block: 12px;
@@ -449,6 +551,13 @@
     padding: 28px;
     max-width: 620px;
     margin: auto;
+  }
+  .printOnly .seal {
+    --seal: #111;
+    --spot: #111;
+    float: right;
+    width: 96px;
+    height: 96px;
   }
   .printOnly .brand .mark {
     filter: none;

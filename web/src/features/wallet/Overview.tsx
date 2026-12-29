@@ -1,5 +1,5 @@
 // nexxo-fp: 3fad863f
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { vnd, type Wallet } from '../../api/contract.ts'
 import type { Cover } from '../../appearance.ts'
 import { CoverArt, fit, IconButton, Money } from '../../components.tsx'
@@ -64,6 +64,10 @@ export function Overview(props: Props) {
   const found = line.findIndex(item => item.id === picked)
   const index = found < 0 ? line.length - 1 : found
 
+  const shape = points.join()
+  const out = line[index]?.direction === 'out'
+  const skyline = useMemo(() => replay && shape ? { points: shape.split(',').map(Number), index, out } : undefined, [replay, shape, index, out])
+
   useLayoutEffect(() => {
     const from = origin.current
     origin.current = null
@@ -92,7 +96,7 @@ export function Overview(props: Props) {
     <section ref={host} aria-label="Balance"
       className={'hero' + (replay ? ' wide' : '') + (data && !introduced ? ' intro' : '')}>
       <CoverArt cover={cover} />
-      <Glyphs cover={cover} host={host} paused={replay || covered} ring={changes} />
+      <Glyphs cover={cover} host={host} paused={covered} ring={changes} skyline={skyline} />
       <div className="heroUI">
         {replay ? <Replay line={line} points={points} index={index} hidden={hidden} paused={covered}
           pick={setPicked} close={() => swap(false)} title={title} expander={expander} busy={busy && !data} /> : <>
@@ -187,6 +191,17 @@ function Replay({ line, points, index, hidden, paused, pick, close, title, expan
     pick(line[at]?.id ?? null)
   }
   const after = item?.after ?? null
+
+  // Steps roll the figure. While somebody drags quickly it only follows.
+  const output = useRef<HTMLDivElement>(null)
+  const moved = useRef({ after, at: 0 })
+  useLayoutEffect(() => {
+    const before = moved.current
+    if (before.after === after) return
+    const now = performance.now()
+    moved.current = { after, at: now }
+    if (output.current && before.after && after && !hidden && now - before.at > 420) roll(output.current, before.after, after, true)
+  }, [after, hidden])
   return <>
     <div className="heroTop split">
       <div className="row currency">{expander}<Icon name="replay" size={21} /><h1 ref={title} tabIndex={-1}>Balance replay</h1></div>
@@ -194,7 +209,7 @@ function Replay({ line, points, index, hidden, paused, pick, close, title, expan
     </div>
     <div className="timeline">
       <div className="small">{item ? fullTime(item.recordedAt) : '\u00a0'}</div>
-      <div className={after ? 'historic' : 'historic quiet'} style={after ? fit(after) : undefined}>
+      <div ref={output} className={after ? 'historic' : 'historic quiet'} style={after ? fit(after) : undefined}>
         {after ? <Money digits={after} masked={hidden} /> : busy ? 'Loading…' : 'Unavailable'}
       </div>
     </div>

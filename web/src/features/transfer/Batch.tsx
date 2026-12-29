@@ -5,6 +5,7 @@ import { apiError, readJSON, request } from '../../api/http.ts'
 import type { Cover } from '../../appearance.ts'
 import { Avatar, Brand, CopyID, Disclosure, Fact, IconButton, Title } from '../../components.tsx'
 import { Icon } from '../../icons.tsx'
+import { Seal } from '../../Seal.tsx'
 import { sentRecently, type Entry } from '../wallet/ledger.ts'
 import { blankLine, filled, type BatchDraft, type DraftLine } from './draft.ts'
 import { Flow, type Funds } from './Flow.tsx'
@@ -15,12 +16,12 @@ import { Demo, Paper, useArrival } from './Slip.tsx'
 
 export const people = (lines: readonly unknown[]) => lines.length === 1 ? '1 person' : lines.length + ' people'
 
-export function Lines({ lines }: { lines: readonly (Line & { problem?: Problem | null })[] }) {
+export function Lines({ lines }: { lines: readonly (Line & { problem?: Problem | null; id?: string })[] }) {
   return <ul className="payees">{lines.map(line => <li key={line.to} className={line.problem ? 'row bad' : 'row'}>
     <Avatar handle={line.to} />
     <span className="fill"><span className="name">{line.to}</span>
       {line.problem && <small>{line.problem === 'self_transfer' ? 'Your own wallet' : 'Handle not found'}</small>}</span>
-    <span className="sumOf">{vnd(line.amount)}</span></li>)}</ul>
+    <span className="sumOf">{vnd(line.amount)}</span>{line.id && <Seal id={line.id} />}</li>)}</ul>
 }
 
 type Answer = 'missing' | 'unavailable' | { paidBefore: boolean; since?: string }

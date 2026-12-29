@@ -38,7 +38,7 @@ export function Status({ state, actor, funds, check, retry, savePin, edit, close
       }} />
     </Flow>
   }
-  return <Flow funds={funds} close={close} closable={!waiting} top={<span className="fill muted small">Transfer status</span>}>
+  return <Flow funds={funds} coin close={close} closable={!waiting} top={<span className="fill muted small">Transfer status</span>}>
     <header className="row"><Title dialog>{title}</Title></header>
     {'intent' in state && <>
       {'to' in state.intent && <Payee handle={state.intent.to} note="Recipient" />}
