@@ -412,15 +412,16 @@
       "phase": 5,
       "title": "Verify the authorized live release and public source",
       "owner": "integrator",
-      "status": "in_progress",
+      "status": "done",
       "dependsOn": ["RELEASE-001", "OPS-002", "WEB-003", "MONEY-006", "AUTH-004"],
       "scope": ["README.md", "docs/", "cmd/wallet/", "internal/edge/", "internal/auth/", "scripts/ops001/", "deploy/", ".dockerignore"],
       "acceptanceTests": ["SHIP-01"],
       "acceptance": "Signup and login limits follow the client that the chosen host reports, not a hop of the host. Only after separate publication and deployment approval, verify the released revision, signed-out links, license, HTTPS signup, send, refresh and sign-in.",
       "learningDepth": "working",
       "learningObjectives": ["Distinguish local evidence from deployed behavior."],
-      "humanReview": "pending",
-      "evidence": []
+      "humanReview": "approved",
+      "reviewRef": "Candidate made the repository public and approved the live check, the commit and the push to main in chat on 2026-12-30",
+      "evidence": [{"revision": "18466badbf5508c7acfff6da669699ceaa9e2c83", "ref": "agent-log/20261230-024601-release-002-final-check.md", "passed": ["SHIP-01"]}]
     },
     {
       "id": "AUTH-005",
@@ -607,7 +608,7 @@
       "phase": 5,
       "title": "Audit shipped history and close the review",
       "owner": "integrator",
-      "status": "pending",
+      "status": "done",
       "dependsOn": ["RELEASE-002", "AUTH-005", "MONEY-007", "MCP-008"],
       "scope": ["agent-log/", "README.md"],
       "acceptanceTests": ["LOG-01"],
@@ -615,7 +616,7 @@
       "learningDepth": "awareness",
       "learningObjectives": ["Identify what Git metadata alone cannot establish."],
       "humanReview": "not_required",
-      "evidence": []
+      "evidence": [{"revision": "18466badbf5508c7acfff6da669699ceaa9e2c83", "ref": "agent-log/20261230-024602-release-003-history-audit.md", "passed": ["LOG-01"]}]
     },
     {
       "id": "MCP-003",

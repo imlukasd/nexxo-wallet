@@ -93,7 +93,7 @@ Trade-offs: a PIN is not a second factor, since the password can replace it, and
 
 ## Evidence
 
-The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [review of 29 December](agent-log/20261229-130740-review-minimum-against-transfer-rules.md) repeats every group on the current server code, except the API contract check, which CI runs. The page changed after it: one log covers [saved transfers](agent-log/20261229-131850-free-tab-below-minimum.md), another [the film](agent-log/20261229-153852-assistant-film-offer.md). The [last live log](agent-log/20261229-161538-release-002-film-live.md) says what was checked on the public link and what was not.
+The [release log](agent-log/20261222-133839-release-001.md) maps all 17 pre-release cases to tests and lists every result on `350cec2`. The [final check](agent-log/20261230-024601-release-002-final-check.md) repeats every group on a fresh clone of the live revision `18466ba`, and says what was checked on the public link and what was not. The [history audit](agent-log/20261230-024602-release-003-history-audit.md) covers commits and logs.
 
 | Question | Test | Observed | Limitation |
 |---|---|---|---|
@@ -112,7 +112,7 @@ Run them with `sh scripts/check.sh go|db|ops|web|browser|api|secrets` on Linux o
 Codex CLI with GPT-6 built the foundation, ledger, sign-in, page and first evaluations. Claude Code with Claude Opus 5.5 and 5.6 did the abuse limits, isolation checks, containers, CI, stored balances, the PIN, payments to several people, the AI assistant, the current interface and the releases. Every task has a log in [agent-log](agent-log/), and [tasks.json](tasks.json) tracks the plan.
 
 - **Time:** the brief suggests 3 to 4 hours of intensive work within one week. I took about two weeks, because I wanted to understand every place where money can go wrong and to read how payment companies handle it.
-- **Preparation:** the design documents and API contract were written with AI help before the first commit. The Git history covers 16 to 29 December 2026.
+- **Preparation:** the design documents and API contract were written with AI help before the first commit. The Git history covers 16 to 30 December 2026.
 - **Parallel work:** sign-in and the page were built at the same time on 16 December, in separate worktrees from one base commit, then merged through pull requests. The money tasks ran one after another, because they share a schema. Running more agents at once also used up my quota quickly, so most later work went one task at a time.
 - **Tests first:** for most features the failing tests were committed before the code. Commits marked "Lock" or "Red" show this.
 - **Independent checks:** the evaluations derive their expectations from the specification and keep their own record of what should happen. Reviewers wrote down expectations before they saw the code.
